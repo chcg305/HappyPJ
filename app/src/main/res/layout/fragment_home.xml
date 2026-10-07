@@ -1,0 +1,66 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 홈.  담당 : 홈 담당자.  필요한 자리는 비워 두었으니 자유롭게 바꾼다 -->
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="match_parent"
+    android:background="@color/bg" android:fillViewport="true">
+
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:orientation="vertical">
+
+        <!-- 위쪽 파란 영역 -->
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:background="@drawable/bg_hero" android:orientation="vertical"
+            android:paddingStart="20dp" android:paddingEnd="20dp"
+            android:paddingTop="20dp" android:paddingBottom="28dp">
+
+            <TextView android:id="@+id/tvTeamName" android:layout_width="wrap_content"
+                android:layout_height="wrap_content" android:text="팀 이름"
+                android:textColor="@color/white" android:textSize="18sp" android:textStyle="bold" />
+
+            <!-- TODO(홈 담당) 여기에 팀원 얼굴과 초대 버튼을 넣는다 -->
+
+            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:layout_marginTop="20dp" android:text="제출 칸 채움"
+                android:textColor="#D9DDFF" android:textSize="13sp" />
+
+            <TextView android:id="@+id/tvFilled" android:layout_width="wrap_content"
+                android:layout_height="wrap_content" android:text="0 / 12칸"
+                android:textColor="@color/white" android:textSize="40sp" android:textStyle="bold" />
+
+            <TextView android:id="@+id/tvDueDate" android:layout_width="wrap_content"
+                android:layout_height="wrap_content" android:text="마감일 미정"
+                android:textColor="#D9DDFF" android:textSize="13sp" />
+
+            <ProgressBar android:id="@+id/progress"
+                style="?android:attr/progressBarStyleHorizontal"
+                android:layout_width="match_parent" android:layout_height="6dp"
+                android:layout_marginTop="18dp" android:max="100" android:progress="0" />
+
+            <TextView android:id="@+id/tvProgress" android:layout_width="wrap_content"
+                android:layout_height="wrap_content" android:layout_marginTop="10dp"
+                android:text="0% 진행" android:textColor="#D9DDFF" android:textSize="13sp" />
+        </LinearLayout>
+
+        <TextView android:id="@+id/tvAlert" android:layout_width="match_parent"
+            android:layout_height="wrap_content" android:layout_margin="20dp"
+            android:background="@drawable/bg_alert" android:padding="16dp"
+            android:text="업무가 몰린 사람이 있어요" android:textColor="@color/ink"
+            android:textSize="15sp" android:textStyle="bold" android:visibility="gone" />
+
+        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:layout_marginStart="20dp" android:layout_marginTop="20dp"
+            android:text="오늘 내 할 일" android:textColor="@color/ink"
+            android:textSize="18sp" android:textStyle="bold" />
+
+        <TextView android:id="@+id/tvNoTask" android:layout_width="match_parent"
+            android:layout_height="wrap_content" android:layout_marginStart="20dp"
+            android:layout_marginEnd="20dp" android:layout_marginTop="6dp"
+            android:text="아직 맡은 업무가 없어요. 역할 탭에서 하나 가져가 보세요"
+            android:textColor="@color/muted" android:textSize="13sp" android:visibility="gone" />
+
+        <androidx.recyclerview.widget.RecyclerView android:id="@+id/rvTasks"
+            android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:layout_marginTop="8dp" android:paddingStart="20dp"
+            android:paddingEnd="20dp" android:paddingBottom="20dp" />
+    </LinearLayout>
+</ScrollView>

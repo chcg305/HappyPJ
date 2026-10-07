@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 문서.  담당 : 문서 담당자.  boxSlots 안을 채우면 된다 -->
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="match_parent"
+    android:background="@color/bg" android:fillViewport="true">
+
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:orientation="vertical" android:padding="20dp">
+
+        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:text="문서" android:textColor="@color/ink"
+            android:textSize="24sp" android:textStyle="bold" />
+
+        <TextView android:id="@+id/tvCount" android:layout_width="wrap_content"
+            android:layout_height="wrap_content" android:layout_marginTop="4dp"
+            android:text="12칸 중 0칸 채웠어요" android:textColor="@color/primary"
+            android:textSize="13sp" android:textStyle="bold" />
+
+        <LinearLayout android:id="@+id/boxSlots" android:layout_width="match_parent"
+            android:layout_height="wrap_content" android:orientation="vertical" />
+    </LinearLayout>
+</ScrollView>

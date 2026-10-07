@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">해피프로젝트</string>
+
+    <string name="tab_home">홈</string>
+    <string name="tab_schedule">일정</string>
+    <string name="tab_role">역할</string>
+    <string name="tab_doc">문서</string>
+    <string name="tab_news">소식</string>
+
+    <string name="team_name">모바일프로그래밍 팀플</string>
+    <string name="dday_label">중간발표까지</string>
+    <string name="check_please">확인해 주세요</string>
+    <string name="today_tasks">오늘 내 할 일</string>
+    <string name="btn_ok">괜찮아요</string>
+    <string name="btn_talk">대화로 얘기하기</string>
+</resources>

@@ -1,21 +1,14 @@
-### macOS ###
-.DS_Store
-
-### Android Studio / Gradle ###
+# 안드로이드
 *.iml
 .gradle/
 local.properties
 .idea/
-.navigation/
+build/
 captures/
 .externalNativeBuild/
 .cxx/
-build/
-*/build/
-output.json
+*.apk
+*.aab
 
-### Firebase (팀 채팅방으로만 공유, 커밋하지 않음) ###
-google-services.json
-
-### Gradle wrapper는 유지 ###
-!gradle/wrapper/gradle-wrapper.jar
+# 맥
+.DS_Store

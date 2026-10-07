@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 소식.  담당 : 소식 담당자.  boxFeed 안을 채우면 된다 -->
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="match_parent"
+    android:background="@color/bg" android:fillViewport="true">
+
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:orientation="vertical" android:padding="20dp">
+
+        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:text="소식" android:textColor="@color/ink"
+            android:textSize="24sp" android:textStyle="bold" />
+
+        <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:text="잡담은 카카오톡에서. 여기에는 일정 관련 소식만 모여요"
+            android:textColor="@color/muted" android:textSize="13sp" />
+
+        <TextView android:id="@+id/tvEmpty" android:layout_width="match_parent"
+            android:layout_height="wrap_content" android:layout_marginTop="40dp"
+            android:gravity="center" android:text="아직 소식이 없어요"
+            android:textColor="@color/muted" android:textSize="14sp" android:visibility="gone" />
+
+        <LinearLayout android:id="@+id/boxFeed" android:layout_width="match_parent"
+            android:layout_height="wrap_content" android:layout_marginTop="8dp"
+            android:orientation="vertical" />
+    </LinearLayout>
+</ScrollView>

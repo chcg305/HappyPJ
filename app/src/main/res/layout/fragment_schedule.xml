@@ -1,0 +1,57 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 일정.  담당 : 일정 담당자.  boxGrid 안을 채우면 된다 -->
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="match_parent"
+    android:background="@color/bg" android:fillViewport="true">
+
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:orientation="vertical" android:padding="20dp">
+
+        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:text="회의 시간 맞추기" android:textColor="@color/ink"
+            android:textSize="24sp" android:textStyle="bold" />
+
+        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:layout_marginTop="4dp" android:text="가능한 시간을 눌러서 칠하세요"
+            android:textColor="@color/sub" android:textSize="13sp" />
+
+        <!-- TODO(일정 담당) 월~금 X 10시~17시 시간표를 여기에 그린다 -->
+        <LinearLayout android:id="@+id/boxGrid" android:layout_width="match_parent"
+            android:layout_height="wrap_content" android:layout_marginTop="16dp"
+            android:background="@drawable/bg_card" android:minHeight="220dp"
+            android:orientation="vertical" android:padding="16dp">
+
+            <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:gravity="center" android:paddingTop="80dp"
+                android:text="시간표를 여기에 그립니다" android:textColor="@color/muted"
+                android:textSize="13sp" />
+        </LinearLayout>
+
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:layout_marginTop="16dp" android:background="@drawable/bg_card"
+            android:orientation="vertical" android:padding="16dp">
+
+            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:text="가장 많이 겹쳐요" android:textColor="@color/primary"
+                android:textSize="12sp" android:textStyle="bold" />
+
+            <TextView android:id="@+id/tvBest" android:layout_width="match_parent"
+                android:layout_height="wrap_content" android:layout_marginTop="6dp"
+                android:text="아직 아무도 시간을 칠하지 않았어요"
+                android:textColor="@color/ink" android:textSize="17sp" android:textStyle="bold" />
+
+            <TextView android:id="@+id/tvFixed" android:layout_width="match_parent"
+                android:layout_height="wrap_content" android:layout_marginTop="4dp"
+                android:text="아직 확정된 회의가 없어요"
+                android:textColor="@color/sub" android:textSize="13sp" />
+
+            <TextView android:id="@+id/btnConfirm" android:layout_width="match_parent"
+                android:layout_height="50dp" android:layout_marginTop="14dp"
+                android:background="@drawable/bg_btn_primary" android:gravity="center"
+                android:text="이 시간으로 정하기" android:textColor="@color/white"
+                android:textSize="15sp" android:textStyle="bold" />
+        </LinearLayout>
+
+        <!-- TODO(일정 담당) 내 마감 목록을 여기에 붙인다 -->
+    </LinearLayout>
+</ScrollView>

@@ -1,0 +1,17 @@
+<resources>
+    <color name="primary">#4B5CF2</color>
+    <color name="primary_dark">#2F3BC2</color>
+    <color name="primary_tint">#F0F2FF</color>
+
+    <color name="ink">#191B1F</color>
+    <color name="sub">#5F6570</color>
+    <color name="muted">#9AA0AA</color>
+
+    <color name="bg">#F4F5FB</color>
+    <color name="surface">#FFFFFF</color>
+    <color name="border">#E6E8F0</color>
+
+    <color name="done">#1E9E6A</color>
+    <color name="late">#D93025</color>
+    <color name="request">#E8851A</color>
+</resources>

@@ -1,0 +1,40 @@
+plugins {
+    id 'com.android.application'
+}
+
+android {
+    namespace 'com.kookmin.happyproject'
+    compileSdk 36
+
+    defaultConfig {
+        applicationId "com.kookmin.happyproject"
+        minSdk 24
+        targetSdk 36
+        versionCode 1
+        versionName "1.0"
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
+
+dependencies {
+    implementation 'androidx.appcompat:appcompat:1.7.0'
+    implementation 'androidx.constraintlayout:constraintlayout:2.2.1'
+    implementation 'androidx.recyclerview:recyclerview:1.3.2'
+    implementation 'com.google.android.material:material:1.12.0'
+
+    // google-services.json이 아직 없어 google-services 플러그인은 적용하지 않는다.
+    // Task.dueDate 등 모델 필드에 쓰는 Timestamp 타입만 지금 가져다 쓴다.
+    // json 파일이 생기면 이 의존성은 그대로 두고, 루트 build.gradle에 플러그인만 추가한다.
+    implementation platform('com.google.firebase:firebase-bom:33.7.0')
+    implementation 'com.google.firebase:firebase-firestore'
+}

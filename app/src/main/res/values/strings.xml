@@ -1,0 +1,36 @@
+<resources>
+    <string name="app_name">해피 프로젝트</string>
+
+    <!-- 하단 탭 -->
+    <string name="tab_home">홈</string>
+    <string name="tab_schedule">일정</string>
+    <string name="tab_role">역할</string>
+    <string name="tab_doc">문서</string>
+    <string name="tab_news">소식</string>
+
+    <!-- 홈 -->
+    <string name="home_title">홈</string>
+    <string name="home_dday_format">D-%d</string>
+    <string name="home_progress_format">진행률 %1$d%%</string>
+    <string name="home_section_check">확인해 주세요</string>
+    <string name="home_section_today_tasks">오늘 할 일</string>
+    <string name="home_empty_delay">아직 확인할 요청이 없어요</string>
+    <string name="home_empty_tasks">오늘 할 일이 없어요</string>
+    <string name="error_generic">문제가 생겼어요</string>
+    <string name="btn_retry">다시 시도</string>
+
+    <!-- 준비 중인 다른 탭 플레이스홀더 -->
+    <string name="schedule_title">일정</string>
+    <string name="schedule_card_title">회의 시간 맞추기</string>
+
+    <string name="role_title">역할</string>
+    <string name="role_card_title">업무 나누기 판 · 업무량</string>
+
+    <string name="doc_title">문서</string>
+    <string name="doc_card_title">단계별 제출판</string>
+
+    <string name="news_title">소식</string>
+    <string name="news_card_title">요청과 알림</string>
+
+    <string name="placeholder_wip">아직 준비 중인 화면입니다.</string>
+</resources>

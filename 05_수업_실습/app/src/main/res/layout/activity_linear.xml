@@ -1,0 +1,59 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:fitsSystemWindows="true"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:orientation="vertical">
+
+    <!-- orientation=horizontal : 가로로 차례차례 -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:orientation="horizontal"
+        android:background="#FFCCCC">
+        <Button android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:text="가로1" />
+        <Button android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:text="가로2" />
+        <Button android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:text="가로3" />
+    </LinearLayout>
+
+    <!-- gravity : 레이아웃 안의 위젯을 어디에 배치할지 -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:orientation="vertical"
+        android:gravity="center"
+        android:background="#CCFFCC">
+        <Button android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:text="gravity=center" />
+    </LinearLayout>
+
+    <!-- layout_gravity : 자기 자신을 부모의 어디에 둘지 -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:orientation="vertical"
+        android:background="#CCCCFF">
+        <Button android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:layout_gravity="right" android:text="layout_gravity=right" />
+        <Button android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:layout_gravity="center_horizontal" android:text="center_horizontal" />
+    </LinearLayout>
+
+    <!-- layout_weight : 남은 공간을 가중치로 나눠 가짐 -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:orientation="horizontal">
+        <Button android:layout_width="0dp" android:layout_height="match_parent"
+            android:layout_weight="1" android:text="weight 1" />
+        <Button android:layout_width="0dp" android:layout_height="match_parent"
+            android:layout_weight="2" android:text="weight 2" />
+    </LinearLayout>
+</LinearLayout>

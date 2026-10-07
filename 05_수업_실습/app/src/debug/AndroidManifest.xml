@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 디버그 빌드 전용. adb로 각 실습 화면을 직접 띄워 확인하기 위한 설정이며,
+     수업 제출용 main/AndroidManifest.xml 은 강의자료 그대로 둔다. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+
+    <application>
+        <activity android:name=".BaseAppActivity" android:exported="true" tools:replace="android:exported" />
+        <activity android:name=".TestActivityMain" android:exported="true" tools:replace="android:exported" />
+        <activity android:name=".SecondActivity" android:exported="true" tools:replace="android:exported" />
+        <activity android:name=".ViewAttrActivity" android:exported="true" tools:replace="android:exported" />
+        <activity android:name=".TextViewActivity" android:exported="true" tools:replace="android:exported" />
+        <activity android:name=".SwitchToggleActivity" android:exported="true" tools:replace="android:exported" />
+        <activity android:name=".ImageViewActivity" android:exported="true" tools:replace="android:exported" />
+        <activity android:name=".LinearLayoutActivity" android:exported="true" tools:replace="android:exported" />
+        <activity android:name=".RelativeLayoutActivity" android:exported="true" tools:replace="android:exported" />
+        <activity android:name=".TableLayoutActivity" android:exported="true" tools:replace="android:exported" />
+        <activity android:name=".GridLayoutActivity" android:exported="true" tools:replace="android:exported" />
+        <activity android:name=".FrameLayoutActivity" android:exported="true" tools:replace="android:exported" />
+        <activity android:name=".ConstraintLayoutActivity" android:exported="true" tools:replace="android:exported" />
+    </application>
+</manifest>

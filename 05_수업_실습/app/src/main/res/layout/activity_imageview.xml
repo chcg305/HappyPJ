@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:fitsSystemWindows="true"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:padding="8dp">
+
+        <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:text="ImageView (원본 크기)" android:textStyle="bold" />
+        <ImageView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:src="@drawable/pie"
+            android:contentDescription="pie" />
+
+        <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:text="ImageButton (클릭 가능)" android:textStyle="bold" />
+        <ImageButton
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:id="@+id/imgBtn"
+            android:src="@drawable/pie"
+            android:contentDescription="pie button" />
+
+        <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:text="scaleType=fitXY (비율 무시하고 꽉 채움)" android:textStyle="bold" />
+        <ImageView
+            android:layout_width="300dp"
+            android:layout_height="100dp"
+            android:scaleType="fitXY"
+            android:src="@drawable/pie"
+            android:contentDescription="fitXY" />
+
+        <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:text="scaleType=fitCenter (비율 유지)" android:textStyle="bold" />
+        <ImageView
+            android:layout_width="300dp"
+            android:layout_height="100dp"
+            android:scaleType="fitCenter"
+            android:src="@drawable/pie"
+            android:contentDescription="fitCenter" />
+    </LinearLayout>
+</ScrollView>

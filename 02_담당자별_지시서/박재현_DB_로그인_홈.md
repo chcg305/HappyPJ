@@ -1,60 +1,47 @@
-# 박재현 (팀장) — DB · 로그인 · 홈 탭
+# 박재현 (팀장) — 몸통 · 로그인 · 홈 탭
 
-> **AI에게 시킬 때**: `AI_세션_시작하기.md` 의 1번 블록을 붙여넣은 뒤, 이 파일과
-> `01_공통규칙/03_데이터모델_확정.md`, `01_공통규칙/04_코딩_컨벤션.md`, 그리고 아래 화면 이미지를 첨부하세요.
+> **v1.4 (2026-10-25)** — 정본은 `docs/PRD/03_모듈_스펙/박재현/홈.md`, `docs/PRD/04_저장소_계약.md`, 마스터 PRD 입니다. 이 지시서와 다르면 그쪽을 따르세요.
+> **AI에게 시킬 때**: `AI_세션_시작하기.md` 의 1번 블록을 붙여넣은 뒤, 마스터 PRD · 저장소 계약 · 홈 스펙 · `AGENTS.md` 를 첨부하세요.
 
 ## 내가 만드는 것
 
-| 화면 | 이름 | 피그마 파일 |
+| 화면 | 이름 | 지금 상태 |
 |---|---|---|
-| G01 | 가입 · 로그인 | `04_피그마_화면/G01.png` |
-| G02 | 팀 만들기 | `04_피그마_화면/G02.png` |
-| G03 | 초대 코드로 참여 | `04_피그마_화면/G03.png` |
-| H01 | 홈 | `04_피그마_화면/H01.png` |
-| H11 | 팀장 정하기 | `04_피그마_화면/H11.png` |
+| S-01~03 | 로그인 · 팀 만들기 · 초대 · 코드로 참여 (`auth/`) | **동작함** — 10/07 `main` 의 것을 v1.4 구조로 옮겼다. Firebase 로 바꿀 때 `FirestoreRepo` 안쪽만 고친다 |
+| S-04 | 홈 — 내 프로젝트 목록 | 옛 H01 모양. 홈 스펙대로 다시 만든다 |
+| S-16 | 알림함 (홈 우측 상단 종) | 아직 |
+| S-17 | 프로젝트 설정 (▾ 메뉴) | 아직 |
 
-**내 폴더**: `app/src/main/java/com/kookmin/happyproject/home/`
-**내 브랜치**: `feature/home-auth`
+**내 폴더**: `home/` · `auth/`  ·  **내 브랜치**: `feature/home-auth` (`Home` 에서 딴다)
+팀장 정하기(H11)는 v1.3부터 **역할 탭(아이게림, S-05)** 이 맡는다.
 
-## 팀장이라서 추가로 하는 일
+## 몸통(공통) 담당으로서
 
-**공통 파일은 나만 고칩니다.** 다른 사람이 필요하다고 하면 내가 고쳐서 올립니다.
+**아래는 나만 고친다.** 다른 사람이 필요하다고 하면 계약 문서와 함께 고쳐서 올린다.
 
-- `model/` 의 데이터 클래스 10개
-- `data/FirestoreRepo.java`, `data/RepoCallback.java`
-- `res/values/colors.xml`, `themes.xml`, `strings.xml`
-- `MainActivity.java` (하단 탭)
+- `model/` 의 데이터 클래스 **11개** (Message 포함)
+- `data/` — `FirestoreRepo`(메서드 목록은 `docs/PRD/04_저장소_계약.md`) · `RepoCallback` · `RepoException` · `Subscription` · `CurrentProject` · `Templates` · `DemoData`
+- `MainActivity.java`(하단 탭 홈 · 대화 · 역할 · 문서 · 일정), `themes.xml`, `AndroidManifest.xml`
+- `strings.xml` 의 몸통 줄(`app_name` `tab_` `login_` `create_` `invite_` `join_` `err_`). 홈 줄은 `home_` `notice_` `settings_`. 나머지는 각자 자기 접두사만 더한다
 - Firestore 보안 규칙
+
+색 · 스타일 · 치수(`colors.xml` `styles.xml` `dimens.xml`)와 `ui/` 는 **UI 담당 강상준**이다.
 
 ## 순서
 
-**S0 (9/29~10/5) — 이걸 먼저 끝내야 나머지 네 명이 시작합니다**
-
-1. Firebase 프로젝트 만들기 → **팀원 4명을 Editor로 초대** (Device Streaming을 쓰려면 Editor 권한이 필요합니다)
-2. `google-services.json` 받아서 팀 채팅방에 공유
-3. **데이터 클래스 10개 작성** — `01_공통규칙/03_데이터모델_확정.md` 의 표 그대로
-4. `FirestoreRepo` 뼈대 + `RepoCallback` 인터페이스
-5. `MainActivity` + 하단 탭 5개 + 빈 Fragment 5개 → **팀원들이 여기에 자기 화면을 채웁니다**
-6. `colors.xml`에 `01_공통규칙/05_화면_디자인_규격.md` 의 색 넣기
-7. main 브랜치에 푸시하고 **팀 채팅방에 "시작해도 된다" 알리기**
-
-**S1 (10/6~10/19) — 내 화면**
-
-8. G01 로그인 · 회원가입 (이메일 + 비밀번호)
-9. G02 팀 만들기 — 템플릿을 고르면 `tasks`와 `slots`가 자동 생성되게
-10. G03 초대 코드로 참여 — 6자리 코드로 `teams` 검색 → `members`에 추가
-11. H11 팀장 정하기 — 지원/추천 표시, 투표
-12. H01 홈 — D-day, 진행률, 확인할 요청, 오늘 할 일, **업무량 알림 줄**
+1. **Firebase 연동** — 프로젝트 만들기 → 팀원 4명 Editor 초대 → `google-services.json` 공유 → `FirestoreRepo` 메서드 몸통을 하나씩 실제 Firestore 로 바꾼다. **메서드 이름과 매개변수는 바꾸지 않는다.** 바꿔도 화면 코드는 그대로 돈다
+2. **S-04 홈** — `loadMyTeams` 로 카드 목록, 카드를 누르면 `CurrentProject.set()`. 빈 상태가 생기면 `MainActivity` 의 임시 분기(팀이 없으면 팀 만들기로)를 지운다
+3. **S-16 알림함** — `loadMyNotices`, 읽음은 사람별(`readBy`), 기한 조정은 그 자리에서 `ackDelayRequest(notice.teamId, notice.refId)`
+4. **S-17 설정** — 팀원과 초대 코드(복사 · 공유, 홈 스펙 F-53), 알림 끄기(SharedPreferences), 완료 표시, 나가기(`leaveTeam`)
 
 ## 주의할 점
 
-- **템플릿 자동 생성이 이 앱의 첫인상입니다.** 팀을 만들면 단계 4개와 제출 칸 12개가 바로 생겨야 합니다. 빈 판을 주지 않는 게 우리 설계 원칙 1번입니다.
-- 초대 코드는 **6자리 영문+숫자**, 팀 문서의 `inviteCode` 필드에 저장합니다.
-- 홈의 "확인해 주세요" 카드는 `delays` 컬렉션을 읽어서 만듭니다. **망다흐바야르가 만드는 기한 조정과 같은 데이터**라 필드명을 꼭 맞추세요.
+- `users.teamIds` 와 `teams/{id}/members` 는 **반드시 함께** 고친다. 한쪽만 고치면 홈 목록이 틀어진다
+- 저장소 오류는 `RepoException` 으로 넘기고, 화면은 `Ui.errorText(context, e)` 로 보여 준다
+- 콜백은 늘 나중에 온다. 콜백 안에서 `isAdded()` 부터 확인한다 (홈 화면이 다른 탭의 본보기다)
 
 ## 완료 기준
 
-- [ ] 새 계정으로 가입 → 팀 만들기 → 다른 계정으로 초대 코드 참여까지 한 번에 된다
-- [ ] 팀을 만들면 제출 칸 12개가 Firestore에 실제로 생긴다
-- [ ] 하단 탭 5개가 전부 눌리고 빈 화면이라도 뜬다
-- [ ] 팀원 4명이 `google-services.json`으로 빌드에 성공했다
+- [ ] 새 계정으로 가입 → 팀 만들기 → 다른 계정으로 초대 코드 참여까지 **실제 Firestore** 로 된다
+- [ ] 두 계정에서 같은 팀이 보인다 (마스터 D-5)
+- [ ] 홈 스펙 확인 기준(A-1~)을 캡처로 확인했다

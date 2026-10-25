@@ -2,10 +2,10 @@
 
 | | |
 |---|---|
-| 문서 판 | v1.3 |
-| 고친 날 | 2026-10-12 |
-| 쓴 사람 | 박재현 (AI 보조) |
-| 상태 | 초안 |
+| 문서 판 | v1.4 |
+| 고친 날 | 2026-10-25 |
+| 쓴 사람 | 박재현 (AI 보조) · v1.1~v1.4 강상준 (AI 보조) |
+| 상태 | v1.4는 제안 — 박재현 확인 전 (브랜치 `제안/v1.4-기준선`) |
 
 ---
 
@@ -68,7 +68,8 @@
   시작 상태 : 앱을 처음 깐 상태
   1. 앱을 켠다                                    → S-01 로그인
   2. 회원가입을 누르고 이름·이메일·비밀번호를 넣는다
-  3. 가입이 끝나면 팀 만들기 화면이 뜬다            → S-02 팀 만들기
+  3. 가입이 끝나면 홈으로 간다. 프로젝트가 없으니 [새 프로젝트]를 누른다 → S-02 팀 만들기
+     (홈 빈 상태가 생기기 전까지는 MainActivity 가 팀 만들기를 바로 연다 — 7.2)
   4. 팀 이름을 적고 템플릿(중간발표)을 고른다
   5. 만들기를 누르면 초대 코드 여섯 자리가 나온다    → S-03 팀원 초대
   6. 코드를 복사해 단톡에 붙여 넣는다
@@ -78,9 +79,9 @@
   시작 상태 : 팀에 들어와 있는 상태
   1. 일정 탭에서 가능한 시간을 칠한다              → S-07 회의 시간 맞추기
   2. 겹치는 시간이 가장 많은 칸이 추천된다
-  3. 팀장이 "이 시간으로 정하기"를 누른다
-  4. 소식에 "회의가 화요일 15시로 정해졌어요"가 남긴다
-  5. 역할 탭에서 업무 카드를 끌어서 가져간다        → S-08 역할 나누기
+  3. 팀장이 [일정 확정하기]를 누른다
+  4. 대화 탭에 "회의가 화요일 15시로 정해졌어요"가 남는다
+  5. 역할 탭에서 주인 없는 업무의 [가져가기]를 누른다 → S-08 역할 나누기 (끌기는 2차)
   6. 업무량 막대로 균형을 확인한다                  → S-09 업무량
   끝 상태 : 회의가 등록되고 모든 업무에 담당자가 정해져 있다
 
@@ -89,8 +90,8 @@
   1. 홈의 내 할 일에서 해당 업무를 누른다           → S-14 기한 조정 요청
   2. 새 기한을 고르고, 사유 칩을 고르거나 고르지 않는다
   3. 알릴 범위(팀 전체 / 팀장에게만)를 고르고 보낸다
-  4. 상대의 소식 탭에 카드가 뜬다                  → S-13 소식
-  5. 팀원이 [괜찮아요] 또는 [도울게요]를 누른다
+  4. 대화 탭에 카드가 뜬다                         → S-13 대화
+  5. 팀원이 카드에서 [괜찮아요]를 누른다
   끝 상태 : 업무 기한이 바뀌고, 보낸 사람에게 "확인 2명"이 보인다
 
 시나리오 4 — 코드를 잘못 입력했을 때
@@ -114,7 +115,8 @@
 | 성적·동료평가 연동 | 같은 이유 | 안 한다 |
 | 지연 사유 필수 입력 | 설문에서 사유 공개 부담 41%. 사유는 **선택** | 안 한다 |
 | Cloud Functions | 결제 필요, 수업 범위 밖 | 안 한다 |
-| 업무 자동 배정 | 제안만 하고 받는 사람이 확정한다 | 안 한다 |
+| 업무 자동 배정 | 앱이 사람을 고르지 않는다. 사람이 고른 담당은 받은 사람이 [놓기]로 돌려놓을 수 있다 | 안 한다 |
+| 익명 컨디션에 보낸 사람 기록 | 익명이 깨진다. 개수만 저장 | 안 한다 |
 
 > **채팅(대화)도 여기서 빠졌다.** 처음엔 "카톡을 대신하지 않는다"로 뺐지만,
 > **프로젝트 소통을 카톡에서 분리한다**는 원칙으로 바꾸면서 넣기로 확정했다 (2026-10-12, 강상준).
@@ -128,8 +130,7 @@
 > **업무 직접 생성도 여기서 빠졌다.** 처음엔 "템플릿 업무만 쓴다"(역할 스펙 Q-2)였지만,
 > 팀마다 할 일이 달라 **만들기로 확정**했다 (2026-10-12, 팀장 확인). 이름 · 단계 · 예상 시간 ·
 > 우선순위 · 담당(선택)을 받는 시트로 만들고, 업무가 생기면 문서 탭 "미배치" 줄에 빈 제출 칸이
-> 같이 생긴다. 단계(phase)도 고정 다섯 개가 아니라 **팀이 새로 만들 수 있다.**
-| 익명 컨디션에 보낸 사람 기록 | 익명이 깨진다. 개수만 저장 | 안 한다 |
+> 같이 생긴다. 단계(phase)도 고정이 아니라 **팀이 새로 만들 수 있다.**
 
 ---
 
@@ -140,8 +141,8 @@
 | 화면 ID | 피그마 | 이름 | 맡는 모듈 | 담당 | 들어가는 길 |
 |---|---|---|---|---|---|
 | S-01 | G01 | 로그인·회원가입 | 몸통 | 박재현 | 앱을 켜면 (로그인 안 돼 있을 때) |
-| S-02 | G02 | 팀 만들기 | 몸통 | 박재현 | 로그인했는데 팀이 없을 때 |
-| S-03 | G03 | 초대 코드로 참여 | 몸통 | 박재현 | 팀 만들기 화면의 "참여하기" |
+| S-02 | G02 | 팀 만들기 | 몸통 | 박재현 | 홈의 [새 프로젝트] (`auth/TeamCreateActivity`) |
+| S-03 | G03 | 초대 코드로 참여 | 몸통 | 박재현 | 홈의 [코드로 참여] · 팀 만들기 화면의 "참여하기" (`auth/TeamJoinActivity`) |
 | S-04 | H01 | 홈 — 내 프로젝트 목록 | 홈 | 박재현 | 하단 탭 1번. 프로젝트를 고르면 나머지 탭이 그 프로젝트를 본다 |
 | S-05 | v2 「역할—팀장」 | 팀장 정하기 | 역할 | 아이게림 (규칙은 몸통과 협의) | 역할 탭 네 번째 세그 "팀장" |
 | S-06 | v2 「일정」 | 일정 | 일정 | 망다흐바야르 | 하단 탭 5번 |
@@ -153,9 +154,9 @@
 | ~~S-10~~ | ~~H04~~ | ~~역할 — 연결~~ → **안 만든다.** v2에서 "진행"(S-09b)이 이 자리를 맡는다 | 역할 | — | — |
 | S-11 | H05 | 문서 — 제출판 | 문서 | 이슬롬벡 | 하단 탭 4번 |
 | S-12 | H06 | 문서 — 칸 추천 | 문서 | 이슬롬벡 | 공유 인텐트로 앱에 들어올 때 |
-| S-13 | v2 「대화」 | 대화 — 메시지와 알림 (소식 탭 개편) | 소식 | 망다흐바야르 | 하단 탭 2번 |
-| S-14 | H08 | 기한 조정 요청 | 소식 | 망다흐바야르 | 홈의 내 할 일을 누를 때 |
-| S-15 | H09 | 익명 컨디션 (선택) | 소식 | 망다흐바야르 | 대화 탭 안 |
+| S-13 | v2 「대화」 | 대화 — 메시지와 알림 (소식 탭 개편) | 대화 | 강상준 (v1.4) | 하단 탭 2번 |
+| S-14 | H08 | 기한 조정 요청 | 기한 조정 | 망다흐바야르 | 홈의 내 할 일을 누를 때 (`delay/DelayRequestActivity`, teamId · taskId) |
+| S-15 | H09 | 익명 컨디션 (선택) | 대화 | 강상준 (v1.4) | 대화 탭 안 |
 | S-16 | v2 「알림함」 | 알림함 — 모든 프로젝트의 알림 | 홈 | 박재현 | 홈 우측 상단 종 |
 | S-17 | v2 「프로젝트 설정」 | 프로젝트 설정 | 홈 | 박재현 | 컨텍스트 ▾ 메뉴의 "설정" |
 
@@ -175,11 +176,12 @@
                         ※ 탭 순서는 홈 · 대화 · 역할 · 문서 · 일정 이다 (v1.3)
                                               S-13 대화 · S-08 역할 · S-11 문서 · S-06 일정
                                                  │           │           │           │
-                                              S-14 기한조정 S-08b 업무만들기 S-12 칸추천 S-07 회의
-                                              S-15 컨디션  S-09 업무량                (팀원 저장 /
+                                              S-15 컨디션  S-08b 업무만들기 S-12 칸추천 S-07 회의
+                                                           S-09 업무량                (팀원 저장 /
                                                            S-09b 진행                 팀장 확정)
                                                            S-05 팀장
                         홈 우측 상단 종 → S-16 알림함 (모든 프로젝트) · 홈 ▾ 메뉴 → S-17 설정
+                        홈의 내 할 일 → S-14 기한 조정 (보내면 대화 탭에 카드로 뜬다)
 ```
 
 ---
@@ -211,13 +213,15 @@
 
 ### 6.3 색과 글씨
 
-`app/src/main/res/values/colors.xml` 에 있는 것만 쓴다. 새 색이 필요하면 몸통 담당자(박재현)에게 말한다.
+`app/src/main/res/values/colors.xml` 에 있는 것만 쓴다. 새 색이 필요하면 **UI 담당(강상준)** 에게 말한다 (v1.4).
+글자 크기·여백도 숫자로 쓰지 말고 `@style/Text.*`, `@dimen/*` 이름으로 쓴다 — 아래 6.5.
 
 | 이름 | 값 | 쓰는 곳 |
 |---|---|---|
 | primary | #4B5CF2 | 주요 버튼, 강조, 선택됨 |
 | primary_dark | #2F3BC2 | 눌린 상태 |
 | primary_tint | #F0F2FF | 강조 배경 |
+| on_primary | #FFFFFF | primary 위의 글자·아이콘 (v1.4) |
 | ink | #191B1F | 본문 글씨 |
 | sub | #5F6570 | 보조 글씨 |
 | muted | #9AA0AA | 흐린 안내, 라벨, 빈 상태 |
@@ -227,12 +231,14 @@
 | done | #1E9E6A | 완료 |
 | late | #D93025 | 지연, 경고 |
 | request | #E8851A | 요청 |
+| done_tint · late_tint · request_tint | #E8F6EF · #FCEBEA · #FDF1E5 | 상태 태그·경고 줄의 연한 바탕 (v1.4) |
+| avatar_1~5 | 초록·보라·주황·파랑·분홍 | 아바타 (Member.color 가 비었을 때) |
 
 **색 쓰는 핵심 규칙**
 
 1. **강조색은 `primary` 하나.** 사람마다, 카드마다 다른 색을 쓰지 않는다.
 2. **상태색은 세 개뿐** — 완료(done)·지연(late)·요청(request). 작은 점이나 글자에만.
-3. **카드 배경을 색으로 칠하지 않는다.** 흰 배경 + 1dp 테두리이다.
+3. **카드 배경을 색으로 칠하지 않는다.** 흰 배경 + 1dp 테두리이다. 예외는 **상태 태그와 경고 줄**뿐이고, 그때도 연한 상태색(`*_tint`)만 쓴다 (v1.4).
 4. **아바타 색은 예외** — 사람 구분 용도로 각자 다른 색을 쓴다.
 
 **글자 크기**
@@ -260,8 +266,27 @@
 
 ### 6.4 디자인 원본
 
-피그마 파일 : https://www.figma.com/design/8PMOYAG5S1XjxA8DknWYBJ?node-id=1-3
-프레임 이름은 `G01`, `H04` 처럼 붙어 있다. 모듈 스펙에서 이 이름으로 가리킨다.
+피그마 파일(정본, v2) : https://www.figma.com/design/8EEz0TqfVLuclWlN1Dp4bB
+옛 파일(참고용) : https://www.figma.com/design/8PMOYAG5S1XjxA8DknWYBJ — 프레임 이름 `G01`, `H04` 는 여기 것이다.
+탭별 목업 PDF : `docs/목업/해피프로젝트_v2목업_1~5_*.pdf`
+
+### 6.5 UI 공통 부품 (v1.4, 담당 강상준)
+
+| 쓰임 | 이름 |
+|---|---|
+| 글자 | `@style/Text.ScreenTitle` 24sp · `Text.Section` 16sp · `Text.CardTitle` 15sp · `Text.Body` 14sp · `Text.Caption` 12sp · `Text.Label` 11sp |
+| 카드 | `@style/Card` (`bg_card` + 16dp 안쪽 여백) |
+| 버튼 | `@style/Button.Primary` · `Button.Tonal`(연한 primary) · `Button.Outline` |
+| 상태 태그 | `@style/Tag.Done` · `Tag.Late` · `Tag.Request` · `Tag.Primary`(진행 · 팀장 배지) · `Tag.Muted`(대기) |
+| 경고 카드 | `@drawable/bg_card_late` — 흰 바탕 + late 테두리 (업무량 몰림) |
+| 못 누르는 버튼 | `Button.Primary` · `Button.Tonal` 은 `setEnabled(false)` 면 회색으로 바뀐다 |
+| 고르는 칩 | `@style/Chip` (`setSelected(true)` 로 선택 표시) |
+| 세그먼트 | `@drawable/bg_segment` + 칸마다 `bg_segment_item` |
+| 점선 칸 | `@drawable/bg_dashed` (primary — 들어갈 자리 · NEW 카드) · `bg_dashed_muted` (회색 — 아직 빈 제출 칸) |
+| 치수 | `@dimen/screen_margin` 16 · `card_gap` 8 · `card_padding` 16 · `card_radius` 16 · `avatar_size` 36 · `button_height` 48 · `bottom_nav_height` 80 |
+| 아바타 | `ui/Ui.avatar(context, name, color, sizeDp)` · `Ui.bindAvatar(textView, name, color)` |
+
+이 이름들은 **더하기만 하고 바꾸지 않는다.** 바꾸면 여러 화면이 한꺼번에 깨진다.
 
 ---
 
@@ -294,45 +319,46 @@
 | Cloud Functions | 결제 필요, 수업 범위 밖 |
 | FCM 푸시 | 서버 키 필요. 앱 안 알림함으로 대체 |
 
-### 7.1 패키지 구조
+### 7.1 패키지 구조 (v1.4)
 
 ```
 com.kookmin.happyproject
-├ MainActivity.java              하단 탭 (BottomNavigationView)
-├ model/                         공통 모델 10종     — 몸통(박재현)만 고친다
-│   ├ User.java  Team.java  Member.java  Task.java
-│   ├ Slot.java  FileItem.java  DelayRequest.java
-│   └ MeetingPoll.java  Notice.java  Condition.java
-├ data/                          Firestore 접근     — 몸통(박재현)만 고친다
-│   ├ FirestoreRepo.java
-│   └ RepoCallback.java
-├ home/                          홈 화면            — 박재현
-│   ├ HomeFragment.java
-│   ├ TaskRowAdapter.java
-│   └ DelayRequestRowAdapter.java
-├ schedule/                      일정 화면          — 망다흐바야르
-│   └ ScheduleFragment.java      (+ 새로 만들 파일)
-├ role/                          역할 화면          — 아이게림
-│   └ RoleFragment.java          (+ 새로 만들 파일)
-├ doc/                           문서 화면          — 이슬롬벡
-│   └ DocFragment.java           (+ 새로 만들 파일)
-└ news/                          소식 화면          — 망다흐바야르
-    └ NewsFragment.java          (+ 새로 만들 파일)
+├ MainActivity.java              하단 탭 다섯 개 (홈 · 대화 · 역할 · 문서 · 일정) — 몸통(박재현)
+├ auth/                          로그인 · 팀 만들기 · 참여 · 초대 (S-01~03) — 박재현
+├ model/                         공통 모델 11종     — 몸통(박재현)만 고친다
+│   ├ User  Team  Member  Task  Slot  FileItem
+│   └ DelayRequest  MeetingPoll  Notice  Condition  Message
+├ data/                          저장소             — 몸통(박재현)만 고친다
+│   ├ FirestoreRepo.java         메서드 목록은 docs/PRD/04_저장소_계약.md 가 정본
+│   ├ RepoCallback.java  RepoException.java  Subscription.java  CurrentProject.java  Templates.java
+│   └ DemoData.java              가짜 저장소용 샘플 — 실제 연동 때 지운다
+├ ui/                            공통 UI 부품 (아바타 등) — UI(강상준)
+├ home/                          홈 · 알림함 · 설정 (S-04 · S-16 · S-17) — 박재현
+├ chat/                          대화 (S-13 · S-15) — 강상준
+├ role/                          역할 (S-05 · S-08 · S-08b · S-09 · S-09b) — 아이게림
+├ doc/                           문서 (S-11 · S-12) — 이슬롬벡
+├ schedule/                      일정 (S-06 · S-07) — 망다흐바야르
+└ delay/                         기한 조정 요청 (S-14) — 망다흐바야르 (아직 없음)
 ```
 
-### 7.2 현재 코드 상태 (Home 브랜치 기준)
+`res/values/colors.xml · dimens.xml · styles.xml` 과 공용 `drawable/bg_*` 는 UI 담당(강상준)이 고친다. `strings.xml` 은 **각자 자기 모듈 접두사 줄만 더하고, 남의 줄은 고치지 않는다** — 홈 `home_` `notice_` `settings_` · 대화 `chat_` · 역할 `role_` · 문서 `doc_` · 일정 `schedule_` · 기한 조정 `delay_` · 몸통(박재현) `app_name` `tab_` `login_` `create_` `invite_` `join_` `err_` `error_generic` `placeholder_wip`. 저장소 오류 글(`err_`)은 박재현, 공통(`date_` `cd_` `btn_`)은 강상준.
+
+### 7.2 현재 코드 상태 (`제안/v1.4-기준선` 브랜치)
 
 | 상태 | 내용 |
 |---|---|
-| 이미 동작 | `MainActivity` + 하단 탭 5개 + 빈 Fragment 5개 전환 |
-| 이미 동작 | `model/` 데이터 클래스 10종 |
-| 더미 구현 | `data/FirestoreRepo.java` — 콜백으로 더미 데이터 반환 |
-| 본보기 | `home/HomeFragment` — 홈 탭 레이아웃과 RecyclerView 어댑터 |
-| 비어 있음 | `schedule/`, `role/`, `doc/`, `news/` 의 Fragment — 모양만 있고 안이 비어 있음 |
+| 동작 | 로그인 · 회원가입 · 팀 만들기(템플릿 → 업무와 제출 칸 자동) · 초대 코드 · 코드로 참여 — `main` 브랜치에만 있던 것을 이 구조로 옮겼다 |
+| 동작 | 하단 탭 5개 (v1.3 순서), 앱을 켜면 로그인 여부와 "지금 보는 프로젝트"를 맞춘 뒤 홈을 연다 |
+| 임시 | 내 프로젝트가 하나도 없으면 홈 대신 **팀 만들기(S-02)를 바로 연다** — 홈 빈 상태가 생기면 지운다 (`MainActivity` TODO) |
+| 동작 | **대화 탭 (S-13)** — 메시지 · 시스템 소식 · 기한 조정 카드 한 흐름, 보내기, [괜찮아요] |
+| 동작 | `model/` 11종, `data/FirestoreRepo` 계약 v1.4 메서드 전부 — **앱 메모리 가짜 저장소**지만 모든 탭이 같은 데이터를 본다 |
+| 동작 | UI 공통 부품 (6.5) |
+| 데모 | 데모 계정 `demo@happy.kr` / `happy1234` — 목업과 같은 "모바일프로그래밍 팀플"(5명)과 "HCI 팀프로젝트"가 들어 있다 |
+| 옛 모양 | `home/HomeFragment` — 아직 H01(팀 하나 D-day). 홈 스펙 v1.1대로 내 프로젝트 목록으로 다시 만든다 |
+| 비어 있음 | `role/` · `doc/` · `schedule/` Fragment, `delay/` 패키지 |
 
-> **이 Home 브랜치가 공용 기준선이다.** 각 담당자는 여기서 자기 브랜치를 따서 작업한다.
-
----
+> **이 브랜치가 `Home` 에 합쳐지면 `Home` 이 공용 기준선이다.** 각 담당자는 여기서 자기 브랜치를 따서 작업한다.
+> `main` 브랜치(10/07, SQLite 버전)는 기준선이 아니다. 로그인 코드는 이미 옮겨 왔다.
 
 ## 8. 공통 데이터
 
@@ -345,16 +371,19 @@ users/{uid}
    name · email · color · createdAt · teamIds[]     ← 내가 속한 팀 목록. 홈이 이것으로 내 프로젝트들을 읽는다
 
 teams/{teamId}
-   name · leaderUid · inviteCode · dueDate · template
+   name · leaderUid · inviteCode · dueDate · template · phases[]
 
-   members/{uid}        role · weeklyHours
-   tasks/{taskId}       title · phase · estHours · assigneeUid
+   members/{uid}        role · roleName · weeklyHours · name · color
+   tasks/{taskId}       title · phase · estHours · priority · assigneeUid
                         dueDate · status · dependsOn[]
-   slots/{slotId}       phase · order · title · assigneeUid · fileId · linkUrl
+   slots/{slotId}       phase · order · title · assigneeUid · taskId · fileId · linkUrl · filledAt   ← phase "" = 미배치
    files/{fileId}       name · type · url · uploaderUid · source
-   delays/{reqId}       taskId · requesterUid · oldDue · newDue · reason · acks[]
+   delays/{reqId}       taskId · requesterUid · oldDue · newDue · reason · scope · acks[] · createdAt
    polls/{pollId}       title · from · to · minutes · confirmedSlot
-   notices/{noticeId}   type · targetUid · body · readAt      ← 홈 알림함(S-16)은 내 teamIds 전체의 notices 를 모아 본다
+      votes/{uid}       slotKeys[]                      ← "화-15" 모양. [저장하기]로 한 번에 덮어쓴다
+   leaderVotes/{uid}    candidateUid                    ← 팀장 투표. 1인 1표
+   notices/{noticeId}   teamId · type · targetUid · senderUid · refId · body · readBy[] · createdAt
+                                                         ← 홈 알림함(S-16)은 내 teamIds 전체의 notices 를 모아 본다
    messages/{msgId}     senderUid · body · createdAt           ← 대화 탭. 텍스트만 (v1.2)
    conditions/{week}    counts{여유·괜찮음·빠듯·버거움}   ← 보낸 사람 저장 안 함
 ```
@@ -375,12 +404,16 @@ teams/{teamId}
 | | inviteCode (String) | 아니오 | 6자리 영문+숫자. 0 O 1 I L 은 쓰지 않는다 |
 | | dueDate (Timestamp) | 예(null) | null이면 "마감일 미정" |
 | | template (String) | 아니오 | "중간발표" · "최종발표" · "직접 만들기" |
+| | phases (List\<String\>) | 아니오 | 단계 목록의 정본. 팀이 새 단계를 더할 수 있다 (v1.3) |
 | **Member** | uid (String) | 아니오 | |
 | | role (String) | 아니오 | "팀장" · "팀원" |
 | | weeklyHours (int) | 아니오 | 주당 가능 시간 |
+| | name (String) | 아니오 | 팀에 들어올 때 users 에서 복사 (v1.4) |
+| | color (String) | 아니오 | 아바타 색, users 에서 복사 (v1.4) |
+| | roleName (String) | 예("") | 팀이 직접 적는 역할 이름. 예: "조사" (v1.4) |
 | **Task** | taskId (String) | 아니오 | |
 | | title (String) | 아니오 | |
-| | phase (String) | 아니오 | "기획"·"조사"·"설계"·"발표"·"제출" |
+| | phase (String) | 아니오 | 그 팀의 `Team.phases` 중 하나. 템플릿 기본값은 8.3 (Task) |
 | | estHours (int) | 아니오 | 예상 시간 |
 | | assigneeUid (String) | 예("") | 빈 문자열이면 담당자 없음 |
 | | dueDate (Timestamp) | 예(null) | |
@@ -388,24 +421,32 @@ teams/{teamId}
 | | priority (String) | 아니오 | "높음"·"보통"·"낮음". 업무 만들기 시트에서 고른다 (v1.3) |
 | | dependsOn (List\<String\>) | 예(빈 목록) | 앞에 끝나야 하는 업무 ID 목록 |
 | **Slot** | slotId (String) | 아니오 | |
-| | phase (String) | 아니오 | |
+| | phase (String) | 예("") | `""` 이면 미배치 |
 | | order (int) | 아니오 | |
 | | title (String) | 아니오 | |
-| | assigneeUid (String) | 예("") | |
+| | assigneeUid (String) | 예("") | **칸을 채운 사람** (업무 담당은 Task.assigneeUid) (v1.4) |
+| | taskId (String) | 예("") | 이 칸을 만든 업무 (v1.4) |
 | | fileId (String) | 예("") | |
 | | linkUrl (String) | 예("") | 1차에서는 링크 전용 |
+| | filledAt (Timestamp) | 예(null) | 채운 때 (v1.4) |
 | **DelayRequest** | reqId (String) | 아니오 | |
 | | taskId (String) | 아니오 | |
 | | requesterUid (String) | 아니오 | |
-| | oldDue (Timestamp) | 아니오 | |
+| | oldDue (Timestamp) | 예(null) | 기한 없던 업무면 null (저장소가 채운다) |
 | | newDue (Timestamp) | 아니오 | |
 | | reason (String) | 예("") | **선택**. 빈 문자열이면 사유 없음 |
 | | acks (List\<String\>) | 예(빈 목록) | 확인한 사람 uid 목록 |
+| | scope (String) | 아니오 | "팀 전체" · "팀장에게만" (v1.4) |
+| | createdAt (Timestamp) | 아니오 | 대화 흐름의 순서 (v1.4) |
 | **Notice** | noticeId (String) | 아니오 | |
-| | type (String) | 아니오 | "지연요청"·"회의확정"·"문서등록" |
-| | targetUid (String) | 아니오 | |
+| | teamId (String) | 아니오 | 알림함이 여러 팀 소식을 섞어 보므로 (v1.4) |
+| | type (String) | 아니오 | "지연요청"·"회의확정"·"문서등록"·"팀장확정" |
+| | targetUid (String) | 예("") | "" 이면 팀 전체 |
 | | body (String) | 아니오 | |
-| | readAt (Timestamp) | 예(null) | null이면 안 읽음 |
+| | senderUid (String) | 예("") | 소식을 일으킨 사람 (v1.4) |
+| | refId (String) | 예("") | 관련 문서 ID. 지연요청이면 reqId (v1.4) |
+| | readBy (List\<String\>) | 예(빈 목록) | 읽은 사람 uid. 팀 전체 소식은 모두 한 문서를 보므로 읽음을 사람별로 둔다 (v1.4, 옛 readAt 대신) |
+| | createdAt (Timestamp) | 아니오 | (v1.4) |
 | **MeetingPoll** | pollId (String) | 아니오 | |
 | | title (String) | 아니오 | |
 | | from (Timestamp) | 아니오 | |
@@ -431,10 +472,12 @@ teams/{teamId}
 |---|---|
 | `Member.role` | `"팀장"` · `"팀원"` |
 | `Task.status` | `"대기"` · `"진행"` · `"완료"` |
-| `Task.phase` / `Slot.phase` | 기본 `"기획"` · `"조사"` · `"설계"` · `"발표"` · `"제출"` — **팀이 새 단계를 만들 수 있다** (v1.3). 단계 목록은 teams 문서의 `phases[]` 배열이 정본 |
+| `Task.phase` / `Slot.phase` | 템플릿 기본값 — 중간발표 `"기획"·"조사"·"설계"·"발표"` · 최종발표 `"기획"·"조사"·"설계"·"구현"·"발표"` · 직접 만들기 `"기획"`. **팀이 새 단계를 더할 수 있고, 정본은 teams 문서의 `phases[]`** 다 (v1.3). Slot.phase 의 `""` 는 미배치 |
 | `Task.priority` | `"높음"` · `"보통"` · `"낮음"` |
 | `FileItem.source` | `"카톡"` · `"드라이브"` · `"직접"` · `"링크"` |
-| `Notice.type` | `"지연요청"` · `"회의확정"` · `"문서등록"` |
+| `Notice.type` | `"지연요청"` · `"회의확정"` · `"문서등록"` · `"팀장확정"` |
+| `DelayRequest.scope` | `"팀 전체"` · `"팀장에게만"` |
+| `Slot.phase` 의 `""` | 미배치 — 역할 탭에서 업무를 만들면 칸이 여기로 온다 |
 | `Condition.counts` 키 | `"여유"` · `"괜찮음"` · `"빠듯"` · `"버거움"` |
 
 ### 8.4 빈 값 규칙
@@ -444,7 +487,7 @@ teams/{teamId}
 | 목록을 돌려주는 콜백은 null 대신 **빈 목록**을 돌려준다 |
 | 문자열이 없을 때는 null 대신 **빈 문자열**을 쓴다 |
 | uid가 빈 문자열이면 "없음"을 뜻한다 (assigneeUid, leaderUid) |
-| 날짜가 없으면 null이다 (dueDate, readAt) |
+| 날짜가 없으면 null이다 (dueDate, oldDue, filledAt) |
 | `users.teamIds` 와 `teams/{id}/members` 는 **함께** 고친다. 팀 참여·탈퇴 때 한쪽만 고치면 홈 목록이 틀어진다 |
 
 ### 8.5 Java 클래스 규칙
@@ -466,7 +509,7 @@ public class Task {
 
 ### 8.6 모듈 사이 약속
 
-- 화면은 Firestore를 직접 부르지 않는다. **`FirestoreRepo`의 메서드만** 부른다
+- 화면은 Firestore를 직접 부르지 않는다. **`FirestoreRepo`의 메서드만** 부른다. 메서드 목록과 약속은 `docs/PRD/04_저장소_계약.md` 가 정본이다
 - 다른 모듈의 Fragment나 Adapter를 직접 가져다 쓰지 않는다
 - 소식을 남길 일이 있으면 `FirestoreRepo`의 알림 메서드를 부른다
 - 화면 사이에 값을 넘길 때 Intent extra에 **ID만** 넘기고, 받은 화면이 다시 읽는다
@@ -497,7 +540,9 @@ db.collection("teams").document(teamId).collection("tasks").get()...
 | 단계 | 페이즈, 차수 | 기획·조사·설계·발표 |
 | 몸통 | 코어, 공통, 인프라 | 로그인·팀 만들기·홈과 공통 파일 |
 | 기한 조정 | 지연 요청, 마감 연장 | 늦어질 때 새 기한을 고르는 기능 |
-| 소식 | 알림, 노티피케이션 | 앱 안 알림함 |
+| 대화 | 채팅, 단톡 | 하단 탭 2번. 프로젝트 하나의 메시지와 소식이 한 흐름 (v1.2) |
+| 소식 | 알림, 노티피케이션 | 시스템이 남기는 한 줄(회의 확정 · 문서 등록 등). 대화 흐름과 홈 알림함에 보인다 |
+| 알림함 | 소식함, 알림 센터 | 홈 우측 상단 종. 모든 프로젝트의 소식을 모아 본다 (S-16) |
 | 칸 추천 | 슬롯 매칭, 자동 분류 | 파일 이름으로 제출 칸을 찾아 주는 것 |
 | 컨디션 | 기분, 상태 | 익명으로 보내는 이번 주 부담 정도 |
 
@@ -574,13 +619,25 @@ db.collection("teams").document(teamId).collection("tasks").get()...
 > **칠하기의 저장 방식이 바뀐다** — 기존 일정 스펙 F-05·F-06은 칸을 누를 때마다 바로 쓰는
 > 방식이었는데, v2는 **칸은 화면에서만 바뀌고 [저장하기]를 눌러야 한 번에 저장**된다.
 > 입력이 끝났음을 본인이 확인하는 UX이고, Firestore 쓰기 횟수도 줄어든다.
-> `toggleMySlot` 대신 `saveMySlots(teamId, pollId, uid, List<String> slotKeys)` 하나로 바꾼다.
+> `toggleMySlot` 대신 `saveMySlots` 하나로 바꾼다. (v1.4 계약에서 uid 매개변수는 빠졌다 — `saveMySlots(teamId, pollId, slotKeys, cb)`, 저장소가 currentUid() 를 쓴다)
+
+### v1.4 — 담당 조정과 기준선 정리 (2026-10-25, 제안)
+
+| 바뀌는 곳 | 내용 | 왜 |
+|---|---|---|
+| 담당 | **강상준 = PM + UI 공통 부품 + 대화 탭(S-13 · S-15).** 망다흐바야르 = 일정 탭(S-06 · S-07) + 기한 조정 요청(S-14) | 대화 탭이 매일 여는 핵심 탭이 됐고, UI 규격을 한 사람이 쥐어야 화면마다 모양이 갈라지지 않는다 |
+| 색 · 스타일 요청 | 박재현 → **강상준** (6.3 · 6.5) | 위와 같음 |
+| 스펙 | `소식.md` 를 `강상준/대화.md` 와 `망다흐바야르/기한조정.md` 로 나눴다. 나머지 네 스펙 본문을 v1.3 기준으로 개정 | 변경 예고 블록만 붙어 있고 본문이 옛것이었다 |
+| 저장소 계약 | `docs/PRD/04_저장소_계약.md` 신설. 스펙마다 다르던 타입(`MeetingVote`, `req.scope`, `ListenerRegistration`, `toggleMySlot`)을 하나로 | 같은 데이터를 모듈마다 다르게 불렀다 |
+| 기준선 코드 | 로그인~초대 이식, 탭 순서, 모델 11종, 저장소 전체(가짜), 대화 탭, UI 부품 (7.2) | `Home` 에 로그인이 없었고 AGENTS.md 와 어긋났다 |
+| 브랜치 | `main`(SQLite)은 기준선이 아니다. 깃허브 기본 브랜치를 `Home` 으로 바꾸는 것을 제안한다 (저장소 주인 박재현) | 저장소 첫 화면에 기획과 다른 버전이 보였다 |
 
 ## 12. 고친 기록
 
 | 판 | 날짜 | 무엇을 | 누가 |
 |---|---|---|---|
 | v1.0 | 2026-10-12 | 첫 작성 — 개발 킷 전체 문서를 모아 PRD 양식으로 정리 | 박재현 (AI 보조) |
-| v1.2 | 2026-10-12 | **대화 기능 확정** — 프로젝트 소통을 카톡에서 분리. 소식 탭이 "대화" 탭이 되고 텍스트 메시지 + 시스템 소식이 한 흐름. 4절·2.3·5절 반영 | 강상준 (AI 보조) |
 | v1.1 | 2026-10-12 | **여러 프로젝트 참여 확정** (Q-1). 1·4·5·8절 반영 — 홈이 내 프로젝트 목록이 되고, 고른 프로젝트를 나머지 탭이 따른다. `users.teamIds` 추가 | 강상준 (AI 보조) |
+| v1.2 | 2026-10-12 | **대화 기능 확정** — 프로젝트 소통을 카톡에서 분리. 소식 탭이 "대화" 탭이 되고 텍스트 메시지 + 시스템 소식이 한 흐름. 4절·2.3·5절 반영 | 강상준 (AI 보조) |
 | v1.3 | 2026-10-12 | **v2 목업 확정 반영** (팀장 확인) — 탭 순서(홈·대화·역할·문서·일정) · 역할 세그 4개(진행 S-09b 신설, 팀장 S-05 이동) · 업무 직접 생성 확정(S-08b, Task.priority, phase 동적) · 알림함 S-16 · 프로젝트 설정 S-17 · 회의 저장(팀원)/확정(팀장만) 분리 · 격자 09~17시 45칸 · Message 모델 | 강상준 (AI 보조) |
+| v1.4 | 2026-10-25 | **담당 조정과 기준선 정리 (제안)** — 대화 · UI 강상준, 기한 조정 분리, 저장소 계약 신설, 패키지 구조 · 코드 상태 · 모델 v1.4 필드, 시나리오 2 · 3 문구, 용어 대화 · 알림함 | 강상준 (AI 보조) |

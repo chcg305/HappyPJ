@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 시스템 소식(회의 확정·문서 등록·팀장 확정) — 사람 말과 구분되게 가운데 연한 알약 -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
+    <solid android:color="@color/primary_tint" />
+    <corners android:radius="18dp" />
+</shape>

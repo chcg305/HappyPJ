@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 상태 태그 (late) — 작은 글자 + 연한 바탕 -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
+    <solid android:color="@color/late_tint" />
+    <corners android:radius="8dp" />
+</shape>

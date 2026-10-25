@@ -1,7 +1,9 @@
 <resources>
+    <!-- 색 토큰 — 마스터 PRD 6.3. 새 색이 필요하면 UI 담당(강상준)에게 말한다 -->
     <color name="primary">#4B5CF2</color>
     <color name="primary_dark">#2F3BC2</color>
     <color name="primary_tint">#F0F2FF</color>
+    <color name="on_primary">#FFFFFF</color>
 
     <color name="ink">#191B1F</color>
     <color name="sub">#5F6570</color>
@@ -11,7 +13,20 @@
     <color name="surface">#FFFFFF</color>
     <color name="border">#E6E8F0</color>
 
+    <!-- 상태색은 세 개뿐. 작은 점이나 글자에만 쓴다 -->
     <color name="done">#1E9E6A</color>
     <color name="late">#D93025</color>
     <color name="request">#E8851A</color>
+
+    <!-- 상태색의 연한 바탕 — 상태 태그와 경고 줄에만 쓴다. 카드 전체를 칠하는 데 쓰지 않는다 (v1.4) -->
+    <color name="done_tint">#E8F6EF</color>
+    <color name="late_tint">#FCEBEA</color>
+    <color name="request_tint">#FDF1E5</color>
+
+    <!-- 아바타만 사람마다 다른 색을 쓴다 (PRD 6.3 규칙 4). Member.color가 비었을 때 순서대로 고른다 -->
+    <color name="avatar_1">#1E9E6A</color>
+    <color name="avatar_2">#7C4DFF</color>
+    <color name="avatar_3">#E8851A</color>
+    <color name="avatar_4">#2F80ED</color>
+    <color name="avatar_5">#D9467A</color>
 </resources>

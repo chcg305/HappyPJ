@@ -16,7 +16,7 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:text="@string/home_title"
-            android:textSize="24sp"
+            android:textSize="@dimen/text_screen_title"
             android:textStyle="bold"
             android:textColor="@color/ink" />
 
@@ -33,7 +33,7 @@
                 android:id="@+id/tvDday"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:textSize="15sp"
+                android:textSize="@dimen/text_card_title"
                 android:textStyle="bold"
                 android:textColor="@color/ink" />
 
@@ -42,7 +42,7 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="4dp"
-                android:textSize="14sp"
+                android:textSize="@dimen/text_body"
                 android:textColor="@color/sub" />
         </LinearLayout>
 
@@ -61,7 +61,7 @@
             android:layout_marginTop="16dp"
             android:text="@string/error_generic"
             android:textColor="@color/late"
-            android:textSize="14sp"
+            android:textSize="@dimen/text_body"
             android:visibility="gone" />
 
         <Button
@@ -78,7 +78,7 @@
             android:layout_height="wrap_content"
             android:layout_marginTop="20dp"
             android:text="@string/home_section_check"
-            android:textSize="16sp"
+            android:textSize="@dimen/text_section"
             android:textStyle="bold"
             android:textColor="@color/ink" />
 
@@ -89,7 +89,7 @@
             android:layout_marginTop="8dp"
             android:text="@string/home_empty_delay"
             android:textColor="@color/muted"
-            android:textSize="14sp"
+            android:textSize="@dimen/text_body"
             android:visibility="gone" />
 
         <androidx.recyclerview.widget.RecyclerView
@@ -105,7 +105,7 @@
             android:layout_height="wrap_content"
             android:layout_marginTop="20dp"
             android:text="@string/home_section_today_tasks"
-            android:textSize="16sp"
+            android:textSize="@dimen/text_section"
             android:textStyle="bold"
             android:textColor="@color/ink" />
 
@@ -116,7 +116,7 @@
             android:layout_marginTop="8dp"
             android:text="@string/home_empty_tasks"
             android:textColor="@color/muted"
-            android:textSize="14sp"
+            android:textSize="@dimen/text_body"
             android:visibility="gone" />
 
         <androidx.recyclerview.widget.RecyclerView

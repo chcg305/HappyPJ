@@ -1,0 +1,28 @@
+<resources>
+    <!-- 치수 — 마스터 PRD 6.3. 기준 화면 Pixel 8 (412 × 915 dp) -->
+    <dimen name="screen_margin">16dp</dimen>
+    <dimen name="card_gap">8dp</dimen>
+    <dimen name="card_padding">16dp</dimen>
+    <dimen name="card_radius">16dp</dimen>
+    <dimen name="card_stroke">1dp</dimen>
+    <dimen name="bottom_nav_height">80dp</dimen>
+    <dimen name="avatar_size">36dp</dimen>
+    <dimen name="button_height">48dp</dimen>
+    <dimen name="gap_inline">12dp</dimen>   <!-- 한 줄 안에서 버튼과 글 사이 -->
+
+    <!-- 글자 크기 -->
+    <dimen name="text_screen_title">24sp</dimen>
+    <dimen name="text_section">16sp</dimen>
+    <dimen name="text_card_title">15sp</dimen>
+    <dimen name="text_body">14sp</dimen>
+    <dimen name="text_caption">12sp</dimen>
+    <dimen name="text_label">11sp</dimen>
+    <!-- 로그인 · 팀 화면과 말풍선에서 쓰는 크기 (v1.4). 새 화면은 위 여섯 단계 안에서 고른다 -->
+    <dimen name="text_note">13sp</dimen>
+    <dimen name="text_lead">17sp</dimen>
+    <dimen name="text_heading_s">20sp</dimen>
+    <dimen name="text_heading_m">22sp</dimen>
+    <dimen name="text_display">28sp</dimen>
+    <!-- 참여 화면의 숨은 입력칸 — 글자는 칸 여섯 개에 따로 그린다 -->
+    <dimen name="text_hidden">1sp</dimen>
+</resources>

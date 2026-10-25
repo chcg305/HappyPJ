@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 진행 · 팀장 배지 같은 primary 계열 태그 -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
+    <solid android:color="@color/primary_tint" />
+    <corners android:radius="8dp" />
+</shape>

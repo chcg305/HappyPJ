@@ -13,7 +13,7 @@
         android:layout_height="wrap_content"
         android:text="@string/role_title"
         android:textColor="@color/ink"
-        android:textSize="24sp"
+        android:textSize="@dimen/text_screen_title"
         android:textStyle="bold" />
 
     <LinearLayout
@@ -29,7 +29,7 @@
             android:layout_height="wrap_content"
             android:text="@string/role_card_title"
             android:textColor="@color/ink"
-            android:textSize="16sp"
+            android:textSize="@dimen/text_section"
             android:textStyle="bold" />
 
         <TextView
@@ -38,6 +38,6 @@
             android:layout_marginTop="4dp"
             android:text="@string/placeholder_wip"
             android:textColor="@color/sub"
-            android:textSize="14sp" />
+            android:textSize="@dimen/text_body" />
     </LinearLayout>
 </LinearLayout>

@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 고르는 칩 (단계 · 우선순위 · 사유 · 날짜 · 범위) — 선택되면 primary 테두리 + 연한 바탕 -->
+<selector xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:state_selected="true">
+        <shape android:shape="rectangle">
+            <solid android:color="@color/primary_tint" />
+            <stroke android:width="1.5dp" android:color="@color/primary" />
+            <corners android:radius="18dp" />
+        </shape>
+    </item>
+    <item>
+        <shape android:shape="rectangle">
+            <solid android:color="@color/surface" />
+            <stroke android:width="1dp" android:color="@color/border" />
+            <corners android:radius="18dp" />
+        </shape>
+    </item>
+</selector>

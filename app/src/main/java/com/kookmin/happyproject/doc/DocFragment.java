@@ -11,7 +11,7 @@ import androidx.fragment.app.Fragment;
 
 import com.kookmin.happyproject.R;
 
-// 담당: 이슬롬벡 — 단계별 제출판(H05), 칸 추천(H06)
+// 담당: 이슬롬벡 — 제출판 · 미배치 줄(S-11), 칸 추천(S-12). 스펙: docs/PRD/03_모듈_스펙/이슬롬벡/문서.md
 public class DocFragment extends Fragment {
 
     @Nullable

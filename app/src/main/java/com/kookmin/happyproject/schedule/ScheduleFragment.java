@@ -11,7 +11,7 @@ import androidx.fragment.app.Fragment;
 
 import com.kookmin.happyproject.R;
 
-// 담당: 망다흐바야르 — 회의 시간 맞추기(H10), 일정(H12)
+// 담당: 망다흐바야르 — 일정(S-06), 회의 시간 맞추기(S-07). 스펙: docs/PRD/03_모듈_스펙/망다흐바야르/일정.md
 public class ScheduleFragment extends Fragment {
 
     @Nullable

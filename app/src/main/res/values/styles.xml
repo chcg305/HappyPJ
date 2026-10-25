@@ -1,0 +1,85 @@
+<resources>
+    <!-- 글자 스타일 — 마스터 PRD 6.3 글자 크기 표. 화면에서 textSize·textColor를 직접 쓰지 말고 이것을 쓴다 -->
+    <style name="Text">
+        <item name="android:textColor">@color/ink</item>
+        <item name="android:includeFontPadding">false</item>
+    </style>
+    <style name="Text.ScreenTitle">
+        <item name="android:textSize">@dimen/text_screen_title</item>
+        <item name="android:textStyle">bold</item>
+    </style>
+    <style name="Text.Section">
+        <item name="android:textSize">@dimen/text_section</item>
+        <item name="android:textStyle">bold</item>
+    </style>
+    <style name="Text.CardTitle">
+        <item name="android:textSize">@dimen/text_card_title</item>
+        <item name="android:textStyle">bold</item>
+    </style>
+    <style name="Text.Body">
+        <item name="android:textSize">@dimen/text_body</item>
+        <item name="android:lineSpacingExtra">2dp</item>
+    </style>
+    <style name="Text.Caption">
+        <item name="android:textSize">@dimen/text_caption</item>
+        <item name="android:textColor">@color/sub</item>
+    </style>
+    <style name="Text.Label">
+        <item name="android:textSize">@dimen/text_label</item>
+        <item name="android:textColor">@color/muted</item>
+    </style>
+
+    <!-- 카드 — 흰 배경 + 1dp 테두리. 카드 배경을 색으로 칠하지 않는다 (PRD 6.3 규칙 3) -->
+    <style name="Card">
+        <item name="android:background">@drawable/bg_card</item>
+        <item name="android:padding">@dimen/card_padding</item>
+    </style>
+
+    <!-- 버튼 — 글자는 동사로 쓴다 ("확인"보다 "보내기", PRD 6.2) -->
+    <style name="Button" parent="Widget.AppCompat.Button.Borderless">
+        <item name="android:minHeight">@dimen/button_height</item>
+        <item name="android:paddingStart">20dp</item>
+        <item name="android:paddingEnd">20dp</item>
+        <item name="android:textSize">@dimen/text_body</item>
+        <item name="android:textStyle">bold</item>
+        <item name="android:stateListAnimator">@null</item>
+    </style>
+    <style name="Button.Primary">
+        <item name="android:background">@drawable/bg_btn_primary</item>
+        <item name="android:textColor">@color/on_primary</item>
+    </style>
+    <style name="Button.Tonal">
+        <item name="android:background">@drawable/bg_btn_tonal</item>
+        <item name="android:textColor">@color/primary</item>
+    </style>
+    <style name="Button.Outline">
+        <item name="android:background">@drawable/bg_btn_outline</item>
+        <item name="android:textColor">@color/primary</item>
+    </style>
+
+    <!-- 상태 태그 — 작은 굵은 글자 + 연한 바탕. 배경은 @drawable/bg_tag_done|late|request|primary -->
+    <style name="Tag">
+        <item name="android:textSize">@dimen/text_label</item>
+        <item name="android:textStyle">bold</item>
+        <item name="android:paddingStart">8dp</item>
+        <item name="android:paddingEnd">8dp</item>
+        <item name="android:paddingTop">3dp</item>
+        <item name="android:paddingBottom">3dp</item>
+    </style>
+    <style name="Tag.Done"><item name="android:background">@drawable/bg_tag_done</item><item name="android:textColor">@color/done</item></style>
+    <style name="Tag.Late"><item name="android:background">@drawable/bg_tag_late</item><item name="android:textColor">@color/late</item></style>
+    <style name="Tag.Request"><item name="android:background">@drawable/bg_tag_request</item><item name="android:textColor">@color/request</item></style>
+    <style name="Tag.Muted"><item name="android:background">@drawable/bg_tag_muted</item><item name="android:textColor">@color/sub</item></style>
+    <style name="Tag.Primary"><item name="android:background">@drawable/bg_tag_primary</item><item name="android:textColor">@color/primary</item></style>
+
+    <!-- 고르는 칩 -->
+    <style name="Chip">
+        <item name="android:background">@drawable/bg_chip_select</item>
+        <item name="android:textSize">@dimen/text_caption</item>
+        <item name="android:textColor">@color/ink</item>
+        <item name="android:paddingStart">14dp</item>
+        <item name="android:paddingEnd">14dp</item>
+        <item name="android:paddingTop">8dp</item>
+        <item name="android:paddingBottom">8dp</item>
+    </style>
+</resources>

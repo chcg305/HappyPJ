@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 내 말풍선 — 강조색은 primary 하나 (PRD 6.3 규칙 1). 꼬리 쪽 모서리만 덜 둥글게 -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
+    <solid android:color="@color/primary" />
+    <corners android:topLeftRadius="18dp" android:topRightRadius="18dp"
+        android:bottomLeftRadius="18dp" android:bottomRightRadius="6dp" />
+</shape>

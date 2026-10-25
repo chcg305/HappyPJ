@@ -1,20 +1,41 @@
 package com.kookmin.happyproject.data;
 
+import android.os.Handler;
+import android.os.Looper;
+
+import androidx.annotation.StringRes;
+
 import com.google.firebase.Timestamp;
+import com.kookmin.happyproject.R;
+import com.kookmin.happyproject.model.Condition;
 import com.kookmin.happyproject.model.DelayRequest;
+import com.kookmin.happyproject.model.MeetingPoll;
+import com.kookmin.happyproject.model.Member;
+import com.kookmin.happyproject.model.Message;
+import com.kookmin.happyproject.model.Notice;
+import com.kookmin.happyproject.model.Slot;
 import com.kookmin.happyproject.model.Task;
 import com.kookmin.happyproject.model.Team;
+import com.kookmin.happyproject.model.User;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Date;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Random;
+import java.util.UUID;
 
 /**
- * 읽기·쓰기는 전부 이 클래스를 통해서 한다. Fragment에서 직접 Firestore를 부르지 않는다.
+ * 읽기·쓰기는 전부 이 클래스를 통해서 한다. 화면에서 직접 Firestore를 부르지 않는다.
+ * 메서드 목록과 약속은 docs/PRD/04_저장소_계약.md 가 정본이다.
  *
- * 지금은 google-services.json이 없어 실제 Firestore 호출 대신 더미 데이터를 콜백으로
- * 돌려준다. 호출하는 쪽(Fragment)의 모양은 실제 연동 후에도 그대로이므로,
- * google-services.json이 생기면 이 파일 안의 메서드 몸통만 실제 Firestore 쿼리로 바꾼다.
+ * 지금은 google-services.json이 없어 앱 메모리 안의 가짜 저장소로 동작한다.
+ * 가짜지만 모든 탭이 같은 저장소를 보므로, 역할 탭에서 만든 업무가 문서 탭 "미배치"에 바로 보이고
+ * 일정 탭에서 회의를 확정하면 대화 탭에 소식이 뜬다. 앱을 끄면 지워진다.
+ * 실제 연동 때는 이 파일 안쪽만 바꾸고 메서드 이름과 매개변수는 그대로 둔다.
  */
 public class FirestoreRepo {
 
@@ -23,59 +44,676 @@ public class FirestoreRepo {
     public static FirestoreRepo get() {
         if (instance == null) {
             instance = new FirestoreRepo();
+            DemoData.seed(instance);
         }
         return instance;
     }
 
-    private FirestoreRepo() {}
+    // 실제 Firestore는 콜백이 늘 나중에 온다. 가짜도 똑같이 나중에 보내야
+    // "콜백이 바로 온다"고 가정한 화면 코드가 연동 뒤에 깨지는 일을 미리 잡는다.
+    private final Handler main = new Handler(Looper.getMainLooper());
+
+    final Map<String, User> users = new LinkedHashMap<>();
+    final Map<String, String> passwords = new HashMap<>();     // email → 비밀번호 (가짜 저장소 전용)
+    final Map<String, TeamBox> teams = new LinkedHashMap<>();
+    private final Map<String, List<Listener<?>>> listeners = new HashMap<>();
+    private String currentUid = "";
+
+    /** 팀 문서 하나와 그 아래 하위 컬렉션들 (마스터 8.1) */
+    static class TeamBox {
+        Team team;
+        final Map<String, Member> members = new LinkedHashMap<>();
+        final Map<String, Task> tasks = new LinkedHashMap<>();
+        final Map<String, Slot> slots = new LinkedHashMap<>();
+        final Map<String, DelayRequest> delays = new LinkedHashMap<>();
+        final Map<String, Notice> notices = new LinkedHashMap<>();
+        final List<Message> messages = new ArrayList<>();
+        final Map<String, String> leaderVotes = new HashMap<>();
+        final Map<String, Condition> conditions = new HashMap<>();
+        MeetingPoll poll;
+        final Map<String, List<String>> votes = new LinkedHashMap<>();
+    }
+
+    private static class Listener<T> {
+        final RepoCallback<T> cb;
+        final Runnable reload;
+        Listener(RepoCallback<T> cb, Runnable reload) { this.cb = cb; this.reload = reload; }
+    }
+
+    FirestoreRepo() {}
+
+    // ───────────────────────── 몸통 — 계정과 팀 ─────────────────────────
+
+    public String currentUid() {
+        return currentUid;
+    }
+
+    public void signUp(String name, String email, String password, RepoCallback<User> cb) {
+        String key = email.trim().toLowerCase();
+        if (passwords.containsKey(key)) { fail(cb, R.string.err_email_taken); return; }
+        if (password.length() < 6) { fail(cb, R.string.err_password_short); return; }
+        User u = newUser(name.trim(), key);
+        passwords.put(key, password);
+        currentUid = u.uid;
+        ok(cb, u);
+    }
+
+    public void signIn(String email, String password, RepoCallback<User> cb) {
+        String key = email.trim().toLowerCase();
+        if (!password.equals(passwords.get(key))) { fail(cb, R.string.err_wrong_login); return; }
+        User u = userByEmail(key);
+        currentUid = u.uid;
+        ok(cb, u);
+    }
+
+    public void signOut() {
+        currentUid = "";
+    }
+
+    public void createTeam(String name, String template, Timestamp dueDate, RepoCallback<Team> cb) {
+        User me = users.get(currentUid);
+        if (me == null) { fail(cb, R.string.err_need_login); return; }
+        TeamBox box = newTeam(name.trim(), template, dueDate);
+        String[] phases = Templates.phases(template);
+        String[][] titles = Templates.titles(template);
+        for (int i = 0; i < phases.length; i++) {
+            Timestamp phaseDue = phaseDue(dueDate, i, phases.length);
+            for (int j = 0; j < titles[i].length; j++) {
+                Task t = newTask(box, titles[i][j], phases[i], 3, "보통");
+                t.dueDate = phaseDue;
+                newSlot(box, titles[i][j], phases[i], j).taskId = t.taskId;
+            }
+        }
+        addMember(box, me, "팀원");
+        ok(cb, box.team);
+    }
+
+    public void joinTeam(String inviteCode, RepoCallback<Team> cb) {
+        User me = users.get(currentUid);
+        if (me == null) { fail(cb, R.string.err_need_login); return; }
+        String code = inviteCode.trim().toUpperCase();
+        for (TeamBox box : teams.values()) {
+            if (box.team.inviteCode.equals(code)) {
+                if (!box.members.containsKey(me.uid)) addMember(box, me, "팀원");
+                ok(cb, box.team);
+                return;
+            }
+        }
+        fail(cb, R.string.err_wrong_code);
+    }
+
+    /** 참여 화면의 "이 팀이 맞나요?" 미리보기. 없으면 onResult(null) — 오류가 아니라 입력 중인 상태다 */
+    public void findTeamByCode(String inviteCode, RepoCallback<Team> cb) {
+        String code = inviteCode.trim().toUpperCase();
+        for (TeamBox box : teams.values()) {
+            if (box.team.inviteCode.equals(code)) { ok(cb, box.team); return; }
+        }
+        ok(cb, null);
+    }
+
+    public void loadMyTeams(RepoCallback<List<Team>> cb) {
+        List<Team> out = new ArrayList<>();
+        User me = users.get(currentUid);
+        if (me != null) {
+            for (String id : me.teamIds) {
+                TeamBox box = teams.get(id);
+                if (box != null) out.add(box.team);
+            }
+        }
+        ok(cb, out);
+    }
 
     public void loadTeam(String teamId, RepoCallback<Team> cb) {
-        Team team = new Team();
-        team.teamId = teamId;
-        team.name = "팀2 해피 프로젝트";
-        team.leaderUid = "demo-uid";
-        team.inviteCode = "ABC123";
-        team.dueDate = Timestamp.now();
-        team.template = "기본";
-        cb.onResult(team);
+        TeamBox box = teams.get(teamId);
+        if (box == null) { fail(cb, R.string.err_project_missing); return; }
+        ok(cb, box.team);
+    }
+
+    public void loadMembers(String teamId, RepoCallback<List<Member>> cb) {
+        TeamBox box = teams.get(teamId);
+        ok(cb, box == null ? new ArrayList<>() : new ArrayList<>(box.members.values()));
+    }
+
+    /** users.teamIds와 members를 함께 고친다. 내 업무는 주인 없음으로 돌린다 (마스터 v1.3 설정 S-17) */
+    public void leaveTeam(String teamId, RepoCallback<Void> cb) {
+        TeamBox box = teams.get(teamId);
+        User me = users.get(currentUid);
+        if (box == null || me == null) { fail(cb, R.string.err_project_missing); return; }
+        box.members.remove(me.uid);
+        me.teamIds.remove(teamId);
+        for (Task t : box.tasks.values()) {
+            if (me.uid.equals(t.assigneeUid)) { t.assigneeUid = ""; if (!"완료".equals(t.status)) t.status = "대기"; }
+        }
+        if (me.uid.equals(box.team.leaderUid)) box.team.leaderUid = "";
+        ok(cb, null);
+    }
+
+    public void addPhase(String teamId, String phase, RepoCallback<Void> cb) {
+        TeamBox box = teams.get(teamId);
+        if (box == null) { fail(cb, R.string.err_project_missing); return; }
+        if (!box.team.phases.contains(phase)) box.team.phases.add(phase);
+        ok(cb, null);
+    }
+
+    // ───────────────────────── 업무와 팀장 ─────────────────────────
+
+    public void loadTasks(String teamId, RepoCallback<List<Task>> cb) {
+        TeamBox box = teams.get(teamId);
+        ok(cb, box == null ? new ArrayList<>() : new ArrayList<>(box.tasks.values()));
     }
 
     public void loadMyTasks(String teamId, String uid, RepoCallback<List<Task>> cb) {
-        List<Task> tasks = new ArrayList<>();
-
-        Task t1 = new Task();
-        t1.taskId = "demo-task-1";
-        t1.title = "설문 분석 결과 정리";
-        t1.phase = "조사";
-        t1.status = "진행";
-        t1.estHours = 4;
-        t1.dueDate = new Timestamp(new Date(System.currentTimeMillis() + 2L * 24 * 60 * 60 * 1000));
-        tasks.add(t1);
-
-        Task t2 = new Task();
-        t2.taskId = "demo-task-2";
-        t2.title = "발표 대본 초안";
-        t2.phase = "발표";
-        t2.status = "대기";
-        t2.estHours = 3;
-        t2.dueDate = new Timestamp(new Date(System.currentTimeMillis() + 5L * 24 * 60 * 60 * 1000));
-        tasks.add(t2);
-
-        cb.onResult(tasks);
+        List<Task> out = new ArrayList<>();
+        TeamBox box = teams.get(teamId);
+        if (box != null) {
+            for (Task t : box.tasks.values()) {
+                if (uid.equals(t.assigneeUid) && !"완료".equals(t.status)) out.add(t);
+            }
+        }
+        ok(cb, out);
     }
 
+    public void createTask(String teamId, Task task, RepoCallback<Task> cb) {
+        TeamBox box = teams.get(teamId);
+        if (box == null) { fail(cb, R.string.err_project_missing); return; }
+        Task t = newTask(box, task.title, task.phase, task.estHours,
+                task.priority == null ? "보통" : task.priority);
+        t.assigneeUid = task.assigneeUid == null ? "" : task.assigneeUid;
+        t.dueDate = task.dueDate;
+        // 만들기와 제출이 한 흐름이 되도록 빈 칸을 "미배치"로 함께 만든다 (v1.3)
+        newSlot(box, t.title, "", countUnplaced(box)).taskId = t.taskId;
+        ok(cb, t);
+    }
+
+    public void assignTask(String teamId, String taskId, String uid, RepoCallback<Void> cb) {
+        Task t = task(teamId, taskId);
+        if (t == null) { fail(cb, R.string.err_task_missing); return; }
+        if (!t.assigneeUid.isEmpty()) { fail(cb, R.string.err_task_taken); return; }
+        t.assigneeUid = uid;
+        // 담당과 상태를 한 번에 바꾼다. 화면이 두 번 부르면 사이에서 실패할 때 둘이 어긋난다 (역할 스펙 E-10)
+        if ("대기".equals(t.status)) t.status = "진행";
+        ok(cb, null);
+    }
+
+    public void releaseTask(String teamId, String taskId, String uid, RepoCallback<Void> cb) {
+        Task t = task(teamId, taskId);
+        if (t == null || !uid.equals(t.assigneeUid)) { fail(cb, R.string.err_not_my_task); return; }
+        t.assigneeUid = "";
+        t.status = "대기";
+        ok(cb, null);
+    }
+
+    public void loadTask(String teamId, String taskId, RepoCallback<Task> cb) {
+        Task t = task(teamId, taskId);
+        if (t == null) { fail(cb, R.string.err_task_missing); return; }
+        ok(cb, t);
+    }
+
+    public void updateTaskStatus(String teamId, String taskId, String status, RepoCallback<Void> cb) {
+        Task t = task(teamId, taskId);
+        if (t == null) { fail(cb, R.string.err_task_missing); return; }
+        t.status = status;
+        ok(cb, null);
+    }
+
+    public void voteLeader(String teamId, String candidateUid, RepoCallback<Void> cb) {
+        TeamBox box = teams.get(teamId);
+        if (box == null) { fail(cb, R.string.err_project_missing); return; }
+        if (candidateUid.equals(currentUid)) { fail(cb, R.string.err_vote_self); return; }
+        box.leaderVotes.put(currentUid, candidateUid);
+        ok(cb, null);
+    }
+
+    /** 재선출 — 표를 모두 비운다. 팀장은 새로 확정될 때까지 그대로 둔다 */
+    public void resetLeaderVotes(String teamId, RepoCallback<Void> cb) {
+        TeamBox box = teams.get(teamId);
+        if (box == null) { fail(cb, R.string.err_project_missing); return; }
+        box.leaderVotes.clear();
+        ok(cb, null);
+    }
+
+    public void loadLeaderVotes(String teamId, RepoCallback<Map<String, String>> cb) {
+        TeamBox box = teams.get(teamId);
+        ok(cb, box == null ? new HashMap<>() : new HashMap<>(box.leaderVotes));
+    }
+
+    public void setLeader(String teamId, String uid, RepoCallback<Void> cb) {
+        TeamBox box = teams.get(teamId);
+        Member m = box == null ? null : box.members.get(uid);
+        if (m == null) { fail(cb, R.string.err_member_missing); return; }
+        box.team.leaderUid = uid;
+        for (Member each : box.members.values()) each.role = each.uid.equals(uid) ? "팀장" : "팀원";
+        notice(box, "팀장확정", "", m.name + "님이 팀장이 되었어요");
+        ok(cb, null);
+    }
+
+    // ───────────────────────── 제출 칸 ─────────────────────────
+
+    public void loadSlots(String teamId, RepoCallback<List<Slot>> cb) {
+        TeamBox box = teams.get(teamId);
+        List<Slot> out = box == null ? new ArrayList<>() : new ArrayList<>(box.slots.values());
+        if (box != null) {
+            List<String> order = box.team.phases;
+            Collections.sort(out, (a, b) -> {
+                int pa = a.phase.isEmpty() ? -1 : order.indexOf(a.phase);
+                int pb = b.phase.isEmpty() ? -1 : order.indexOf(b.phase);
+                return pa != pb ? Integer.compare(pa, pb) : Integer.compare(a.order, b.order);
+            });
+        }
+        ok(cb, out);
+    }
+
+    public void placeSlot(String teamId, String slotId, String phase, int order, RepoCallback<Void> cb) {
+        Slot s = slot(teamId, slotId);
+        if (s == null) { fail(cb, R.string.err_slot_missing); return; }
+        s.phase = phase;
+        s.order = order;
+        ok(cb, null);
+    }
+
+    public void saveSlotLink(String teamId, String slotId, String linkUrl, RepoCallback<Void> cb) {
+        TeamBox box = teams.get(teamId);
+        Slot s = slot(teamId, slotId);
+        if (s == null) { fail(cb, R.string.err_slot_missing); return; }
+        s.linkUrl = linkUrl;
+        s.assigneeUid = currentUid;
+        s.filledAt = Timestamp.now();
+        notice(box, "문서등록", "", nameOf(box, currentUid) + "님이 " + withObjectParticle(s.title) + " 올렸어요");
+        ok(cb, null);
+    }
+
+    public void clearSlotLink(String teamId, String slotId, RepoCallback<Void> cb) {
+        Slot s = slot(teamId, slotId);
+        if (s == null) { fail(cb, R.string.err_slot_missing); return; }
+        s.linkUrl = "";
+        // 비운 칸에 옛 사람 · 날짜가 남아 있으면 "누가 채웠다"로 잘못 보인다
+        s.assigneeUid = "";
+        s.filledAt = null;
+        ok(cb, null);
+    }
+
+    // ───────────────────────── 회의 ─────────────────────────
+
+    public void loadPoll(String teamId, RepoCallback<MeetingPoll> cb) {
+        TeamBox box = teams.get(teamId);
+        ok(cb, box == null ? null : box.poll);
+    }
+
+    /** 팀에 회의 투표가 없을 때 누구든 시작한다. 이미 있으면 그것을 돌려준다 */
+    public void createPoll(String teamId, String title, RepoCallback<MeetingPoll> cb) {
+        TeamBox box = teams.get(teamId);
+        if (box == null) { fail(cb, R.string.err_project_missing); return; }
+        if (box.poll == null) {
+            MeetingPoll p = new MeetingPoll();
+            p.pollId = id();
+            p.title = title;
+            p.from = Timestamp.now();
+            p.to = daysFromNow(7);
+            p.minutes = 60;
+            p.confirmedSlot = "";
+            box.poll = p;
+            box.votes.clear();
+        }
+        ok(cb, box.poll);
+    }
+
+    public void loadVotes(String teamId, String pollId, RepoCallback<Map<String, List<String>>> cb) {
+        ok(cb, copyVotes(teams.get(teamId)));
+    }
+
+    public Subscription listenVotes(String teamId, String pollId, RepoCallback<Map<String, List<String>>> cb) {
+        return listen("votes:" + teamId, cb, () -> loadVotes(teamId, pollId, cb));
+    }
+
+    public void saveMySlots(String teamId, String pollId, List<String> slotKeys, RepoCallback<Void> cb) {
+        TeamBox box = teams.get(teamId);
+        if (box == null || box.poll == null) { fail(cb, R.string.err_poll_missing); return; }
+        box.votes.put(currentUid, new ArrayList<>(slotKeys));
+        ok(cb, null);
+        changed("votes:" + teamId);
+    }
+
+    public void confirmMeeting(String teamId, String pollId, String slotKey, RepoCallback<Void> cb) {
+        TeamBox box = teams.get(teamId);
+        if (box == null || box.poll == null) { fail(cb, R.string.err_poll_missing); return; }
+        if (!currentUid.equals(box.team.leaderUid)) { fail(cb, R.string.err_leader_only); return; }
+        if (slotKey == null || !slotKey.matches("[월화수목금]-(9|1[0-7])")) { fail(cb, R.string.err_bad_slot); return; }
+        box.poll.confirmedSlot = slotKey;
+        String[] p = slotKey.split("-");
+        notice(box, "회의확정", "", "회의가 " + p[0] + "요일 " + p[1] + "시로 정해졌어요");
+        ok(cb, null);
+    }
+
+    // ───────────────────────── 기한 조정 ─────────────────────────
+
     public void loadDelayRequests(String teamId, RepoCallback<List<DelayRequest>> cb) {
-        List<DelayRequest> requests = new ArrayList<>();
+        TeamBox box = teams.get(teamId);
+        ok(cb, box == null ? new ArrayList<>() : new ArrayList<>(box.delays.values()));
+    }
 
-        DelayRequest r1 = new DelayRequest();
-        r1.reqId = "demo-delay-1";
-        r1.taskId = "demo-task-1";
-        r1.requesterUid = "망다흐바야르";
-        r1.oldDue = Timestamp.now();
-        r1.newDue = new Timestamp(new Date(System.currentTimeMillis() + 3L * 24 * 60 * 60 * 1000));
-        r1.reason = "다른 과목 시험과 겹쳐서 이틀만 늦추고 싶어요";
-        requests.add(r1);
+    public void sendDelayRequest(String teamId, DelayRequest req, RepoCallback<Void> cb) {
+        TeamBox box = teams.get(teamId);
+        Task t = task(teamId, req.taskId);
+        if (box == null || t == null) { fail(cb, R.string.err_task_missing); return; }
+        // 팀장이 없는데 "팀장에게만"으로 보내면 받는 사람이 비어 팀 전체에 알려진다. 화면이 먼저 묻고(기한조정 F-11), 여기서도 막는다
+        if ("팀장에게만".equals(req.scope) && box.team.leaderUid.isEmpty()) { fail(cb, R.string.err_no_leader); return; }
+        // 팀장이 "팀장에게만"으로 보내면 받는 사람이 자기 자신뿐이다. 화면이 칩을 숨기고(기한조정 E-8) 여기서도 막는다
+        if ("팀장에게만".equals(req.scope) && box.team.leaderUid.equals(currentUid)) { fail(cb, R.string.err_leader_self); return; }
+        req.reqId = id();
+        req.requesterUid = currentUid;
+        req.oldDue = t.dueDate;
+        req.reason = req.reason == null ? "" : req.reason;
+        req.scope = req.scope == null ? "팀 전체" : req.scope;
+        req.acks = new ArrayList<>();
+        req.createdAt = Timestamp.now();
+        box.delays.put(req.reqId, req);
+        t.dueDate = req.newDue;
+        String target = "팀장에게만".equals(req.scope) ? box.team.leaderUid : "";
+        notice(box, "지연요청", target, nameOf(box, currentUid) + "님이 " + t.title + " 기한 조정을 요청했어요").refId = req.reqId;
+        ok(cb, null);
+    }
 
-        cb.onResult(requests);
+    public void ackDelayRequest(String teamId, String reqId, RepoCallback<Void> cb) {
+        TeamBox box = teams.get(teamId);
+        DelayRequest r = box == null ? null : box.delays.get(reqId);
+        if (r == null) { fail(cb, R.string.err_request_missing); return; }
+        if (!r.acks.contains(currentUid)) r.acks.add(currentUid);
+        ok(cb, null);
+        changed("notices:" + teamId);
+    }
+
+    // ───────────────────────── 대화와 소식 ─────────────────────────
+
+    public void loadMessages(String teamId, RepoCallback<List<Message>> cb) {
+        TeamBox box = teams.get(teamId);
+        ok(cb, box == null ? new ArrayList<>() : new ArrayList<>(box.messages));
+    }
+
+    public Subscription listenMessages(String teamId, RepoCallback<List<Message>> cb) {
+        return listen("messages:" + teamId, cb, () -> loadMessages(teamId, cb));
+    }
+
+    public void sendMessage(String teamId, String body, RepoCallback<Message> cb) {
+        TeamBox box = teams.get(teamId);
+        if (box == null) { fail(cb, R.string.err_project_missing); return; }
+        Message m = message(box, currentUid, body.trim(), Timestamp.now());
+        ok(cb, m);
+        changed("messages:" + teamId);
+    }
+
+    public void loadNotices(String teamId, RepoCallback<List<Notice>> cb) {
+        TeamBox box = teams.get(teamId);
+        List<Notice> out = new ArrayList<>();
+        if (box != null) {
+            for (Notice n : box.notices.values()) {
+                if (n.targetUid.isEmpty() || n.targetUid.equals(currentUid)) out.add(n);
+            }
+        }
+        ok(cb, out);
+    }
+
+    public Subscription listenNotices(String teamId, RepoCallback<List<Notice>> cb) {
+        return listen("notices:" + teamId, cb, () -> loadNotices(teamId, cb));
+    }
+
+    public void loadMyNotices(RepoCallback<List<Notice>> cb) {
+        List<Notice> out = new ArrayList<>();
+        User me = users.get(currentUid);
+        if (me != null) {
+            for (String id : me.teamIds) {
+                TeamBox box = teams.get(id);
+                if (box == null) continue;
+                for (Notice n : box.notices.values()) {
+                    if (n.targetUid.isEmpty() || n.targetUid.equals(currentUid)) out.add(n);
+                }
+            }
+        }
+        Collections.sort(out, (a, b) -> b.createdAt.compareTo(a.createdAt));
+        ok(cb, out);
+    }
+
+    public void addNotice(String teamId, Notice notice, RepoCallback<Void> cb) {
+        TeamBox box = teams.get(teamId);
+        if (box == null) { fail(cb, R.string.err_project_missing); return; }
+        Notice saved = notice(box, notice.type, notice.targetUid == null ? "" : notice.targetUid, notice.body);
+        if (notice.refId != null) saved.refId = notice.refId;
+        if (notice.senderUid != null && !notice.senderUid.isEmpty()) saved.senderUid = notice.senderUid;
+        ok(cb, null);
+    }
+
+    public void markNoticeRead(String teamId, String noticeId, RepoCallback<Void> cb) {
+        TeamBox box = teams.get(teamId);
+        Notice n = box == null ? null : box.notices.get(noticeId);
+        if (n == null) { fail(cb, R.string.err_notice_missing); return; }
+        if (!n.readBy.contains(currentUid)) n.readBy.add(currentUid);
+        ok(cb, null);
+    }
+
+    public void bumpCondition(String teamId, String week, String level, RepoCallback<Void> cb) {
+        TeamBox box = teams.get(teamId);
+        if (box == null) { fail(cb, R.string.err_project_missing); return; }
+        Condition c = conditionOf(box, week);
+        Integer n = c.counts.get(level);
+        c.counts.put(level, n == null ? 1 : n + 1);
+        ok(cb, null);
+    }
+
+    public void loadCondition(String teamId, String week, RepoCallback<Condition> cb) {
+        TeamBox box = teams.get(teamId);
+        if (box == null) { fail(cb, R.string.err_project_missing); return; }
+        ok(cb, conditionOf(box, week));
+    }
+
+    // ───────────────────────── 가짜 저장소 안쪽 ─────────────────────────
+    // DemoData도 같은 메서드로 샘플을 쌓는다. 화면은 여기를 부르지 않는다.
+
+    User newUser(String name, String email) {
+        User u = new User();
+        u.uid = id();
+        u.name = name;
+        u.email = email;
+        u.color = AVATAR_COLORS[users.size() % AVATAR_COLORS.length];
+        u.createdAt = Timestamp.now();
+        u.teamIds = new ArrayList<>();
+        users.put(u.uid, u);
+        return u;
+    }
+
+    TeamBox newTeam(String name, String template, Timestamp due) {
+        TeamBox box = new TeamBox();
+        Team t = new Team();
+        t.teamId = id();
+        t.name = name;
+        t.leaderUid = "";
+        t.inviteCode = newInviteCode();
+        t.dueDate = due;
+        t.template = template;
+        t.phases = new ArrayList<>();
+        Collections.addAll(t.phases, Templates.phases(template));
+        box.team = t;
+        teams.put(t.teamId, box);
+        return box;
+    }
+
+    /** users.teamIds와 members를 함께 고친다 — 한쪽만 고치면 홈 목록이 틀어진다 (마스터 8.4) */
+    void addMember(TeamBox box, User u, String role) {
+        Member m = new Member();
+        m.uid = u.uid;
+        m.role = role;
+        m.weeklyHours = 8;
+        m.roleName = "";
+        m.name = u.name;
+        m.color = u.color;
+        box.members.put(u.uid, m);
+        if (!u.teamIds.contains(box.team.teamId)) u.teamIds.add(box.team.teamId);
+    }
+
+    Task newTask(TeamBox box, String title, String phase, int hours, String priority) {
+        Task t = new Task();
+        t.taskId = id();
+        t.title = title;
+        t.phase = phase;
+        t.estHours = hours;
+        t.priority = priority;
+        t.assigneeUid = "";
+        t.status = "대기";
+        t.dependsOn = new ArrayList<>();
+        box.tasks.put(t.taskId, t);
+        return t;
+    }
+
+    Slot newSlot(TeamBox box, String title, String phase, int order) {
+        Slot s = new Slot();
+        s.slotId = id();
+        s.title = title;
+        s.phase = phase;
+        s.order = order;
+        s.assigneeUid = "";
+        s.fileId = "";
+        s.linkUrl = "";
+        s.taskId = "";
+        box.slots.put(s.slotId, s);
+        return s;
+    }
+
+    Message message(TeamBox box, String senderUid, String body, Timestamp at) {
+        Message m = new Message();
+        m.msgId = id();
+        m.senderUid = senderUid;
+        m.body = body;
+        m.createdAt = at;
+        box.messages.add(m);
+        return m;
+    }
+
+    Notice notice(TeamBox box, String type, String targetUid, String body) {
+        return notice(box, type, targetUid, body, Timestamp.now());
+    }
+
+    Notice notice(TeamBox box, String type, String targetUid, String body, Timestamp at) {
+        Notice n = new Notice();
+        n.noticeId = id();
+        n.teamId = box.team.teamId;
+        n.type = type;
+        n.targetUid = targetUid;
+        n.senderUid = currentUid;
+        n.refId = "";
+        n.readBy = new ArrayList<>();
+        n.body = body;
+        n.createdAt = at;
+        box.notices.put(n.noticeId, n);
+        changed("notices:" + box.team.teamId);
+        return n;
+    }
+
+    User userByEmail(String email) {
+        for (User u : users.values()) if (u.email.equals(email)) return u;
+        return null;
+    }
+
+    /**
+     * 템플릿 업무의 기한 — 오늘부터 팀 마감까지를 단계 수로 나눠 단계마다 끝날 날을 준다.
+     * 기한이 없으면 기한 조정 · 이번 주 마감 · 늦어짐 · D-day 가 전부 동작하지 않는다. 팀 마감이 없으면 업무 기한도 비워 둔다.
+     */
+    static Timestamp phaseDue(Timestamp teamDue, int index, int count) {
+        if (teamDue == null) return null;
+        long now = System.currentTimeMillis();
+        long end = teamDue.toDate().getTime();
+        if (end <= now) return teamDue;
+        return new Timestamp(new Date(now + (end - now) * (index + 1) / count));
+    }
+
+    static Timestamp daysFromNow(int days) {
+        return new Timestamp(new Date(System.currentTimeMillis() + days * 24L * 60 * 60 * 1000));
+    }
+
+    // colors.xml 의 avatar_1~5 와 같은 값. Member.color 는 Firestore 에 문자열로 저장되고 저장소에는 Context 가 없어서 여기 따로 둔다
+    private static final String[] AVATAR_COLORS = {"#1E9E6A", "#7C4DFF", "#E8851A", "#2F80ED", "#D9467A"};
+
+    // 0 O 1 I L은 서로 헷갈려서 쓰지 않는다 (마스터 8.2)
+    private static final String CODE_CHARS = "23456789ABCDEFGHJKMNPQRSTUVWXYZ";
+    private final Random random = new Random();
+
+    private String newInviteCode() {
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < 6; i++) sb.append(CODE_CHARS.charAt(random.nextInt(CODE_CHARS.length())));
+        return sb.toString();
+    }
+
+    // 소식 본문은 데이터로 저장되는 글이라 strings.xml 이 아니라 여기서 만든다. 받침에 따라 을/를을 고른다
+    static String withObjectParticle(String word) {
+        if (word == null || word.isEmpty()) return "";
+        char last = word.charAt(word.length() - 1);
+        if (last < 0xAC00 || last > 0xD7A3) return word + "을(를)";
+        return word + (((last - 0xAC00) % 28) == 0 ? "를" : "을");
+    }
+
+    private static String id() {
+        return UUID.randomUUID().toString().substring(0, 8);
+    }
+
+    private Task task(String teamId, String taskId) {
+        TeamBox box = teams.get(teamId);
+        return box == null ? null : box.tasks.get(taskId);
+    }
+
+    private Slot slot(String teamId, String slotId) {
+        TeamBox box = teams.get(teamId);
+        return box == null ? null : box.slots.get(slotId);
+    }
+
+    private int countUnplaced(TeamBox box) {
+        int n = 0;
+        for (Slot s : box.slots.values()) if (s.phase.isEmpty()) n++;
+        return n;
+    }
+
+    private String nameOf(TeamBox box, String uid) {
+        Member m = box == null ? null : box.members.get(uid);
+        return m == null ? "누군가" : m.name;
+    }
+
+    private Condition conditionOf(TeamBox box, String week) {
+        Condition c = box.conditions.get(week);
+        if (c == null) {
+            c = new Condition();
+            c.week = week;
+            c.counts = new LinkedHashMap<>();
+            for (String k : new String[]{"여유", "괜찮음", "빠듯", "버거움"}) c.counts.put(k, 0);
+            box.conditions.put(week, c);
+        }
+        return c;
+    }
+
+    private Map<String, List<String>> copyVotes(TeamBox box) {
+        Map<String, List<String>> out = new LinkedHashMap<>();
+        if (box != null) for (Map.Entry<String, List<String>> e : box.votes.entrySet()) {
+            out.put(e.getKey(), new ArrayList<>(e.getValue()));
+        }
+        return out;
+    }
+
+    private <T> void ok(RepoCallback<T> cb, T data) {
+        main.post(() -> cb.onResult(data));
+    }
+
+    private <T> void fail(RepoCallback<T> cb, @StringRes int message) {
+        main.post(() -> cb.onError(new RepoException(message)));
+    }
+
+    private <T> Subscription listen(String key, RepoCallback<T> cb, Runnable reload) {
+        Listener<T> l = new Listener<>(cb, reload);
+        List<Listener<?>> list = listeners.get(key);
+        if (list == null) { list = new ArrayList<>(); listeners.put(key, list); }
+        list.add(l);
+        reload.run();
+        final List<Listener<?>> owner = list;
+        return () -> owner.remove(l);
+    }
+
+    private void changed(String key) {
+        List<Listener<?>> list = listeners.get(key);
+        if (list == null) return;
+        for (Listener<?> l : new ArrayList<>(list)) l.reload.run();
     }
 }

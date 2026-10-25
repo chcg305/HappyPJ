@@ -1,4 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- 대화 탭 — 말풍선. 소식(종)은 홈 우측 상단 알림함(S-16)이 가져갔다 -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="24dp"
     android:height="24dp"
@@ -6,5 +7,5 @@
     android:viewportHeight="24">
     <path
         android:fillColor="#FF000000"
-        android:pathData="M12,2C9.24,2,7,4.24,7,7V11L5,15H19L17,11V7C17,4.24,14.76,2,12,2Z M10.5,18A1.5,1.5 0 1,1 13.5,18A1.5,1.5 0 1,1 10.5,18Z" />
+        android:pathData="M4,4H20A2,2 0 0,1 22,6V16A2,2 0 0,1 20,18H9L5,21.5V18H4A2,2 0 0,1 2,16V6A2,2 0 0,1 4,4Z" />
 </vector>

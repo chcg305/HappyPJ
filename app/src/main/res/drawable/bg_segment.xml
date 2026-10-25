@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 세그먼트 바 바탕 (역할 탭 나누기·업무량·진행·팀장) -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
+    <solid android:color="@color/border" />
+    <corners android:radius="12dp" />
+</shape>

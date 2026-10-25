@@ -12,13 +12,16 @@ import com.kookmin.happyproject.R;
 import com.kookmin.happyproject.model.DelayRequest;
 
 import java.util.List;
+import java.util.Map;
 
 public class DelayRequestRowAdapter extends RecyclerView.Adapter<DelayRequestRowAdapter.ViewHolder> {
 
     private final List<DelayRequest> items;
+    private final Map<String, String> names;
 
-    public DelayRequestRowAdapter(List<DelayRequest> items) {
+    public DelayRequestRowAdapter(List<DelayRequest> items, Map<String, String> names) {
         this.items = items;
+        this.names = names;
     }
 
     @NonNull
@@ -32,8 +35,10 @@ public class DelayRequestRowAdapter extends RecyclerView.Adapter<DelayRequestRow
     @Override
     public void onBindViewHolder(@NonNull ViewHolder holder, int position) {
         DelayRequest request = items.get(position);
-        holder.tvTitle.setText(request.requesterUid + " 님의 기한 조정 요청");
-        holder.tvSub.setText(request.reason == null ? "사유 없음" : request.reason);
+        String name = names.containsKey(request.requesterUid) ? names.get(request.requesterUid) : "";
+        holder.tvTitle.setText(holder.itemView.getContext().getString(R.string.home_delay_title, name));
+        holder.tvSub.setText(request.reason == null || request.reason.isEmpty()
+                ? holder.itemView.getContext().getString(R.string.home_delay_no_reason) : request.reason);
     }
 
     @Override

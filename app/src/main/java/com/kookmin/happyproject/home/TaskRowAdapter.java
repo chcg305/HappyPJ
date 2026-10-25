@@ -36,15 +36,19 @@ public class TaskRowAdapter extends RecyclerView.Adapter<TaskRowAdapter.ViewHold
         Task task = items.get(position);
         holder.tvTitle.setText(task.title);
 
+        android.content.Context c = holder.itemView.getContext();
         String due = task.dueDate == null
-                ? ""
-                : DateFormat.format("M월 d일", task.dueDate.toDate()).toString();
-        holder.tvSub.setText(task.status + " · " + due);
+                ? c.getString(R.string.join_due_unset)
+                : DateFormat.format(c.getString(R.string.date_format_md), task.dueDate.toDate()).toString();
+        holder.tvSub.setText(c.getString(R.string.home_task_sub_format, task.status, due));
+        // "지연"이라는 상태 값은 없다 (마스터 8.3). 기한이 지났는데 완료가 아니면 늦어진 것으로 본다
+        boolean late = task.dueDate != null && !"완료".equals(task.status)
+                && task.dueDate.toDate().getTime() < System.currentTimeMillis();
 
         int statusColor;
         if ("완료".equals(task.status)) {
             statusColor = holder.itemView.getResources().getColor(R.color.done);
-        } else if ("지연".equals(task.status)) {
+        } else if (late) {
             statusColor = holder.itemView.getResources().getColor(R.color.late);
         } else {
             statusColor = holder.itemView.getResources().getColor(R.color.muted);

@@ -1,13 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- 탭 순서 (마스터 v1.3): 대화는 매일 여니 두 번째, 역할→문서는 실제 작업 순서, 일정은 빈도가 낮아 맨 끝 -->
 <menu xmlns:android="http://schemas.android.com/apk/res/android">
     <item
         android:id="@+id/nav_home"
         android:icon="@drawable/ic_tab_home"
         android:title="@string/tab_home" />
     <item
-        android:id="@+id/nav_schedule"
-        android:icon="@drawable/ic_tab_schedule"
-        android:title="@string/tab_schedule" />
+        android:id="@+id/nav_chat"
+        android:icon="@drawable/ic_tab_chat"
+        android:title="@string/tab_chat" />
     <item
         android:id="@+id/nav_role"
         android:icon="@drawable/ic_tab_role"
@@ -17,7 +18,7 @@
         android:icon="@drawable/ic_tab_doc"
         android:title="@string/tab_doc" />
     <item
-        android:id="@+id/nav_news"
-        android:icon="@drawable/ic_tab_news"
-        android:title="@string/tab_news" />
+        android:id="@+id/nav_schedule"
+        android:icon="@drawable/ic_tab_schedule"
+        android:title="@string/tab_schedule" />
 </menu>

@@ -11,7 +11,7 @@ import androidx.fragment.app.Fragment;
 
 import com.kookmin.happyproject.R;
 
-// 담당: 아이게림 — 업무 나누기 판(H02), 업무량(H03), 연결(H04, 선택)
+// 담당: 아이게림 — 세그 4개: 나누기(S-08) · 업무량(S-09) · 진행(S-09b) · 팀장(S-05). 연결(H04)은 안 만든다 (v1.3)
 public class RoleFragment extends Fragment {
 
     @Nullable

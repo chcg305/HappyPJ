@@ -6,6 +6,7 @@ import java.util.List;
 
 public class Task {
     public String taskId, title, phase, assigneeUid, status;   // status: 대기 | 진행 | 완료
+    public String priority;          // "높음" | "보통" | "낮음" (v1.3)
     public int estHours;
     public Timestamp dueDate;
     public List<String> dependsOn;

@@ -154,7 +154,7 @@
     <string name="chat_acks_none">아직 확인한 사람이 없어요</string>
     <string name="chat_acks_mine_format">확인 %d명</string>
     <string name="chat_unknown_member">나간 팀원</string>
-    <string name="chat_name_joiner">, </string>
+    <string name="chat_name_joiner">",\u0020"</string>
 
     <!-- 저장소 오류 (data/RepoException) — 화면은 Ui.errorText()로 꺼낸다 -->
     <string name="err_not_my_task">내가 맡은 업무만 내려놓을 수 있어요</string>

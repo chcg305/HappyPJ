@@ -26,6 +26,8 @@ import java.util.List;
 public class MainActivity extends AppCompatActivity {
 
     private BottomNavigationView bottomNav;
+    // 상태 저장 뒤에 도착한 화면 전환. 버리면 탭이 빈 채로 남으므로 화면이 다시 보일 때 붙인다
+    private Fragment pending;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -50,7 +52,8 @@ public class MainActivity extends AppCompatActivity {
             return true;
         });
 
-        if (savedInstanceState == null) pickProjectThenShowHome();
+        // 저장된 상태가 있어도 프래그먼트가 비어 있을 수 있다(첫 응답이 오기 전에 화면이 다시 만들어진 경우). 그래서 상태가 아니라 실제로 붙은 화면을 본다
+        if (getSupportFragmentManager().findFragmentById(R.id.fragmentContainer) == null) pickProjectThenShowHome();
     }
 
     /**
@@ -80,6 +83,12 @@ public class MainActivity extends AppCompatActivity {
         });
     }
 
+    @Override
+    protected void onPostResume() {
+        super.onPostResume();
+        if (pending != null) showFragment(pending);
+    }
+
     private void go(Class<?> screen) {
         Intent i = new Intent(this, screen);
         i.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);
@@ -89,8 +98,10 @@ public class MainActivity extends AppCompatActivity {
 
     private void showFragment(Fragment fragment) {
         FragmentManager fm = getSupportFragmentManager();
-        // 저장소 콜백은 나중에 오므로 그사이 앱이 백그라운드로 갔을 수 있다. 상태 저장 뒤 commit 은 예외가 난다
-        if (fm.isStateSaved() || isFinishing()) return;
+        if (isFinishing()) return;
+        // 저장소 콜백은 나중에 오므로 그사이 상태가 저장됐을 수 있다. 그때 commit 하면 예외가 나니 미뤘다가 onPostResume 에서 붙인다
+        if (fm.isStateSaved()) { pending = fragment; return; }
+        pending = null;
         fm.beginTransaction()
                 .replace(R.id.fragmentContainer, fragment)
                 .commit();

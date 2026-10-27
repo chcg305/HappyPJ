@@ -1,0 +1,170 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>대화 탭 2차 설계안</title>
+<style>
+  /* 색은 app/src/main/res/values/colors.xml 과 같다 */
+  :root{
+    --primary:#4B5CF2; --primary-tint:#F0F2FF; --on-primary:#fff;
+    --ink:#191B1F; --sub:#5F6570; --muted:#9AA0AA;
+    --bg:#F4F5FB; --surface:#fff; --border:#E6E8F0;
+    --done:#1E9E6A; --late:#D93025; --request:#E8851A;
+    --av1:#1E9E6A; --av2:#7C4DFF; --av4:#2F80ED;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{font-family:"Pretendard","Apple SD Gothic Neo","Noto Sans KR",sans-serif;color:var(--ink);background:#fff;width:1340px;padding:36px 40px}
+  h1{font-size:26px;font-weight:700;margin-bottom:6px}
+  .lead{font-size:14px;color:var(--sub);margin-bottom:28px}
+  .row{display:flex;gap:40px;align-items:flex-start}
+  .phone{width:412px;height:915px;background:var(--bg);border:1px solid var(--border);border-radius:28px;overflow:hidden;position:relative;display:flex;flex-direction:column;flex:none}
+  .status{height:44px;display:flex;align-items:center;justify-content:space-between;padding:0 24px;font-size:14px;font-weight:600}
+  .status .cam{width:14px;height:14px;background:#111;border-radius:50%}
+  .status .ic{display:flex;gap:4px}.status .ic i{display:block;width:12px;height:9px;background:#999;border-radius:2px}
+  .head{padding:12px 16px 0}
+  .proj{display:flex;align-items:center;gap:8px;font-size:14px;color:var(--sub)}
+  .proj .dot{width:8px;height:8px;border-radius:50%;background:var(--primary)}
+  .proj .caret{font-size:10px;color:var(--muted)}
+  .title{font-size:24px;font-weight:700;margin-top:6px}
+  .flow{flex:1;padding:12px 16px;display:flex;flex-direction:column;gap:0;overflow:hidden}
+  .date{align-self:center;background:var(--border);color:var(--muted);font-size:12px;padding:7px 14px;border-radius:14px;margin:10px 0}
+  .sys{align-self:center;background:var(--primary-tint);font-size:12px;padding:8px 16px 8px 14px;border-radius:18px;display:flex;align-items:center;gap:8px;margin:6px 0}
+  .sys .d{width:8px;height:8px;border-radius:50%;background:var(--primary)}.sys .d.done{background:var(--done)}
+  .other{display:flex;gap:10px;padding:6px 0 2px}
+  .av{width:36px;height:36px;border-radius:50%;color:#fff;font-weight:700;font-size:14px;display:flex;align-items:center;justify-content:center;flex:none;margin-top:20px}
+  .av.none{background:transparent;margin-top:0;height:0}
+  .other .col{display:flex;flex-direction:column;flex:1}
+  .name{font-size:12px;color:var(--sub);margin-bottom:4px}
+  .line{display:flex;align-items:flex-end;gap:6px}
+  .bub{background:var(--surface);border:1px solid var(--border);border-radius:18px 18px 18px 6px;padding:10px 14px;font-size:15px;line-height:1.45;max-width:260px}
+  .time{font-size:11px;color:var(--muted);white-space:nowrap}
+  .mine{display:flex;justify-content:flex-end;align-items:flex-end;gap:6px;padding:6px 0 2px 48px}
+  .mine .meta{display:flex;flex-direction:column;align-items:flex-end;gap:2px}
+  .mine .read{font-size:11px;color:var(--muted)}
+  .mine .bub{background:var(--primary);color:#fff;border:0;border-radius:18px 18px 6px 18px}
+  .card{display:flex;gap:10px;padding:8px 24px 4px 0}
+  .card .box{flex:1;background:var(--surface);border:1.5px solid var(--primary);border-radius:16px;padding:16px}
+  .card .lab{font-size:12px;font-weight:700;color:var(--primary)}
+  .card .t{font-size:15px;font-weight:700;margin-top:6px}
+  .card .r{font-size:12px;color:var(--muted);margin-top:4px}
+  .card .acts{display:flex;align-items:center;gap:12px;margin-top:12px}
+  .btn{background:var(--primary);color:#fff;font-size:14px;font-weight:700;height:48px;min-width:112px;border-radius:22px;display:flex;align-items:center;justify-content:center;padding:0 20px}
+  .acks{font-size:12px;color:var(--muted)}
+  .input{background:var(--surface);padding:10px 16px;display:flex;gap:10px;align-items:center}
+  .input .et{flex:1;height:48px;background:var(--bg);border-radius:24px;padding:0 18px;display:flex;align-items:center;color:var(--muted);font-size:14px}
+  .input .send{width:48px;height:48px;border-radius:50%;background:var(--primary);color:#fff;display:flex;align-items:center;justify-content:center;font-size:20px}
+  .nav{height:80px;background:var(--surface);border-top:1px solid var(--border);display:flex;align-items:center;justify-content:space-around;padding:0 8px}
+  .nav .it{display:flex;flex-direction:column;align-items:center;gap:6px;font-size:12px;color:var(--muted);width:64px;position:relative}
+  .nav .it .ico{width:64px;height:32px;border-radius:16px;display:flex;align-items:center;justify-content:center}
+  .nav .it .ico i{display:block;width:20px;height:18px;background:var(--muted);border-radius:4px}
+  .nav .it.on{color:var(--primary);font-weight:700}.nav .it.on .ico{background:var(--primary-tint)}.nav .it.on .ico i{background:var(--primary)}
+  .badge{position:absolute;top:-4px;left:38px;min-width:18px;height:18px;border-radius:9px;background:var(--late);color:#fff;font-size:11px;font-weight:700;display:flex;align-items:center;justify-content:center;padding:0 5px}
+  .gest{position:absolute;bottom:8px;left:50%;transform:translateX(-50%);width:120px;height:4px;border-radius:2px;background:#111}
+  /* 홈 (간단히) */
+  .home{padding:12px 16px;display:flex;flex-direction:column;gap:12px;flex:1}
+  .home .t2{display:flex;justify-content:space-between;align-items:center}
+  .home .bell{width:28px;height:28px;font-size:22px;line-height:28px;text-align:center}
+  .home .bell b{position:absolute;top:-8px;right:-8px;min-width:18px;height:18px;border-radius:9px;background:var(--late);color:#fff;font-size:11px;display:flex;align-items:center;justify-content:center;padding:0 5px}
+  .tonal{background:var(--primary-tint);color:var(--primary);font-weight:700;font-size:15px;height:52px;border-radius:16px;display:flex;align-items:center;justify-content:center}
+  .pc{background:var(--surface);border:1.5px solid var(--primary);border-radius:16px;padding:16px}
+  .pc .n{font-size:15px;font-weight:700;display:flex;justify-content:space-between}
+  .pc .tag{font-size:11px;font-weight:700;color:var(--primary);background:var(--primary-tint);padding:3px 8px;border-radius:10px}
+  .dd{display:flex;align-items:baseline;gap:12px;margin-top:8px}.dd b{font-size:24px;color:var(--primary)}.dd span{font-size:13px;color:var(--sub)}
+  .pc .bar{height:8px;border-radius:4px;background:var(--border);margin-top:12px;overflow:hidden;display:flex}.pc .bar i{display:block;height:100%}.pc .bar .g{width:42%;background:var(--done)}.pc .bar .p{width:33%;background:var(--primary)}
+  .pc .m{font-size:12px;color:var(--muted);margin-top:8px}
+  .pc2{background:var(--surface);border:1px solid var(--border);border-radius:16px;padding:16px}
+  /* 설명 번호 */
+  .date,.meta,.nav .it,.bell,.sys{position:relative}
+  .mark{position:absolute;z-index:2;width:26px;height:26px;border-radius:50%;background:var(--primary);color:#fff;font-size:14px;font-weight:700;display:flex;align-items:center;justify-content:center;border:2px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,.25)}
+  .notes{flex:1;font-size:14px;line-height:1.55}
+  .notes h2{font-size:16px;margin:0 0 14px}
+  .notes .n{display:flex;gap:10px;margin-bottom:18px}
+  .notes .n b.k{flex:none;width:26px;height:26px;border-radius:50%;background:var(--primary);color:#fff;font-size:14px;display:flex;align-items:center;justify-content:center}
+  .notes .n p{color:var(--ink)}.notes .n p small{display:block;color:var(--sub);margin-top:4px;font-size:13px}
+  .notes table{border-collapse:collapse;font-size:13px;margin-top:6px;width:100%}
+  .notes td,.notes th{border:1px solid var(--border);padding:6px 8px;text-align:left;vertical-align:top}
+  .notes th{background:var(--bg);font-weight:700}
+  .cap{font-size:12px;color:var(--muted);margin-top:8px;text-align:center}
+</style>
+</head>
+<body>
+<h1>대화 탭 2차 설계안 — 날짜 구분 줄 · 읽음 표시 · 안 읽은 배지</h1>
+<div class="lead">대화 모듈 스펙 13절 · 2026-10-27 · 강상준 · 색과 글자 크기는 앱의 colors.xml · dimens.xml 과 같다 (412 × 915 dp)</div>
+
+<div class="row">
+  <!-- 1. 대화 탭 -->
+  <div>
+  <div class="phone">
+    <div class="status"><span>12:30</span><span class="cam"></span><span class="ic"><i></i><i></i><i></i></span></div>
+    <div class="head">
+      <div class="proj"><span class="dot"></span>모바일프로그래밍 팀플<span class="caret">▾</span></div>
+      <div class="title">대화</div>
+    </div>
+    <div class="flow">
+      <div class="date">10월 12일 일요일<b class="mark" style="right:-40px;top:2px">1</b></div>
+      <div class="sys"><span class="d"></span>회의가 화요일 15시로 정해졌어요</div>
+      <div class="other"><div class="av" style="background:var(--av1)">수</div><div class="col"><div class="name">수아</div><div class="line"><div class="bub">인터뷰 기록 올렸어! 조사 칸에 있어</div><span class="time">오후 1:42</span></div></div></div>
+      <div class="card"><div class="av" style="background:var(--av2);margin-top:0">지</div><div class="box"><div class="lab">기한 조정 요청</div><div class="t">녹취 요약 · 10월 11일 → 13일</div><div class="r">사유: 다른 과목 시험</div><div class="acts"><div class="btn">괜찮아요</div><span class="acks">✓ 수아님 확인</span></div></div></div>
+      <div class="mine"><div class="meta"><span class="read">모두 읽음</span><span class="time">오후 2:03</span><b class="mark" style="left:-34px;top:-4px">2</b></div><div class="bub">오케이, 확인! 나도 내일까지 경쟁 앱 조사 올릴게</div></div>
+      <div class="sys"><span class="d done"></span>수아님이 인터뷰 기록을 올렸어요</div>
+      <div class="date">10월 13일 월요일<b class="mark" style="right:-40px;top:2px">1</b></div>
+      <div class="other"><div class="av" style="background:var(--av1)">수</div><div class="col"><div class="name">수아</div><div class="line"><div class="bub">페르소나 초안 봐 줄 수 있어?</div><span class="time">오전 10:12</span></div></div></div>
+      <div class="mine"><div class="meta"><span class="time">오전 10:20</span><b class="mark" style="left:-34px;top:-8px">3</b></div><div class="bub">응, 점심 전에 볼게</div></div>
+    </div>
+    <div class="input"><div class="et">메시지 입력</div><div class="send">↑</div></div>
+    <div class="nav">
+      <div class="it"><div class="ico"><i></i></div>홈</div>
+      <div class="it on"><div class="ico"><i></i></div>대화</div>
+      <div class="it"><div class="ico"><i></i></div>역할</div>
+      <div class="it"><div class="ico"><i></i></div>문서</div>
+      <div class="it"><div class="ico"><i></i></div>일정</div>
+    </div>
+    <div class="gest"></div>
+  </div>
+  <div class="cap">① 대화 탭 — 날짜 줄과 "모두 읽음"</div>
+  </div>
+
+  <!-- 2. 홈 탭 + 배지 -->
+  <div>
+  <div class="phone">
+    <div class="status"><span>12:30</span><span class="cam"></span><span class="ic"><i></i><i></i><i></i></span></div>
+    <div class="home">
+      <div class="t2"><div class="title" style="margin:0">내 프로젝트</div><div class="bell">🔔<b>3</b><i class="mark" style="left:-34px;top:0;font-style:normal">5</i></div></div>
+      <div class="tonal">+ 새로운 프로젝트 생성</div>
+      <div style="font-size:13px;color:var(--sub)">참여 중 2</div>
+      <div class="pc"><div class="n">모바일프로그래밍 팀플<span class="tag">보는 중</span></div><div class="dd"><b>D-16</b><span>중간발표 · 10월 28일</span></div><div class="bar"><i class="g"></i><i class="p"></i></div><div class="m">업무 5/12 끝남 · 제출 5/12칸 · 내 할 일 2</div></div>
+      <div class="pc2"><div class="n" style="font-size:15px;font-weight:700">캡스톤디자인 3조</div><div class="dd"><b style="font-size:24px;color:var(--late)">D-2</b><span style="font-size:13px;color:var(--sub)">최종발표 · 10월 14일</span></div><div class="bar" style="height:8px;border-radius:4px;background:var(--border);margin-top:12px;overflow:hidden;display:flex"><i style="display:block;width:78%;background:var(--done)"></i><i style="display:block;width:12%;background:var(--primary)"></i></div><div class="m" style="font-size:12px;color:var(--muted);margin-top:8px">업무 11/14 끝남 · 제출 9/15칸 · 내 할 일 3</div></div>
+    </div>
+    <div class="nav">
+      <div class="it on"><div class="ico"><i></i></div>홈</div>
+      <div class="it"><div class="ico"><i></i></div>대화<span class="badge">2</span><b class="mark" style="left:-26px;top:-6px">4</b></div>
+      <div class="it"><div class="ico"><i></i></div>역할</div>
+      <div class="it"><div class="ico"><i></i></div>문서</div>
+      <div class="it"><div class="ico"><i></i></div>일정</div>
+    </div>
+    <div class="gest"></div>
+  </div>
+  <div class="cap">② 홈 탭 — 하단 대화 탭의 안 읽은 배지</div>
+  </div>
+
+  <!-- 설명 -->
+  <div class="notes">
+    <h2>무엇이 새로 붙나</h2>
+    <div class="n"><b class="k">1</b><p><b>날짜 구분 줄</b> — 날짜가 바뀌는 곳마다 하나. 첫 줄 위에도.<small>바탕 border · 글자 Caption + muted · "M월 d일 요일" (해가 다르면 "yyyy년 " 앞에). 저장소 변경 없음 → 바로 만들 수 있다.</small></p></div>
+    <div class="n"><b class="k">2</b><p><b>"모두 읽음"</b> — 내 말풍선 시각 위에 한 단어. 나를 뺀 팀원 전원이 그 뒤로 대화를 열었을 때만.<small>안 읽은 사람 수나 이름은 어디에도 보이지 않는다. 읽씹 부담(P-3 42%)을 다시 만들지 않기 위해서다. 이어 보낸 묶음에서는 마지막 말풍선에만.</small></p></div>
+    <div class="n"><b class="k">3</b><p><b>아직 모두 읽지 않은 내 말</b> — 아무 표시도 없다.<small>"안 읽음 2" 같은 글을 쓰지 않는다. 비어 있는 것이 설계다.</small></p></div>
+    <div class="n"><b class="k">4</b><p><b>하단 탭 배지</b> — 남이 보낸 메시지 중 내가 마지막으로 대화를 본 뒤의 것 수.<small>바탕 late · 글자 on_primary · 99 넘으면 "99+" · 0이면 숨김. 대화 탭을 열면 사라진다. 소식과 카드는 세지 않는다 — 그건 ⑤의 몫.</small></p></div>
+    <div class="n"><b class="k">5</b><p><b>홈 종 배지 (이미 설계됨, S-16)</b> — 모든 프로젝트의 소식. 대화 배지와 같은 색이라 "빨간 숫자 = 안 본 것"으로 읽힌다.</p></div>
+
+    <h2 style="margin-top:8px">저장소에 더할 것 (박재현 동의 필요)</h2>
+    <table>
+      <tr><th style="width:92px">어디</th><th style="width:190px">무엇</th><th>왜</th></tr>
+      <tr><td>Member</td><td><code>lastReadAt</code> (Timestamp, null 허용)</td><td>사람당 필드 하나로 읽음 표시 · 배지 · 쓰기 횟수가 한 번에 풀린다</td></tr>
+      <tr><td>FirestoreRepo</td><td><code>markChatRead(teamId)</code></td><td>대화 탭이 보일 때 내 lastReadAt = 지금</td></tr>
+      <tr><td>FirestoreRepo</td><td><code>listenMembers(teamId)</code></td><td>남의 lastReadAt 이 바뀌면 "모두 읽음"이 바로 뜨게</td></tr>
+    </table>
+    <div style="font-size:12px;color:var(--sub);margin-top:10px">메시지마다 readBy 배열을 두지 않는 이유: 읽을 때마다 메시지 N건에 쓰기가 생긴다. 사람당 1필드면 하루 쓰기 한도(2만) 안에서 끝난다.</div>
+  </div>
+</div>
+</body>
+</html>

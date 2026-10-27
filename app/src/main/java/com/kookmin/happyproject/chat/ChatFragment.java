@@ -32,6 +32,7 @@ import com.kookmin.happyproject.model.Team;
 import com.kookmin.happyproject.ui.Ui;
 
 import java.util.ArrayList;
+import java.util.Calendar;
 import java.util.Collections;
 import java.util.List;
 
@@ -58,6 +59,8 @@ public class ChatFragment extends Fragment {
     private List<Notice> notices = new ArrayList<>();
     private Subscription subMessages, subNotices;
     private boolean sending;
+    // 마지막으로 그린 메시지 · 소식 · 카드 수. 날짜 줄을 뺀 값이라 adapter.getItemCount() 와 다르다 (F-32)
+    private int lastCount;
     // 시작할 때마다 1씩 올린다. 이전 시작의 늦은 콜백이 onStop 뒤에 구독을 다시 붙이지 않게 한다
     private int generation;
 
@@ -202,17 +205,39 @@ public class ChatFragment extends Fragment {
             if (canSee(d, me)) items.add(ChatItem.of(d));
         }
         Collections.sort(items, (a, b) -> a.at.compareTo(b.at));
-        for (int i = 1; i < items.size(); i++) {
-            ChatItem prev = items.get(i - 1), cur = items.get(i);
+        // 날짜 줄은 "줄이 늘어났나"(F-05)에 세지 않으므로 끼워 넣기 전에 센다 (F-32)
+        int count = items.size();
+        boolean grew = count > lastCount;
+        lastCount = count;
+
+        List<ChatItem> withDates = new ArrayList<>();
+        String lastDay = null;
+        for (ChatItem it : items) {
+            String day = dayKey(it.at);
+            if (!day.equals(lastDay)) {
+                withDates.add(ChatItem.date(it.at));   // 날짜가 바뀌는 곳마다 하나. 첫 줄 위에도 (F-30)
+                lastDay = day;
+            }
+            withDates.add(it);
+        }
+        // 같은 사람이 이어 보낸 말은 아바타 · 이름을 숨긴다. 사이에 날짜 줄이 끼면 다시 보여 준다 (F-06, F-33)
+        for (int i = 1; i < withDates.size(); i++) {
+            ChatItem prev = withDates.get(i - 1), cur = withDates.get(i);
             cur.continued = cur.type == ChatItem.OTHER && prev.type == ChatItem.OTHER
                     && prev.senderUid().equals(cur.senderUid());
         }
 
-        boolean grew = items.size() > adapter.getItemCount();
-        adapter.setData(items, members, tasks, me);
+        adapter.setData(withDates, members, tasks, me);
         if (items.isEmpty()) showEmpty();
         else showContent();
-        if (grew) rvChat.scrollToPosition(items.size() - 1);
+        if (grew) rvChat.scrollToPosition(withDates.size() - 1);
+    }
+
+    /** 기기 시간대의 날짜 하나를 "2026-10-12" 꼴로. 자정이 경계다 (F-30) */
+    private static String dayKey(com.google.firebase.Timestamp at) {
+        Calendar c = Calendar.getInstance();
+        c.setTime(at.toDate());
+        return c.get(Calendar.YEAR) + "-" + c.get(Calendar.DAY_OF_YEAR);
     }
 
     /** "팀장에게만" 보낸 요청은 팀장과 보낸 사람만 본다 (기한 조정 scope) */

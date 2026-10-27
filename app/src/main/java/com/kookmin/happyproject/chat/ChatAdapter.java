@@ -47,6 +47,15 @@ class ChatAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
         return time.format(at.toDate());
     }
 
+    /** "10월 12일 일요일". 올해가 아니면 "2025년 10월 12일 일요일" (F-31) */
+    private String dateOf(android.content.Context c, Timestamp at) {
+        Calendar d = Calendar.getInstance();
+        d.setTime(at.toDate());
+        boolean thisYear = d.get(Calendar.YEAR) == Calendar.getInstance().get(Calendar.YEAR);
+        String pattern = c.getString(thisYear ? R.string.chat_date_format : R.string.chat_date_format_year);
+        return new SimpleDateFormat(pattern, Locale.KOREAN).format(at.toDate());
+    }
+
     void setData(List<ChatItem> next, List<Member> ms, List<Task> ts, String uid) {
         items.clear();
         items.addAll(next);
@@ -76,6 +85,7 @@ class ChatAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
         if (type == ChatItem.MINE) layout = R.layout.item_chat_mine;
         else if (type == ChatItem.OTHER) layout = R.layout.item_chat_other;
         else if (type == ChatItem.SYSTEM) layout = R.layout.item_chat_system;
+        else if (type == ChatItem.DATE) layout = R.layout.item_chat_date;
         else layout = R.layout.item_chat_delay;
         return new Holder(inf.inflate(layout, parent, false));
     }
@@ -93,6 +103,9 @@ class ChatAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
                 bindSender(h, item);
                 h.body.setText(item.message.body);
                 h.time.setText(timeOf(h.itemView.getContext(), item.at));
+                break;
+            case ChatItem.DATE:
+                h.date.setText(dateOf(h.itemView.getContext(), item.at));
                 break;
             case ChatItem.SYSTEM:
                 h.system.setText(item.notice.body);
@@ -174,13 +187,14 @@ class ChatAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
     }
 
     static class Holder extends RecyclerView.ViewHolder {
-        final TextView avatar, name, body, time, system, delayTitle, reason, acks;
+        final TextView avatar, name, body, time, system, delayTitle, reason, acks, date;
         final Button ack;
         final View dot;
 
         Holder(@NonNull View v) {
             super(v);
             dot = v.findViewById(R.id.vDot);
+            date = v.findViewById(R.id.tvDate);
             avatar = v.findViewById(R.id.tvAvatar);
             name = v.findViewById(R.id.tvName);
             body = v.findViewById(R.id.tvBody);

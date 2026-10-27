@@ -9,6 +9,12 @@
     <dimen name="avatar_size">36dp</dimen>
     <dimen name="button_height">48dp</dimen>
     <dimen name="gap_inline">12dp</dimen>   <!-- 한 줄 안에서 버튼과 글 사이 -->
+    <!-- 화면 맨 아래 고정하는 전체 폭 버튼만 (로그인 · 팀 만들기 · 회의 확정). 카드 안 버튼은 button_height (UI 규격 결정 ③) -->
+    <dimen name="button_height_large">56dp</dimen>
+    <!-- 대화 말풍선 최대 폭 — 412dp 화면에서 아바타 · 시각 자리를 뺀 값 -->
+    <dimen name="bubble_max_width">260dp</dimen>
+    <!-- 로그인처럼 가운데 정렬 한 장짜리 화면만 쓰는 넓은 여백 (UI 규격 결정 ⑤) -->
+    <dimen name="screen_margin_wide">24dp</dimen>
 
     <!-- 글자 크기 -->
     <dimen name="text_screen_title">24sp</dimen>

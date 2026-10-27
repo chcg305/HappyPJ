@@ -18,7 +18,7 @@
 
     <TextView
         android:id="@+id/tvBody"
-        style="@style/Text.Body"
+        style="@style/Text.Bubble"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:background="@drawable/bg_bubble_mine"
@@ -26,6 +26,5 @@
         android:paddingTop="10dp"
         android:paddingEnd="14dp"
         android:paddingBottom="10dp"
-        android:textColor="@color/on_primary"
-        android:textSize="@dimen/text_card_title" />
+        android:textColor="@color/on_primary" />
 </LinearLayout>

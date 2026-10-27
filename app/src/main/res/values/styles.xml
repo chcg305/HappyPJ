@@ -28,6 +28,12 @@
         <item name="android:textSize">@dimen/text_label</item>
         <item name="android:textColor">@color/muted</item>
     </style>
+    <!-- 대화 말풍선 본문 — 글이 주인공이라 본문보다 한 단계 큰 15sp regular (UI 규격 3절 예외) -->
+    <style name="Text.Bubble">
+        <item name="android:textSize">@dimen/text_card_title</item>
+        <item name="android:lineSpacingExtra">2dp</item>
+        <item name="android:maxWidth">@dimen/bubble_max_width</item>
+    </style>
 
     <!-- 카드 — 흰 배경 + 1dp 테두리. 카드 배경을 색으로 칠하지 않는다 (PRD 6.3 규칙 3) -->
     <style name="Card">
@@ -47,6 +53,15 @@
     <style name="Button.Primary">
         <item name="android:background">@drawable/bg_btn_primary</item>
         <item name="android:textColor">@color/on_primary</item>
+    </style>
+    <!-- 화면 맨 아래 고정 전체 폭 버튼 (목업 "저장하기" · "만들기"). 카드 안에서는 쓰지 않는다 -->
+    <style name="Button.Primary.Large">
+        <item name="android:minHeight">@dimen/button_height_large</item>
+        <item name="android:textSize">@dimen/text_section</item>
+    </style>
+    <style name="Button.Outline.Large">
+        <item name="android:minHeight">@dimen/button_height_large</item>
+        <item name="android:textSize">@dimen/text_section</item>
     </style>
     <style name="Button.Tonal">
         <item name="android:background">@drawable/bg_btn_tonal</item>
@@ -71,6 +86,15 @@
     <style name="Tag.Request"><item name="android:background">@drawable/bg_tag_request</item><item name="android:textColor">@color/request</item></style>
     <style name="Tag.Muted"><item name="android:background">@drawable/bg_tag_muted</item><item name="android:textColor">@color/sub</item></style>
     <style name="Tag.Primary"><item name="android:background">@drawable/bg_tag_primary</item><item name="android:textColor">@color/primary</item></style>
+
+    <!-- 하단 탭의 선택 알약 (목업: 아이콘 뒤 primary_tint 64×32). 테마를 M3로 바꾸지 않고 이 스타일만 붙인다 -->
+    <style name="NavIndicator" parent="Widget.Material3.BottomNavigationView.ActiveIndicator">
+        <item name="android:enabled">true</item>
+        <item name="android:color">@color/primary_tint</item>
+        <item name="android:width">64dp</item>
+        <item name="android:height">32dp</item>
+        <item name="shapeAppearance">@style/ShapeAppearance.Material3.Corner.Full</item>
+    </style>
 
     <!-- 고르는 칩 -->
     <style name="Chip">

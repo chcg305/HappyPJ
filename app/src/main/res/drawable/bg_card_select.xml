@@ -1,17 +1,19 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- 고를 수 있는 카드. 선택되면 바탕은 그대로 흰색, 테두리만 primary 2dp —
+     목업의 "보는 중" · "내 표" · 기한 조정 카드가 모두 이 모양이라 하나로 맞췄다 (카드 바탕을 칠하지 않는다, PRD 6.3 규칙 3) -->
 <selector xmlns:android="http://schemas.android.com/apk/res/android">
     <item android:state_selected="true">
         <shape android:shape="rectangle">
-            <solid android:color="@color/primary_tint" />
+            <solid android:color="@color/surface" />
             <stroke android:width="2dp" android:color="@color/primary" />
-            <corners android:radius="16dp" />
+            <corners android:radius="@dimen/card_radius" />
         </shape>
     </item>
     <item>
         <shape android:shape="rectangle">
             <solid android:color="@color/surface" />
-            <stroke android:width="1dp" android:color="@color/border" />
-            <corners android:radius="16dp" />
+            <stroke android:width="@dimen/card_stroke" android:color="@color/border" />
+            <corners android:radius="@dimen/card_radius" />
         </shape>
     </item>
 </selector>

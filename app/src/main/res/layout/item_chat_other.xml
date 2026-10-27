@@ -39,17 +39,15 @@
 
             <TextView
                 android:id="@+id/tvBody"
-                style="@style/Text.Body"
+                style="@style/Text.Bubble"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
                 android:background="@drawable/bg_bubble_other"
-                android:maxWidth="260dp"
                 android:paddingStart="14dp"
                 android:paddingTop="10dp"
                 android:paddingEnd="14dp"
-                android:paddingBottom="10dp"
-                android:textSize="@dimen/text_card_title" />
+                android:paddingBottom="10dp" />
 
             <TextView
                 android:id="@+id/tvTime"

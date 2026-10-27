@@ -145,6 +145,9 @@
     <string name="date_month_day_format">%1$d월 %2$d일</string>
     <string name="date_format_md">M월 d일</string>
     <string name="time_format_ahm">a h:mm</string>
+    <string name="chat_date_format">M월 d일 EEEE</string>
+    <string name="chat_date_format_year">yyyy년 M월 d일 EEEE</string>
+    <string name="caret_down">▾</string>
     <string name="date_format_md_e">M월 d일 (E)</string>
     <string name="chat_delay_reason_format">사유: %s</string>
     <string name="chat_delay_no_reason">사유 없이 날짜만 보냈어요</string>

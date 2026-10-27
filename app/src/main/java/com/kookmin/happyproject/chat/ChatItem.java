@@ -12,6 +12,8 @@ class ChatItem {
     static final int OTHER = 1;
     static final int SYSTEM = 2;
     static final int DELAY = 3;
+    /** 날짜 구분 줄. 저장소에는 없고 화면이 F-30 으로 끼워 넣는다 */
+    static final int DATE = 4;
 
     final int type;
     final Timestamp at;
@@ -42,6 +44,10 @@ class ChatItem {
         ChatItem i = new ChatItem(DELAY, d.createdAt);
         i.delay = d;
         return i;
+    }
+
+    static ChatItem date(Timestamp at) {
+        return new ChatItem(DATE, at);
     }
 
     String senderUid() {

@@ -19,6 +19,7 @@ import com.kookmin.happyproject.R;
 import com.kookmin.happyproject.data.CurrentProject;
 import com.kookmin.happyproject.data.FirestoreRepo;
 import com.kookmin.happyproject.data.RepoCallback;
+import com.kookmin.happyproject.delay.DelayRequestActivity;
 import com.kookmin.happyproject.model.DelayRequest;
 import com.kookmin.happyproject.model.Member;
 import com.kookmin.happyproject.model.Task;
@@ -195,7 +196,8 @@ public class HomeFragment extends Fragment {
         } else {
             tvEmptyTasks.setVisibility(View.GONE);
             rvTasks.setVisibility(View.VISIBLE);
-            rvTasks.setAdapter(new TaskRowAdapter(tasks));
+            rvTasks.setAdapter(new TaskRowAdapter(tasks).setOnTaskClick(t ->
+                    startActivity(DelayRequestActivity.intent(requireContext(), teamId, t.taskId))));
         }
     }
 

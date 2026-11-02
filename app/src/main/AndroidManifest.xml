@@ -24,5 +24,8 @@
         <activity android:name=".auth.TeamJoinActivity" android:windowSoftInputMode="adjustResize" />
         <activity android:name=".auth.TeamInviteActivity" />
 
+        <!-- 기한 조정 요청 (망다흐바야르). 홈 "내 할 일"에서 연다 -->
+        <activity android:name=".delay.DelayRequestActivity" />
+
     </application>
 </manifest>

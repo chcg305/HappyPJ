@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 기한 조정 요청(망다흐바야르) 글자. strings.xml 끝줄 충돌을 피하려고 모듈 파일로 나눴다 — 접두사 규칙(delay_)은 그대로 -->
+<resources>
+    <string name="delay_back">←</string>
+    <string name="delay_task_tag_format">%1$s · %2$s</string>
+    <string name="delay_task_sub_format">%1$s · %2$s 담당 · %3$s까지</string>
+    <string name="delay_due_none">기한 없음</string>
+    <string name="delay_q_when">언제까지 할 수 있어요?</string>
+    <string name="delay_now_due_format">지금 기한은 %1$s이에요</string>
+    <string name="delay_chip_format">%1$s\n%2$s</string>
+    <string name="delay_chip_selected_format">%1$s\n%2$s · +%3$d일</string>
+    <string name="delay_chip_day">d일</string>
+    <string name="delay_chip_week">E요일</string>
+    <string name="delay_q_reason">이유를 골라 주세요 (선택)</string>
+    <string name="delay_reason_exam">다른 과목 시험</string>
+    <string name="delay_reason_job">알바 · 대외활동</string>
+    <string name="delay_reason_personal">개인 사정</string>
+    <string name="delay_reason_wait">앞 업무를 기다려요</string>
+    <string name="delay_reason_note">🔒 자세한 사정은 적지 않아도 돼요</string>
+    <string name="delay_q_scope">누구에게 알릴까요?</string>
+    <string name="delay_scope_team">팀 전체</string>
+    <string name="delay_scope_leader">팀장에게만</string>
+    <string name="delay_btn_send">조정 요청 보내기</string>
+    <string name="delay_btn_send_no_reason">사유 없이 날짜만 보내기</string>
+    <string name="delay_sending">보내는 중…</string>
+    <string name="delay_need_date">새 기한을 골라 주세요</string>
+    <string name="delay_need_later">지금 기한보다 늦은 날짜를 골라 주세요</string>
+    <string name="delay_no_leader_ask">아직 팀장이 없어요. 팀 전체로 보낼까요?</string>
+    <string name="delay_btn_to_team">팀 전체로 보내기</string>
+    <string name="delay_btn_cancel">취소</string>
+    <string name="delay_sent">조정 요청을 보냈어요</string>
+    <string name="delay_not_found">이 업무를 찾을 수 없어요. 홈에서 다시 골라 주세요</string>
+    <string name="delay_no_due">기한이 없는 업무예요. 역할 탭에서 마감을 정해 주세요</string>
+    <string name="delay_btn_home">홈으로</string>
+</resources>

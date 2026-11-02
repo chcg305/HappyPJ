@@ -18,9 +18,18 @@ import java.util.List;
 public class TaskRowAdapter extends RecyclerView.Adapter<TaskRowAdapter.ViewHolder> {
 
     private final List<Task> items;
+    private OnTaskClick onTaskClick;
+
+    /** 내 할 일 한 줄을 누르면 기한 조정 화면을 연다 (기한 조정 스펙 7.4) */
+    public interface OnTaskClick { void onClick(Task task); }
 
     public TaskRowAdapter(List<Task> items) {
         this.items = items;
+    }
+
+    public TaskRowAdapter setOnTaskClick(OnTaskClick l) {
+        this.onTaskClick = l;
+        return this;
     }
 
     @NonNull
@@ -54,6 +63,8 @@ public class TaskRowAdapter extends RecyclerView.Adapter<TaskRowAdapter.ViewHold
             statusColor = holder.itemView.getResources().getColor(R.color.muted);
         }
         holder.dotStatus.setBackgroundTintList(ColorStateList.valueOf(statusColor));
+        if (onTaskClick != null) holder.itemView.setOnClickListener(v -> onTaskClick.onClick(task));
+        else holder.itemView.setOnClickListener(null);
     }
 
     @Override

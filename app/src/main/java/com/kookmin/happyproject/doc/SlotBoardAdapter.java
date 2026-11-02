@@ -1,0 +1,203 @@
+package com.kookmin.happyproject.doc;
+
+import android.content.Context;
+import android.text.format.DateFormat;
+import android.view.LayoutInflater;
+import android.view.View;
+import android.view.ViewGroup;
+import android.widget.TextView;
+
+import androidx.annotation.NonNull;
+import androidx.core.content.ContextCompat;
+import androidx.recyclerview.widget.GridLayoutManager;
+import androidx.recyclerview.widget.RecyclerView;
+
+import com.kookmin.happyproject.R;
+import com.kookmin.happyproject.model.Member;
+import com.kookmin.happyproject.model.Slot;
+import com.kookmin.happyproject.model.Task;
+import com.kookmin.happyproject.ui.Ui;
+
+import java.util.ArrayList;
+import java.util.Calendar;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.TimeUnit;
+
+/**
+ * 제출판 격자 (S-11). 한 줄에 칸 셋, 라벨 · 안내 · 새 단계 버튼은 한 줄 전체 (F-07).
+ * 담당 : 이슬롬벡 (뼈대)
+ * TODO(문서 담당) 빈 단계 접기(F-12 · F-13), 미배치 칸 끌기(F-10 · F-11) — 지금은 길게 누르면 단계 고르기 창
+ */
+public class SlotBoardAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
+
+    public interface Listener {
+        void onSlot(Slot slot);          // 짧게 누름 — 칸 채우기 (F-15 · F-20)
+        void onSlotLong(Slot slot);      // 미배치 칸 길게 누름 — 단계로 옮기기
+        void onNewPhase();               // 맨 아래 새 단계 버튼 (F-23)
+    }
+
+    static final int LABEL = 0, SLOT = 1, NEW_PHASE = 2;
+
+    /** 격자 한 항목. LABEL 은 text 만, SLOT 은 slot 만 쓴다 */
+    public static class Item {
+        final int type; final String text; final Slot slot;
+        Item(int type, String text, Slot slot) { this.type = type; this.text = text; this.slot = slot; }
+        static Item label(String t) { return new Item(LABEL, t, null); }
+        static Item slot(Slot s) { return new Item(SLOT, null, s); }
+        static Item newPhase(String t) { return new Item(NEW_PHASE, t, null); }
+    }
+
+    private final List<Item> items = new ArrayList<>();
+    private final Listener listener;
+    private Map<String, Task> tasks;
+    private Map<String, Member> members;
+
+    public SlotBoardAdapter(Listener listener) { this.listener = listener; }
+
+    public void setItems(List<Item> list, Map<String, Task> tasks, Map<String, Member> members) {
+        items.clear();
+        items.addAll(list);
+        this.tasks = tasks;
+        this.members = members;
+        notifyDataSetChanged();
+    }
+
+    /** 라벨 · 버튼은 한 줄 전체(3), 칸은 1 */
+    public GridLayoutManager.SpanSizeLookup spanLookup() {
+        return new GridLayoutManager.SpanSizeLookup() {
+            @Override public int getSpanSize(int position) {
+                return items.get(position).type == SLOT ? 1 : 3;
+            }
+        };
+    }
+
+    @Override public int getItemViewType(int position) { return items.get(position).type; }
+    @Override public int getItemCount() { return items.size(); }
+
+    @NonNull
+    @Override
+    public RecyclerView.ViewHolder onCreateViewHolder(@NonNull ViewGroup parent, int viewType) {
+        LayoutInflater inf = LayoutInflater.from(parent.getContext());
+        if (viewType == SLOT) return new SlotHolder(inf.inflate(R.layout.item_doc_slot, parent, false));
+        return new LabelHolder(inf.inflate(R.layout.item_doc_label, parent, false));
+    }
+
+    @Override
+    public void onBindViewHolder(@NonNull RecyclerView.ViewHolder holder, int position) {
+        Item it = items.get(position);
+        if (holder instanceof LabelHolder) {
+            TextView tv = ((LabelHolder) holder).tv;
+            tv.setText(it.text);
+            boolean button = it.type == NEW_PHASE;
+            tv.setBackgroundResource(button ? R.drawable.bg_dashed : 0);
+            tv.setTextColor(ContextCompat.getColor(tv.getContext(), button ? R.color.primary : R.color.sub));
+            if (button) tv.setOnClickListener(v -> listener.onNewPhase());
+            else { tv.setOnClickListener(null); tv.setClickable(false); }
+            return;
+        }
+        bindSlot((SlotHolder) holder, it.slot);
+    }
+
+    private void bindSlot(SlotHolder h, Slot s) {
+        Context c = h.itemView.getContext();
+        boolean filled = s.linkUrl != null && !s.linkUrl.isEmpty();
+        boolean unplaced = s.phase == null || s.phase.isEmpty();
+
+        h.tvTitle.setText(s.title);
+        h.tvCheck.setVisibility(filled ? View.VISIBLE : View.GONE);
+        // F-04 · F-05: 빈 칸은 회색 점선 + "+", 채운 칸은 흰 카드 + 태그 + 체크, 미배치는 primary 점선 + NEW
+        if (filled) {
+            h.root.setBackgroundResource(R.drawable.bg_card);
+            styleTop(h.tvTop, c.getString(R.string.doc_filled_badge), R.drawable.bg_tag_primary, R.color.primary);
+        } else if (unplaced) {
+            h.root.setBackgroundResource(R.drawable.bg_dashed);
+            styleTop(h.tvTop, c.getString(R.string.doc_new_badge), R.drawable.bg_tag_primary, R.color.primary);
+        } else {
+            h.root.setBackgroundResource(R.drawable.bg_dashed_muted);
+            styleTop(h.tvTop, c.getString(R.string.doc_plus), 0, R.color.muted);
+        }
+
+        // F-06: 채웠으면 채운 사람 + 채운 날, 비었으면 업무 담당 + D-day (F-27)
+        Task task = s.taskId == null ? null : tasks.get(s.taskId);
+        String personUid = filled ? s.assigneeUid : (task == null ? "" : task.assigneeUid);
+        Member m = personUid == null ? null : members.get(personUid);
+        if (m != null) {
+            h.tvAvatar.setVisibility(View.VISIBLE);
+            Ui.bindAvatar(h.tvAvatar, m.name, m.color);
+        } else {
+            h.tvAvatar.setVisibility(View.GONE);
+        }
+        h.tvBottom.setTextColor(ContextCompat.getColor(c, R.color.sub));
+        if (filled) {
+            h.tvBottom.setText(s.filledAt == null ? ""
+                    : DateFormat.format(c.getString(R.string.doc_filled_date), s.filledAt.toDate()));
+        } else if (task != null && task.dueDate != null) {
+            long d = daysUntil(task.dueDate.toDate().getTime());
+            if (d > 0) h.tvBottom.setText(c.getString(R.string.doc_dday_format, d));
+            else if (d == 0) h.tvBottom.setText(R.string.doc_dday_today);
+            else {
+                h.tvBottom.setText(c.getString(R.string.doc_dday_over, -d));
+                h.tvBottom.setTextColor(ContextCompat.getColor(c, R.color.late));
+            }
+        } else {
+            h.tvBottom.setText("");
+        }
+
+        h.root.setOnClickListener(v -> listener.onSlot(s));
+        // F-14: 이미 단계에 놓인 칸은 옮길 수 없다
+        if (unplaced) {
+            h.root.setOnLongClickListener(v -> { listener.onSlotLong(s); return true; });
+        } else {
+            h.root.setOnLongClickListener(null);
+            h.root.setLongClickable(false);
+        }
+    }
+
+    private static void styleTop(TextView tv, String text, int bgRes, int colorRes) {
+        tv.setText(text);
+        tv.setBackgroundResource(bgRes);
+        tv.setTextColor(ContextCompat.getColor(tv.getContext(), colorRes));
+        int pad = bgRes == 0 ? 0 : Ui.dp(tv.getContext(), 6);
+        tv.setPadding(pad, 0, pad, 0);
+        // 태그는 글자 너비만큼만 칠한다
+        ViewGroup.LayoutParams lp = tv.getLayoutParams();
+        if (lp instanceof android.widget.LinearLayout.LayoutParams) {
+            android.widget.LinearLayout.LayoutParams ll = (android.widget.LinearLayout.LayoutParams) lp;
+            ll.width = ViewGroup.LayoutParams.WRAP_CONTENT;
+            ll.weight = 0;
+            tv.setLayoutParams(ll);
+        }
+    }
+
+    /** 홈 D-day 와 같은 계산: 시각을 빼고 날짜 차이만 센다 */
+    private static long daysUntil(long when) {
+        Calendar today = Calendar.getInstance();
+        Calendar due = Calendar.getInstance();
+        due.setTimeInMillis(when);
+        for (Calendar k : new Calendar[]{today, due}) {
+            k.set(Calendar.HOUR_OF_DAY, 0); k.set(Calendar.MINUTE, 0);
+            k.set(Calendar.SECOND, 0); k.set(Calendar.MILLISECOND, 0);
+        }
+        return TimeUnit.MILLISECONDS.toDays(due.getTimeInMillis() - today.getTimeInMillis());
+    }
+
+    static class LabelHolder extends RecyclerView.ViewHolder {
+        final TextView tv;
+        LabelHolder(View v) { super(v); tv = v.findViewById(R.id.tvLabel); }
+    }
+
+    static class SlotHolder extends RecyclerView.ViewHolder {
+        final View root;
+        final TextView tvTop, tvCheck, tvTitle, tvAvatar, tvBottom;
+        SlotHolder(View v) {
+            super(v);
+            root = v.findViewById(R.id.llSlot);
+            tvTop = v.findViewById(R.id.tvTop);
+            tvCheck = v.findViewById(R.id.tvCheck);
+            tvTitle = v.findViewById(R.id.tvSlotTitle);
+            tvAvatar = v.findViewById(R.id.tvAvatar);
+            tvBottom = v.findViewById(R.id.tvBottom);
+        }
+    }
+}

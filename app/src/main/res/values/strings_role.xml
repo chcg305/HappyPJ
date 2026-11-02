@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 역할 탭(아이게림) 글자. strings.xml 끝줄 충돌을 피하려고 모듈 파일로 나눴다 — 접두사 규칙(role_)은 그대로 -->
+<resources>
+    <string name="role_seg_split">나누기</string>
+    <string name="role_seg_workload">업무량</string>
+    <string name="role_seg_progress">진행</string>
+    <string name="role_seg_leader">팀장</string>
+    <string name="role_btn_create">＋ 업무 생성하기</string>
+    <string name="role_unassigned_format">주인 없는 업무 %1$d</string>
+    <string name="role_mine_format">내가 맡은 업무 %1$d</string>
+    <string name="role_unassigned_empty">모든 업무에 주인이 있어요. 새 업무가 필요하면 위에서 만들어 보세요</string>
+    <string name="role_mine_empty">아직 맡은 업무가 없어요. 위에서 가져가 보세요</string>
+    <string name="role_task_sub_format">%1$s · 약 %2$d시간</string>
+    <string name="role_phase_none">단계 없음</string>
+    <string name="role_priority_high">● 높음</string>
+    <string name="role_btn_take">가져가기</string>
+    <string name="role_btn_release">놓기</string>
+    <string name="role_new_badge">NEW</string>
+    <string name="role_check_done">✓</string>
+    <string name="role_error">업무를 불러오지 못했어요</string>
+
+    <string name="role_sheet_title">업무 만들기</string>
+    <string name="role_sheet_name_hint">업무 이름</string>
+    <string name="role_sheet_phase">단계</string>
+    <string name="role_sheet_hours">예상 소요 시간</string>
+    <string name="role_sheet_hours_format">%1$d시간</string>
+    <string name="role_sheet_hours_note">업무량 계산에 쓰여요</string>
+    <string name="role_sheet_minus">−</string>
+    <string name="role_sheet_plus">＋</string>
+    <string name="role_sheet_priority">우선순위</string>
+    <string name="role_priority_h">높음</string>
+    <string name="role_priority_m">보통</string>
+    <string name="role_priority_l">낮음</string>
+    <string name="role_sheet_due">마감 (선택)</string>
+    <string name="role_sheet_due_none">마감 없음</string>
+    <string name="role_sheet_btn_make">만들기</string>
+    <string name="role_sheet_note">만들면 역할 탭 목록과 문서 탭 \"미배치\"에 함께 생겨요</string>
+    <string name="role_sheet_need_name">업무 이름을 적어 주세요</string>
+    <string name="role_sheet_made">업무를 만들었어요</string>
+</resources>

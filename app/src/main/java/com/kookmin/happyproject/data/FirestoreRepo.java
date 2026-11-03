@@ -482,11 +482,13 @@ public class FirestoreRepo {
     // ───────────────────────── 기한 조정 ─────────────────────────
 
     public void loadDelayRequests(String teamId, RepoCallback<List<DelayRequest>> cb) {
+        if (real != null) { real.loadDelayRequests(teamId, cb); return; }
         TeamBox box = teams.get(teamId);
         ok(cb, box == null ? new ArrayList<>() : new ArrayList<>(box.delays.values()));
     }
 
     public void sendDelayRequest(String teamId, DelayRequest req, RepoCallback<Void> cb) {
+        if (real != null) { real.sendDelayRequest(teamId, req, currentUid(), nameOf(teams.get(teamId), currentUid()), cb); return; }
         TeamBox box = teams.get(teamId);
         Task t = task(teamId, req.taskId);
         if (box == null || t == null) { fail(cb, R.string.err_task_missing); return; }
@@ -509,6 +511,7 @@ public class FirestoreRepo {
     }
 
     public void ackDelayRequest(String teamId, String reqId, RepoCallback<Void> cb) {
+        if (real != null) { real.ackDelayRequest(teamId, reqId, currentUid(), cb); return; }
         TeamBox box = teams.get(teamId);
         DelayRequest r = box == null ? null : box.delays.get(reqId);
         if (r == null) { fail(cb, R.string.err_request_missing); return; }
@@ -520,15 +523,18 @@ public class FirestoreRepo {
     // ───────────────────────── 대화와 소식 ─────────────────────────
 
     public void loadMessages(String teamId, RepoCallback<List<Message>> cb) {
+        if (real != null) { real.loadMessages(teamId, cb); return; }
         TeamBox box = teams.get(teamId);
         ok(cb, box == null ? new ArrayList<>() : new ArrayList<>(box.messages));
     }
 
     public Subscription listenMessages(String teamId, RepoCallback<List<Message>> cb) {
+        if (real != null) return real.listenMessages(teamId, cb);
         return listen("messages:" + teamId, cb, () -> loadMessages(teamId, cb));
     }
 
     public void sendMessage(String teamId, String body, RepoCallback<Message> cb) {
+        if (real != null) { real.sendMessage(teamId, currentUid(), body.trim(), cb); return; }
         TeamBox box = teams.get(teamId);
         if (box == null) { fail(cb, R.string.err_project_missing); return; }
         Message m = message(box, currentUid, body.trim(), Timestamp.now());
@@ -594,6 +600,7 @@ public class FirestoreRepo {
     }
 
     public void bumpCondition(String teamId, String week, String level, RepoCallback<Void> cb) {
+        if (real != null) { real.bumpCondition(teamId, week, level, cb); return; }
         TeamBox box = teams.get(teamId);
         if (box == null) { fail(cb, R.string.err_project_missing); return; }
         Condition c = conditionOf(box, week);
@@ -603,6 +610,7 @@ public class FirestoreRepo {
     }
 
     public void loadCondition(String teamId, String week, RepoCallback<Condition> cb) {
+        if (real != null) { real.loadCondition(teamId, week, cb); return; }
         TeamBox box = teams.get(teamId);
         if (box == null) { fail(cb, R.string.err_project_missing); return; }
         ok(cb, conditionOf(box, week));

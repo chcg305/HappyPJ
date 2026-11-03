@@ -19,10 +19,14 @@ import com.google.firebase.firestore.ListenerRegistration;
 import com.google.firebase.firestore.Query;
 import com.google.firebase.firestore.FirebaseFirestore;
 import com.google.firebase.firestore.QuerySnapshot;
+import com.google.firebase.firestore.SetOptions;
 import com.google.firebase.firestore.Transaction;
 import com.google.firebase.firestore.WriteBatch;
 import com.kookmin.happyproject.R;
+import com.kookmin.happyproject.model.Condition;
+import com.kookmin.happyproject.model.DelayRequest;
 import com.kookmin.happyproject.model.MeetingPoll;
+import com.kookmin.happyproject.model.Message;
 import com.kookmin.happyproject.model.Member;
 import com.kookmin.happyproject.model.Notice;
 import com.kookmin.happyproject.model.Slot;
@@ -713,6 +717,143 @@ final class RealBackend {
                     .addOnSuccessListener(v -> cb.onResult(null))
                     .addOnFailureListener(e -> cb.onError(asRepo(e)));
         }).addOnFailureListener(e -> cb.onError(asRepo(e)));
+    }
+
+    // ───────────────────────── 대화 · 기한 조정 · 컨디션 (④) ─────────────────────────
+
+    private com.google.firebase.firestore.CollectionReference messages(String teamId) {
+        return db.collection("teams").document(teamId).collection("messages");
+    }
+
+    private com.google.firebase.firestore.CollectionReference delays(String teamId) {
+        return db.collection("teams").document(teamId).collection("delays");
+    }
+
+    private static List<Message> toMessages(QuerySnapshot snap) {
+        List<Message> out = new ArrayList<>();
+        for (DocumentSnapshot d : snap.getDocuments()) {
+            Message m = d.toObject(Message.class);
+            if (m == null || m.createdAt == null) continue;
+            m.msgId = d.getId();
+            out.add(m);
+        }
+        return out;
+    }
+
+    void loadMessages(String teamId, RepoCallback<List<Message>> cb) {
+        messages(teamId).orderBy("createdAt", Query.Direction.ASCENDING).get()
+                .addOnSuccessListener(snap -> cb.onResult(toMessages(snap)))
+                .addOnFailureListener(e -> cb.onError(asRepo(e)));
+    }
+
+    /** 다른 사람이 보내면 바로 내 화면에 나타나도록 스냅샷 리스너를 건다 */
+    Subscription listenMessages(String teamId, RepoCallback<List<Message>> cb) {
+        ListenerRegistration reg = messages(teamId).orderBy("createdAt", Query.Direction.ASCENDING)
+                .addSnapshotListener((snap, e) -> {
+                    if (e != null) { cb.onError(asRepo(e)); return; }
+                    if (snap != null) cb.onResult(toMessages(snap));
+                });
+        return reg::remove;
+    }
+
+    void sendMessage(String teamId, String senderUid, String body, RepoCallback<Message> cb) {
+        Message m = new Message();
+        m.msgId = messages(teamId).document().getId();
+        m.senderUid = senderUid;
+        m.body = body;
+        // 서버 시각이 올 때까지 createdAt 이 비는 것을 피하려고 보내는 쪽 시각을 쓴다
+        m.createdAt = Timestamp.now();
+        messages(teamId).document(m.msgId).set(m)
+                .addOnSuccessListener(v -> cb.onResult(m))
+                .addOnFailureListener(e -> cb.onError(asRepo(e)));
+    }
+
+    void loadDelayRequests(String teamId, RepoCallback<List<DelayRequest>> cb) {
+        delays(teamId).get()
+                .addOnSuccessListener(snap -> {
+                    List<DelayRequest> out = new ArrayList<>();
+                    for (DocumentSnapshot d : snap.getDocuments()) {
+                        DelayRequest r = d.toObject(DelayRequest.class);
+                        if (r == null) continue;
+                        r.reqId = d.getId();
+                        if (r.acks == null) r.acks = new ArrayList<>();
+                        if (r.reason == null) r.reason = "";
+                        if (r.scope == null) r.scope = "팀 전체";
+                        out.add(r);
+                    }
+                    cb.onResult(out);
+                })
+                .addOnFailureListener(e -> cb.onError(asRepo(e)));
+    }
+
+    /**
+     * 요청 기록 · 업무 기한 변경 · "지연요청" 소식을 한 묶음으로 쓴다. 기한만 바뀌고 알림이 안 가는 어긋남을 막는다.
+     * 팀장 여부는 서버의 팀 문서에서 읽는다 (화면이 가진 값이 낡았을 수 있다).
+     */
+    void sendDelayRequest(String teamId, DelayRequest req, String uid, String requesterName, RepoCallback<Void> cb) {
+        tasks(teamId).document(req.taskId).get().addOnSuccessListener(task -> {
+            if (!task.exists()) { cb.onError(new RepoException(R.string.err_task_missing)); return; }
+            db.collection("teams").document(teamId).get().addOnSuccessListener(team -> {
+                String leader = team.getString("leaderUid");
+                if (leader == null) leader = "";
+                boolean onlyLeader = "팀장에게만".equals(req.scope);
+                if (onlyLeader && leader.isEmpty()) { cb.onError(new RepoException(R.string.err_no_leader)); return; }
+                if (onlyLeader && leader.equals(uid)) { cb.onError(new RepoException(R.string.err_leader_self)); return; }
+                req.reqId = delays(teamId).document().getId();
+                req.requesterUid = uid;
+                req.oldDue = task.getTimestamp("dueDate");
+                req.reason = req.reason == null ? "" : req.reason;
+                req.scope = req.scope == null ? "팀 전체" : req.scope;
+                req.acks = new ArrayList<>();
+                req.createdAt = Timestamp.now();
+                String title = task.getString("title");
+                WriteBatch b = db.batch();
+                b.set(delays(teamId).document(req.reqId), req);
+                b.update(tasks(teamId).document(req.taskId), "dueDate", req.newDue);
+                Notice n = newNotice(teamId, "지연요청", onlyLeader ? leader : "",
+                        requesterName + "님이 " + (title == null ? "" : title) + " 기한 조정을 요청했어요", uid, req.reqId);
+                b.set(notices(teamId).document(n.noticeId), n);
+                b.commit()
+                        .addOnSuccessListener(v -> cb.onResult(null))
+                        .addOnFailureListener(e -> cb.onError(asRepo(e)));
+            }).addOnFailureListener(e -> cb.onError(asRepo(e)));
+        }).addOnFailureListener(e -> cb.onError(asRepo(e)));
+    }
+
+    void ackDelayRequest(String teamId, String reqId, String uid, RepoCallback<Void> cb) {
+        delays(teamId).document(reqId).update("acks", FieldValue.arrayUnion(uid))
+                .addOnSuccessListener(v -> cb.onResult(null))
+                .addOnFailureListener(e -> cb.onError(missingOr(e, R.string.err_request_missing)));
+    }
+
+    private static final String[] LEVELS = {"여유", "괜찮음", "빠듯", "버거움"};
+
+    /** 보낸 사람은 저장하지 않고 숫자만 올린다. 여러 사람이 동시에 눌러도 맞게 늘도록 서버 증가(increment)를 쓴다 */
+    void bumpCondition(String teamId, String week, String level, RepoCallback<Void> cb) {
+        Map<String, Object> counts = new HashMap<>();
+        counts.put(level, FieldValue.increment(1));
+        Map<String, Object> data = new HashMap<>();
+        data.put("week", week);
+        data.put("counts", counts);
+        db.collection("teams").document(teamId).collection("conditions").document(week)
+                .set(data, SetOptions.merge())
+                .addOnSuccessListener(v -> cb.onResult(null))
+                .addOnFailureListener(e -> cb.onError(asRepo(e)));
+    }
+
+    void loadCondition(String teamId, String week, RepoCallback<Condition> cb) {
+        db.collection("teams").document(teamId).collection("conditions").document(week).get()
+                .addOnSuccessListener(d -> {
+                    Condition c = new Condition();
+                    c.week = week;
+                    c.counts = new LinkedHashMap<>();
+                    for (String k : LEVELS) {
+                        Long n = d.exists() ? d.getLong("counts." + k) : null;
+                        c.counts.put(k, n == null ? 0 : n.intValue());
+                    }
+                    cb.onResult(c);
+                })
+                .addOnFailureListener(e -> cb.onError(asRepo(e)));
     }
 
     // ───────────────────────── 거울과 오류 ─────────────────────────

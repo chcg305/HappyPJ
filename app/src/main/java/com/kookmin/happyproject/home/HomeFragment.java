@@ -24,11 +24,11 @@ import com.kookmin.happyproject.model.DelayRequest;
 import com.kookmin.happyproject.model.Member;
 import com.kookmin.happyproject.model.Task;
 import com.kookmin.happyproject.model.Team;
+import com.kookmin.happyproject.ui.Ui;
 
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.concurrent.TimeUnit;
 
 /**
  * 다른 탭 담당자가 참고할 본보기 화면이다.
@@ -40,6 +40,7 @@ import java.util.concurrent.TimeUnit;
  */
 public class HomeFragment extends Fragment {
 
+    private int generation;
     private String teamId;
     private String leaderUid = "";
     private final Map<String, String> names = new HashMap<>();
@@ -85,72 +86,87 @@ public class HomeFragment extends Fragment {
 
         teamId = CurrentProject.get(requireContext());
         btnRetryHome.setOnClickListener(v -> loadAll());
+    }
 
+    @Override public void onStart() {
+        super.onStart();
+        // 기한 조정 화면에서 돌아오면 바뀐 마감으로 다시 그린다 (기한 조정 F-14, F-16).
+        teamId = CurrentProject.get(requireContext());
         loadAll();
     }
 
+    @Override public void onStop() {
+        generation++;
+        super.onStop();
+    }
+
+    private boolean alive(int gen) {
+        return isAdded() && getView() != null && gen == generation;
+    }
+
     private void loadAll() {
+        final int gen = ++generation;
         showLoading();
 
         FirestoreRepo.get().loadTeam(teamId, new RepoCallback<Team>() {
             @Override
             public void onResult(Team team) {
-                if (!isAdded()) return;
+                if (!alive(gen)) return;
                 bindTeam(team);
-                loadNamesThenRest();
+                loadNamesThenRest(gen);
             }
 
             @Override
             public void onError(Exception e) {
-                if (isAdded()) showError();
+                if (alive(gen)) showError();
             }
         });
     }
 
     // 기한 조정 요청에 요청한 사람 이름을 보여 주려면 uid → 이름이 필요하다 (Member.name, v1.4)
-    private void loadNamesThenRest() {
+    private void loadNamesThenRest(int gen) {
         FirestoreRepo.get().loadMembers(teamId, new RepoCallback<List<Member>>() {
             @Override
             public void onResult(List<Member> members) {
-                if (!isAdded()) return;
+                if (!alive(gen)) return;
                 names.clear();
                 for (Member m : members) names.put(m.uid, m.name);
-                loadTasksAndDelays();
+                loadTasksAndDelays(gen);
             }
 
             @Override
             public void onError(Exception e) {
-                if (isAdded()) showError();
+                if (alive(gen)) showError();
             }
         });
     }
 
-    private void loadTasksAndDelays() {
+    private void loadTasksAndDelays(int gen) {
         String uid = FirestoreRepo.get().currentUid();
         FirestoreRepo.get().loadMyTasks(teamId, uid, new RepoCallback<List<Task>>() {
             @Override
             public void onResult(List<Task> tasks) {
-                if (!isAdded()) return;
+                if (!alive(gen)) return;
                 bindTasks(tasks);
 
                 FirestoreRepo.get().loadDelayRequests(teamId, new RepoCallback<List<DelayRequest>>() {
                     @Override
                     public void onResult(List<DelayRequest> requests) {
-                        if (!isAdded()) return;
+                        if (!alive(gen)) return;
                         bindDelayRequests(visibleTo(requests, uid));
                         showContent();
                     }
 
                     @Override
                     public void onError(Exception e) {
-                        if (isAdded()) showError();
+                        if (alive(gen)) showError();
                     }
                 });
             }
 
             @Override
             public void onError(Exception e) {
-                if (isAdded()) showError();
+                if (alive(gen)) showError();
             }
         });
     }
@@ -163,15 +179,8 @@ public class HomeFragment extends Fragment {
             tvProgress.setText(getString(R.string.home_team_due_format, team.name, getString(R.string.join_due_unset)));
             return;
         }
-        // 남은 날을 내림하면 오늘 밤 마감이 "D-0" 이 아니라 하루 적게 나온다. 날짜 차이로 센다
-        java.util.Calendar today = java.util.Calendar.getInstance();
-        java.util.Calendar due = java.util.Calendar.getInstance();
-        due.setTime(team.dueDate.toDate());
-        for (java.util.Calendar c : new java.util.Calendar[]{today, due}) {
-            c.set(java.util.Calendar.HOUR_OF_DAY, 0); c.set(java.util.Calendar.MINUTE, 0);
-            c.set(java.util.Calendar.SECOND, 0); c.set(java.util.Calendar.MILLISECOND, 0);
-        }
-        long daysLeft = TimeUnit.MILLISECONDS.toDays(due.getTimeInMillis() - today.getTimeInMillis());
+        // 홈·문서·기한 조정이 시각 없이 같은 날짜 차이를 쓴다 (F-05, 역할 F-36).
+        long daysLeft = Ui.daysUntil(team.dueDate.toDate());
         // 마감이 지나면 "D-−3" 이 아니라 "D+3", 당일은 "D-day" (홈 스펙 F-05)
         if (daysLeft > 0) tvDday.setText(getString(R.string.home_dday_format, daysLeft));
         else if (daysLeft == 0) tvDday.setText(R.string.home_dday_today);

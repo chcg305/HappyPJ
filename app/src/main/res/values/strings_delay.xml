@@ -13,7 +13,7 @@
     <string name="delay_chip_week">E요일</string>
     <string name="delay_q_reason">이유를 골라 주세요 (선택)</string>
     <string name="delay_reason_exam">다른 과목 시험</string>
-    <string name="delay_reason_job">알바 · 대외활동</string>
+    <string name="delay_reason_job">알바·대외활동</string>
     <string name="delay_reason_personal">개인 사정</string>
     <string name="delay_reason_wait">앞 업무를 기다려요</string>
     <string name="delay_reason_note">🔒 자세한 사정은 적지 않아도 돼요</string>
@@ -30,6 +30,10 @@
     <string name="delay_btn_cancel">취소</string>
     <string name="delay_sent">조정 요청을 보냈어요</string>
     <string name="delay_not_found">이 업무를 찾을 수 없어요. 홈에서 다시 골라 주세요</string>
-    <string name="delay_no_due">기한이 없는 업무예요. 역할 탭에서 마감을 정해 주세요</string>
+    <string name="delay_no_due">기한이 없는 업무예요. 홈에서 다른 업무를 골라 주세요</string>
     <string name="delay_btn_home">홈으로</string>
+    <string name="delay_read_error">업무를 불러오지 못했어요</string>
+    <string name="delay_dday_format">D-%1$d</string>
+    <string name="delay_dday_today">D-day</string>
+    <string name="delay_dday_over">D+%1$d</string>
 </resources>

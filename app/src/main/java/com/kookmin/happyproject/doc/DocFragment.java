@@ -46,6 +46,8 @@ import java.util.Map;
  */
 public class DocFragment extends Fragment {
 
+    private int generation;
+    private AlertDialog activeDialog;
     private String teamId;
     private Team team;
     private final Map<String, Task> tasks = new HashMap<>();
@@ -88,43 +90,66 @@ public class DocFragment extends Fragment {
         rvBoard.setAdapter(adapter);
 
         v.findViewById(R.id.btnRetryDoc).setOnClickListener(x -> loadAll());
+    }
+
+    @Override public void onStart() {
+        super.onStart();
+        teamId = CurrentProject.get(requireContext());
         loadAll();
+    }
+
+    @Override public void onStop() {
+        // 사라진 제출판과 입력 창에 늦은 응답이 반영되지 않게 한다 (F-01, F-19).
+        generation++;
+        if (activeDialog != null) activeDialog.dismiss();
+        activeDialog = null;
+        super.onStop();
+    }
+
+    private boolean alive(int gen) {
+        return isAdded() && getView() != null && gen == generation;
+    }
+
+    private void showDialog(AlertDialog dialog) {
+        activeDialog = dialog;
+        dialog.show();
     }
 
     /** F-01: 팀 · 칸 · 업무 · 팀원을 다 읽은 뒤에 한 번 그린다 */
     private void loadAll() {
+        final int gen = ++generation;
         showLoading();
         FirestoreRepo repo = FirestoreRepo.get();
         repo.loadTeam(teamId, new RepoCallback<Team>() {
             @Override public void onResult(Team t) {
-                if (!isAdded()) return;
+                if (!alive(gen)) return;
                 team = t;
                 repo.loadSlots(teamId, new RepoCallback<List<Slot>>() {
                     @Override public void onResult(List<Slot> s) {
-                        if (!isAdded()) return;
+                        if (!alive(gen)) return;
                         slots = s;
                         repo.loadTasks(teamId, new RepoCallback<List<Task>>() {
                             @Override public void onResult(List<Task> ts) {
-                                if (!isAdded()) return;
+                                if (!alive(gen)) return;
                                 tasks.clear();
                                 for (Task k : ts) tasks.put(k.taskId, k);
                                 repo.loadMembers(teamId, new RepoCallback<List<Member>>() {
                                     @Override public void onResult(List<Member> ms) {
-                                        if (!isAdded()) return;
+                                        if (!alive(gen)) return;
                                         members.clear();
                                         for (Member m : ms) members.put(m.uid, m);
                                         render();
                                     }
-                                    @Override public void onError(Exception e) { if (isAdded()) showError(); }
+                                    @Override public void onError(Exception e) { if (alive(gen)) showError(); }
                                 });
                             }
-                            @Override public void onError(Exception e) { if (isAdded()) showError(); }
+                            @Override public void onError(Exception e) { if (alive(gen)) showError(); }
                         });
                     }
-                    @Override public void onError(Exception e) { if (isAdded()) showError(); }
+                    @Override public void onError(Exception e) { if (alive(gen)) showError(); }
                 });
             }
-            @Override public void onError(Exception e) { if (isAdded()) showError(); }
+            @Override public void onError(Exception e) { if (alive(gen)) showError(); }
         });
     }
 
@@ -138,15 +163,23 @@ public class DocFragment extends Fragment {
         pbFill.setProgress(slots.isEmpty() ? 0 : filled * 100 / slots.size());
 
         List<SlotBoardAdapter.Item> items = new ArrayList<>();
+        // 빈 판에서도 업무를 만들면 칸이 생긴다는 다음 행동을 안내한다 (F-01, 스펙 3.2).
+        if (slots.isEmpty()) items.add(SlotBoardAdapter.Item.label(getString(R.string.doc_empty_board)));
         List<Slot> unplaced = inPhase("");
         if (!unplaced.isEmpty()) {
             items.add(SlotBoardAdapter.Item.label(getString(R.string.doc_unplaced_format, unplaced.size())));
             for (Slot s : unplaced) items.add(SlotBoardAdapter.Item.slot(s));
         }
         List<String> phases = team.phases == null ? new ArrayList<>() : team.phases;
+        // 단계 목록이 비어도 저장된 칸이 사라지지 않게 조회 순서로 복구한다 (F-02, E-13).
+        if (phases.isEmpty()) {
+            java.util.Set<String> stored = new java.util.LinkedHashSet<>();
+            for (Slot slot : slots) if (slot.phase != null && !slot.phase.isEmpty()) stored.add(slot.phase);
+            phases = new ArrayList<>(stored);
+        }
         for (String p : phases) {
             List<Slot> list = inPhase(p);
-            String label = list.isEmpty() ? p + " · " + getString(R.string.doc_empty_phase) : p;
+            String label = list.isEmpty() ? getString(R.string.doc_empty_phase_format, p) : p;
             items.add(SlotBoardAdapter.Item.label(label));
             for (Slot s : list) items.add(SlotBoardAdapter.Item.slot(s));
         }
@@ -170,13 +203,13 @@ public class DocFragment extends Fragment {
     private void openSlot(Slot s) {
         boolean filled = s.linkUrl != null && !s.linkUrl.isEmpty();
         if (!filled) { askLink(s, ""); return; }
-        new AlertDialog.Builder(requireContext())
+        showDialog(new AlertDialog.Builder(requireContext())
                 .setTitle(getString(R.string.doc_filled_title_format, s.title))
                 .setMessage(s.linkUrl)
                 .setPositiveButton(R.string.doc_btn_open, (d, w) -> openLink(s.linkUrl))
                 .setNeutralButton(R.string.doc_btn_change, (d, w) -> askLink(s, s.linkUrl))
                 .setNegativeButton(R.string.doc_btn_cancel, null)
-                .show();
+                .create());
     }
 
     /** F-17 · F-18 · F-22: http(s) 만 받는다. 바꾸기에서 비우고 저장하면 칸을 비운다 */
@@ -185,24 +218,28 @@ public class DocFragment extends Fragment {
         et.setHint(R.string.doc_sheet_hint);
         et.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
         et.setText(current);
-        new AlertDialog.Builder(requireContext())
+        et.setTextAppearance(R.style.Text_Body);
+        AlertDialog dialog = new AlertDialog.Builder(requireContext())
                 .setTitle(getString(R.string.doc_sheet_title_format, s.title))
                 .setMessage(R.string.doc_sheet_desc)
                 .setView(padded(et))
-                .setPositiveButton(R.string.doc_sheet_btn_save, (d, w) -> {
-                    String link = et.getText().toString().trim();
-                    if (link.isEmpty() && !current.isEmpty()) {
-                        FirestoreRepo.get().clearSlotLink(teamId, s.slotId, reloadAfter(R.string.doc_cleared));
-                        return;
-                    }
-                    if (!link.startsWith("http://") && !link.startsWith("https://")) {
-                        toast(getString(R.string.doc_bad_link));
-                        return;
-                    }
-                    FirestoreRepo.get().saveSlotLink(teamId, s.slotId, link, reloadAfter(R.string.doc_saved));
-                })
+                .setPositiveButton(R.string.doc_sheet_btn_save, null)
                 .setNegativeButton(R.string.doc_btn_cancel, null)
-                .show();
+                .create();
+        showDialog(dialog);
+        // 검증·저장이 실패해도 링크를 다시 쓸 수 있게 입력 창을 유지한다 (F-18, F-19).
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
+            String link = et.getText().toString().trim();
+            boolean clear = link.isEmpty() && !current.isEmpty();
+            if (!clear && !link.startsWith("http://") && !link.startsWith("https://")) {
+                toast(getString(R.string.doc_bad_link));
+                return;
+            }
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(false);
+            RepoCallback<Void> callback = dialogAfter(dialog, clear ? R.string.doc_cleared : R.string.doc_saved);
+            if (clear) FirestoreRepo.get().clearSlotLink(teamId, s.slotId, callback);
+            else FirestoreRepo.get().saveSlotLink(teamId, s.slotId, link, callback);
+        });
     }
 
     /** 끌기(F-10) 대신 쓰는 1차 대안: 단계를 고르면 그 단계 맨 뒤로 (F-11 의 order 규칙) */
@@ -210,7 +247,7 @@ public class DocFragment extends Fragment {
         List<String> phases = team.phases == null ? new ArrayList<>() : team.phases;
         if (phases.isEmpty()) { askNewPhase(); return; }
         String[] names = phases.toArray(new String[0]);
-        new AlertDialog.Builder(requireContext())
+        showDialog(new AlertDialog.Builder(requireContext())
                 .setTitle(R.string.doc_place_title)
                 .setItems(names, (d, which) -> {
                     String p = names[which];
@@ -218,7 +255,7 @@ public class DocFragment extends Fragment {
                     for (Slot x : inPhase(p)) order = Math.max(order, x.order + 1);
                     FirestoreRepo.get().placeSlot(teamId, s.slotId, p, order, reloadAfter(0));
                 })
-                .show();
+                .create());
     }
 
     /** F-23 ~ F-26 */
@@ -226,17 +263,39 @@ public class DocFragment extends Fragment {
         EditText et = new EditText(requireContext());
         et.setHint(R.string.doc_new_phase_hint);
         et.setInputType(InputType.TYPE_CLASS_TEXT);
-        new AlertDialog.Builder(requireContext())
+        et.setTextAppearance(R.style.Text_Body);
+        AlertDialog dialog = new AlertDialog.Builder(requireContext())
                 .setTitle(R.string.doc_new_phase_title)
                 .setView(padded(et))
-                .setPositiveButton(R.string.doc_new_phase_btn, (d, w) -> {
-                    String name = et.getText().toString().trim();
-                    if (name.isEmpty()) { toast(getString(R.string.doc_need_phase_name)); return; }
-                    if (team.phases != null && team.phases.contains(name)) { toast(getString(R.string.doc_phase_exists)); return; }
-                    FirestoreRepo.get().addPhase(teamId, name, reloadAfter(0));
-                })
+                .setPositiveButton(R.string.doc_new_phase_btn, null)
                 .setNegativeButton(R.string.doc_btn_cancel, null)
-                .show();
+                .create();
+        showDialog(dialog);
+        // 빈 이름·중복·저장 실패일 때 입력을 잃지 않게 한다 (F-24~F-26).
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
+            String name = et.getText().toString().trim();
+            if (name.isEmpty()) { toast(getString(R.string.doc_need_phase_name)); return; }
+            if (team.phases != null && team.phases.contains(name)) { toast(getString(R.string.doc_phase_exists)); return; }
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(false);
+            FirestoreRepo.get().addPhase(teamId, name, dialogAfter(dialog, 0));
+        });
+    }
+
+    private RepoCallback<Void> dialogAfter(AlertDialog dialog, int okMsg) {
+        final int gen = generation;
+        return new RepoCallback<Void>() {
+            @Override public void onResult(Void unused) {
+                if (!alive(gen)) return;
+                dialog.dismiss();
+                if (okMsg != 0) toast(getString(okMsg));
+                loadAll();
+            }
+            @Override public void onError(Exception e) {
+                if (!alive(gen) || !dialog.isShowing()) return;
+                dialog.getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(true);
+                toast(Ui.errorText(requireContext(), e));
+            }
+        };
     }
 
     private View padded(View child) {
@@ -257,14 +316,15 @@ public class DocFragment extends Fragment {
 
     /** okMsg 가 0 이면 알림 없이 다시 읽기만 한다 (F-19) */
     private RepoCallback<Void> reloadAfter(int okMsg) {
+        final int gen = generation;
         return new RepoCallback<Void>() {
             @Override public void onResult(Void unused) {
-                if (!isAdded()) return;
+                if (!alive(gen)) return;
                 if (okMsg != 0) toast(getString(okMsg));
                 loadAll();
             }
             @Override public void onError(Exception e) {
-                if (isAdded()) toast(Ui.errorText(requireContext(), e));
+                if (alive(gen)) toast(Ui.errorText(requireContext(), e));
             }
         };
     }

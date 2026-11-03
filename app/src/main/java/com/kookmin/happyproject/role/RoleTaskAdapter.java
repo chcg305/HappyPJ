@@ -33,6 +33,17 @@ public class RoleTaskAdapter extends RecyclerView.Adapter<RoleTaskAdapter.Holder
     private final Listener listener;
     private final List<Task> items = new ArrayList<>();
     private String newTaskId = "";
+    private final java.util.Set<String> busy = new java.util.HashSet<>();
+
+    public void setBusy(String taskId, boolean value) {
+        if (value) busy.add(taskId); else busy.remove(taskId);
+        notifyDataSetChanged();
+    }
+
+    public void setBusyTasks(java.util.Set<String> taskIds) {
+        busy.clear();
+        busy.addAll(taskIds);
+    }
 
     public RoleTaskAdapter(boolean mine, Listener listener) {
         this.mine = mine;
@@ -61,7 +72,12 @@ public class RoleTaskAdapter extends RecyclerView.Adapter<RoleTaskAdapter.Holder
 
         h.tvTitle.setText(t.title);
         String phase = t.phase == null || t.phase.isEmpty() ? c.getString(R.string.role_phase_none) : t.phase;
-        h.tvSub.setText(c.getString(R.string.role_task_sub_format, phase, t.estHours));
+        // NEW의 안내도 같은 리소스로 그려 세그를 떠나면 함께 지운다 (F-05).
+        String sub = c.getString(R.string.role_task_sub_format, phase, t.estHours);
+        if (!mine && newTaskId.equals(t.taskId)) sub = c.getString(R.string.role_task_new_sub_format, sub);
+        h.tvSub.setText(sub);
+        h.btnAction.setEnabled(!busy.contains(t.taskId));
+        h.tvCheck.setEnabled(!busy.contains(t.taskId));
         h.tvPriority.setVisibility("높음".equals(t.priority) ? View.VISIBLE : View.GONE);
 
         boolean isNew = !mine && newTaskId.equals(t.taskId);
@@ -71,7 +87,10 @@ public class RoleTaskAdapter extends RecyclerView.Adapter<RoleTaskAdapter.Holder
         boolean done = "완료".equals(t.status);
         if (mine) {
             h.tvCheck.setVisibility(View.VISIBLE);
+            // 완료 체크는 상태색 done으로 구분한다 (F-03, F-13).
             h.tvCheck.setSelected(done);
+            h.tvCheck.setBackgroundResource(done ? R.drawable.bg_tag_done : R.drawable.bg_chip_select);
+            h.tvCheck.setTextColor(ContextCompat.getColor(c, R.color.done));
             h.tvCheck.setText(done ? c.getString(R.string.role_check_done) : "");
             h.tvCheck.setOnClickListener(v -> listener.onCheck(t));
             h.btnAction.setText(R.string.role_btn_release);

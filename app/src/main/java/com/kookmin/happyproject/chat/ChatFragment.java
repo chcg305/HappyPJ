@@ -40,7 +40,7 @@ import java.util.List;
  * S-13 대화 — 프로젝트 소통을 카톡에서 분리한다 (마스터 v1.2).  담당 : 강상준
  *
  * 사람 메시지, 시스템 소식(회의 확정 · 문서 등록 · 팀장 확정), 기한 조정 카드가 시간 순서 하나로 흐른다.
- * 글만 보낸다 — 파일은 문서 탭, 일정은 일정 탭이 맡는다. 날짜 구분 · 읽음 표시는 2차 (v2 기능 노트).
+ * 글만 보낸다 — 파일은 문서 탭, 일정은 일정 탭이 맡는다. 날짜 구분은 구현됐고 읽음 표시는 2차다 (F-30, F-40~F-44).
  */
 public class ChatFragment extends Fragment {
 
@@ -63,6 +63,8 @@ public class ChatFragment extends Fragment {
     private int lastCount;
     // 시작할 때마다 1씩 올린다. 이전 시작의 늦은 콜백이 onStop 뒤에 구독을 다시 붙이지 않게 한다
     private int generation;
+    // 같은 화면에서 겹친 후속 조회도 마지막 요청만 그린다 (F-07b).
+    private int refreshRequest;
 
     @Nullable
     @Override
@@ -116,7 +118,12 @@ public class ChatFragment extends Fragment {
     private void start() {
         stopListening();
         final int gen = ++generation;
+        messages = new ArrayList<>();
+        notices = new ArrayList<>();
+        lastCount = 0;
+        sending = false;
         teamId = CurrentProject.get(requireContext());
+        updateSendButton();
         if (teamId.isEmpty()) {
             showNoProject();
             return;
@@ -125,7 +132,7 @@ public class ChatFragment extends Fragment {
         FirestoreRepo.get().loadTeam(teamId, new RepoCallback<Team>() {
             @Override
             public void onResult(Team t) {
-                if (!isAdded() || gen != generation) return;
+                if (!alive(gen)) return;
                 team = t;
                 tvProjectName.setText(t.name);
                 loadMembersThenListen(gen);
@@ -133,7 +140,7 @@ public class ChatFragment extends Fragment {
 
             @Override
             public void onError(Exception e) {
-                if (isAdded() && gen == generation) showError();
+                if (alive(gen)) showError();
             }
         });
     }
@@ -142,21 +149,21 @@ public class ChatFragment extends Fragment {
         FirestoreRepo.get().loadMembers(teamId, new RepoCallback<List<Member>>() {
             @Override
             public void onResult(List<Member> ms) {
-                if (!isAdded() || gen != generation) return;
+                if (!alive(gen)) return;
                 members = ms;
                 subMessages = FirestoreRepo.get().listenMessages(teamId, new RepoCallback<List<Message>>() {
-                    @Override public void onResult(List<Message> list) { messages = list; refresh(); }
-                    @Override public void onError(Exception e) { if (isAdded()) showError(); }
+                    @Override public void onResult(List<Message> list) { if (!alive(gen)) return; messages = list; refresh(gen); }
+                    @Override public void onError(Exception e) { if (alive(gen)) { refreshRequest++; showError(); } }
                 });
                 subNotices = FirestoreRepo.get().listenNotices(teamId, new RepoCallback<List<Notice>>() {
-                    @Override public void onResult(List<Notice> list) { notices = list; refresh(); }
-                    @Override public void onError(Exception e) { if (isAdded()) showError(); }
+                    @Override public void onResult(List<Notice> list) { if (!alive(gen)) return; notices = list; refresh(gen); }
+                    @Override public void onError(Exception e) { if (alive(gen)) { refreshRequest++; showError(); } }
                 });
             }
 
             @Override
             public void onError(Exception e) {
-                if (isAdded()) showError();
+                if (alive(gen)) { refreshRequest++; showError(); }
             }
         });
     }
@@ -168,27 +175,39 @@ public class ChatFragment extends Fragment {
         subNotices = null;
     }
 
-    /** 기한 조정 카드는 업무 이름과 확인한 사람을 함께 보여 주므로, 소식이 바뀔 때마다 요청과 업무를 다시 읽는다 */
-    private void refresh() {
+    private boolean alive(int gen) {
+        return isAdded() && getView() != null && gen == generation;
+    }
+
+    private boolean currentRefresh(int gen, int request) {
+        return alive(gen) && request == refreshRequest;
+    }
+
+    /** 소식 변경마다 요청·업무를 함께 읽되 마지막 요청만 반영한다 (F-07b, F-08, F-12). */
+    private void refresh(int gen) {
+        if (!alive(gen)) return;
+        final int request = ++refreshRequest;
         FirestoreRepo.get().loadDelayRequests(teamId, new RepoCallback<List<DelayRequest>>() {
             @Override
             public void onResult(List<DelayRequest> delays) {
+                // 탭 복귀 전 응답과 같은 세대의 옛 요청을 모두 버린다 (F-07b).
+                if (!currentRefresh(gen, request)) return;
                 FirestoreRepo.get().loadTasks(teamId, new RepoCallback<List<Task>>() {
                     @Override
                     public void onResult(List<Task> tasks) {
-                        if (isAdded()) render(delays, tasks);
+                        if (currentRefresh(gen, request)) render(delays, tasks);
                     }
 
                     @Override
                     public void onError(Exception e) {
-                        if (isAdded()) showError();
+                        if (currentRefresh(gen, request)) showError();
                     }
                 });
             }
 
             @Override
             public void onError(Exception e) {
-                if (isAdded()) showError();
+                if (currentRefresh(gen, request)) showError();
             }
         });
     }
@@ -247,33 +266,38 @@ public class ChatFragment extends Fragment {
     }
 
     private void ack(DelayRequest d) {
+        final int gen = generation;
         FirestoreRepo.get().ackDelayRequest(teamId, d.reqId, new RepoCallback<Void>() {
             @Override public void onResult(Void v) { /* 소식 구독이 다시 그린다 */ }
             @Override public void onError(Exception e) {
-                if (isAdded()) Toast.makeText(getContext(), Ui.errorText(requireContext(), e), Toast.LENGTH_SHORT).show();
-                refresh();
+                if (!alive(gen)) return;
+                Toast.makeText(getContext(), Ui.errorText(requireContext(), e), Toast.LENGTH_SHORT).show();
+                refresh(gen);
             }
         });
     }
 
     private void send() {
-        String body = etMessage.getText().toString().trim();
+        final int gen = generation;
+        final String sentText = etMessage.getText().toString();
+        String body = sentText.trim();
         if (body.isEmpty() || sending) return;
         sending = true;
         updateSendButton();
         FirestoreRepo.get().sendMessage(teamId, body, new RepoCallback<Message>() {
             @Override
             public void onResult(Message m) {
+                if (!alive(gen)) return;
                 sending = false;
-                if (!isAdded()) return;
-                etMessage.setText("");
+                // 전송 중 새로 쓴 글은 지우지 않는다 (F-16).
+                if (etMessage.getText().toString().equals(sentText)) etMessage.setText("");
                 updateSendButton();
             }
 
             @Override
             public void onError(Exception e) {
+                if (!alive(gen)) return;
                 sending = false;
-                if (!isAdded()) return;
                 // 쓴 글은 지우지 않는다. 다시 누르기만 하면 되도록
                 updateSendButton();
                 Toast.makeText(getContext(), R.string.chat_send_failed, Toast.LENGTH_SHORT).show();

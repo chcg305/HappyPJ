@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- S-14 기한 조정 요청 뼈대 (옛 피그마 H08).  담당 : 망다흐바야르
+     사유·범위 칩 id는 선택값과 대응하도록 tv 접두사로 맞춘다 (F-07, F-08).
      순서가 중요하다: 업무 줄 → 1 날짜(필수) → 2 사유(선택) → 3 알릴 범위 → 보내기 → 사유 없이 날짜만 보내기 -->
 <FrameLayout
     xmlns:android="http://schemas.android.com/apk/res/android"
@@ -90,8 +91,8 @@
                 android:layout_marginTop="10dp"
                 android:orientation="horizontal">
 
-                <TextView android:id="@+id/chipExam" style="@style/Chip" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/delay_reason_exam" />
-                <TextView android:id="@+id/chipJob" style="@style/Chip" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginStart="8dp" android:text="@string/delay_reason_job" />
+                <TextView android:id="@+id/tvChipExam" style="@style/Chip" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/delay_reason_exam" />
+                <TextView android:id="@+id/tvChipJob" style="@style/Chip" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginStart="8dp" android:text="@string/delay_reason_job" />
             </LinearLayout>
 
             <LinearLayout
@@ -100,8 +101,8 @@
                 android:layout_marginTop="8dp"
                 android:orientation="horizontal">
 
-                <TextView android:id="@+id/chipPersonal" style="@style/Chip" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/delay_reason_personal" />
-                <TextView android:id="@+id/chipWait" style="@style/Chip" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginStart="8dp" android:text="@string/delay_reason_wait" />
+                <TextView android:id="@+id/tvChipPersonal" style="@style/Chip" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/delay_reason_personal" />
+                <TextView android:id="@+id/tvChipWait" style="@style/Chip" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginStart="8dp" android:text="@string/delay_reason_wait" />
             </LinearLayout>
 
             <TextView
@@ -124,11 +125,11 @@
                 android:layout_marginTop="10dp"
                 android:orientation="horizontal">
 
-                <TextView android:id="@+id/chipScopeTeam" style="@style/Chip" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/delay_scope_team" />
-                <TextView android:id="@+id/chipScopeLeader" style="@style/Chip" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginStart="8dp" android:text="@string/delay_scope_leader" />
+                <TextView android:id="@+id/tvChipScopeTeam" style="@style/Chip" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/delay_scope_team" />
+                <TextView android:id="@+id/tvChipScopeLeader" style="@style/Chip" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginStart="8dp" android:text="@string/delay_scope_leader" />
             </LinearLayout>
 
-            <Button
+            <androidx.appcompat.widget.AppCompatButton
                 android:id="@+id/btnSend"
                 style="@style/Button.Primary"
                 android:layout_width="match_parent"
@@ -171,7 +172,26 @@
             android:layout_height="wrap_content"
             android:gravity="center" />
 
-        <Button
+        <!-- 읽기 실패에서도 오류 이유를 보고 다시 시도할 수 있게 한다 (F-02, 스펙 3.2). -->
+        <TextView
+            android:id="@+id/tvDelayErrorDetail"
+            style="@style/Text.Caption"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="@dimen/card_gap"
+            android:gravity="center"
+            android:visibility="gone" />
+
+        <androidx.appcompat.widget.AppCompatButton
+            android:id="@+id/btnRetryDelay"
+            style="@style/Button.Outline"
+            android:layout_width="wrap_content"
+            android:layout_height="@dimen/button_height"
+            android:layout_marginTop="@dimen/card_gap"
+            android:text="@string/btn_retry"
+            android:visibility="gone" />
+
+        <androidx.appcompat.widget.AppCompatButton
             android:id="@+id/btnHome"
             style="@style/Button.Outline"
             android:layout_width="wrap_content"

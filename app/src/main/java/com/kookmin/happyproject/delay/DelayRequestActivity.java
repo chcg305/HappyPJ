@@ -3,7 +3,6 @@ package com.kookmin.happyproject.delay;
 import android.content.Context;
 import android.content.Intent;
 import android.os.Bundle;
-import android.text.format.DateFormat;
 import android.view.View;
 import android.widget.Button;
 import android.widget.LinearLayout;
@@ -45,6 +44,10 @@ public class DelayRequestActivity extends AppCompatActivity {
                 .putExtra(EXTRA_TASK_ID, taskId);
     }
 
+    private int generation;
+    private int pickedPlus;
+    private boolean sending;
+    private AlertDialog scopeDialog;
     private String teamId, taskId;
     private Task task;
     private Team team;
@@ -66,8 +69,15 @@ public class DelayRequestActivity extends AppCompatActivity {
 
         teamId = getIntent().getStringExtra(EXTRA_TEAM_ID);
         taskId = getIntent().getStringExtra(EXTRA_TASK_ID);
+        // 회전 뒤 칩 표시와 전송값이 어긋나지 않게 같은 선택을 복원한다 (F-05, F-07, F-08).
+        if (savedInstanceState != null) {
+            pickedPlus = savedInstanceState.getInt("delayPlus", 0);
+            reason = savedInstanceState.getString("delayReason", "");
+            scope = savedInstanceState.getString("delayScope", "팀 전체");
+        }
         findViewById(R.id.btnBack).setOnClickListener(v -> finish());
         findViewById(R.id.btnHome).setOnClickListener(v -> finish());
+        findViewById(R.id.btnRetryDelay).setOnClickListener(v -> load());
 
         if (teamId == null || teamId.isEmpty() || taskId == null || taskId.isEmpty()) {
             showEmpty(R.string.delay_not_found);
@@ -76,37 +86,58 @@ public class DelayRequestActivity extends AppCompatActivity {
         load();
     }
 
+    @Override protected void onSaveInstanceState(Bundle outState) {
+        outState.putInt("delayPlus", pickedPlus);
+        outState.putString("delayReason", reason);
+        outState.putString("delayScope", scope);
+        super.onSaveInstanceState(outState);
+    }
+
+    @Override protected void onDestroy() {
+        generation++;
+        if (scopeDialog != null) scopeDialog.dismiss();
+        super.onDestroy();
+    }
+
+    private boolean alive(int gen) {
+        return !isFinishing() && !isDestroyed() && gen == generation;
+    }
+
     /** F-02: 업무 · 팀 · 팀원을 읽는다. 내 업무가 아니면 빈 상태 (E-3) */
     private void load() {
+        final int gen = ++generation;
+        findViewById(R.id.llEmptyDelay).setVisibility(View.GONE);
+        findViewById(R.id.scrollDelay).setVisibility(View.GONE);
+        findViewById(R.id.progressDelay).setVisibility(View.VISIBLE);
         FirestoreRepo repo = FirestoreRepo.get();
         repo.loadTask(teamId, taskId, new RepoCallback<Task>() {
             @Override public void onResult(Task t) {
-                if (isFinishing()) return;
+                if (!alive(gen)) return;
                 if (t == null || !repo.currentUid().equals(t.assigneeUid)) { showEmpty(R.string.delay_not_found); return; }
                 if (t.dueDate == null) { showEmpty(R.string.delay_no_due); return; }
                 task = t;
                 repo.loadTeam(teamId, new RepoCallback<Team>() {
                     @Override public void onResult(Team tm) {
-                        if (isFinishing()) return;
+                        if (!alive(gen)) return;
                         team = tm;
                         repo.loadMembers(teamId, new RepoCallback<List<Member>>() {
                             @Override public void onResult(List<Member> ms) {
-                                if (isFinishing()) return;
+                                if (!alive(gen)) return;
                                 for (Member m : ms) if (m.uid.equals(task.assigneeUid)) assigneeName = m.name;
                                 bind();
                             }
-                            @Override public void onError(Exception e) { showEmpty(R.string.delay_not_found); }
+                            @Override public void onError(Exception e) { if (alive(gen)) showReadError(e); }
                         });
                     }
-                    @Override public void onError(Exception e) { showEmpty(R.string.delay_not_found); }
+                    @Override public void onError(Exception e) { if (alive(gen)) showReadError(e); }
                 });
             }
-            @Override public void onError(Exception e) { showEmpty(R.string.delay_not_found); }
+            @Override public void onError(Exception e) { if (alive(gen)) showReadError(e); }
         });
     }
 
     private void bind() {
-        String dueText = DateFormat.format(getString(R.string.date_format_md_e), task.dueDate.toDate()).toString();
+        String dueText = Ui.formatKo(getString(R.string.date_format_md_e), task.dueDate.toDate());
         ((TextView) findViewById(R.id.tvTaskTag)).setText(getString(R.string.delay_task_tag_format, task.status, dday(task.dueDate)));
         ((TextView) findViewById(R.id.tvTaskTitle)).setText(task.title);
         ((TextView) findViewById(R.id.tvTaskSub)).setText(getString(R.string.delay_task_sub_format,
@@ -129,6 +160,8 @@ public class DelayRequestActivity extends AppCompatActivity {
     /** F-04 · F-05: 지금 기한 다음 날부터 사흘. 처음엔 아무것도 고르지 않는다 */
     private void bindDateChips() {
         LinearLayout row = findViewById(R.id.llDateChips);
+        row.removeAllViews();
+        newDue = null;
         dateChips = new TextView[3];
         for (int i = 0; i < 3; i++) {
             final int plus = i + 1;
@@ -141,8 +174,12 @@ public class DelayRequestActivity extends AppCompatActivity {
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1);
             if (i > 0) lp.setMarginStart(Ui.dp(this, 8));
             chip.setLayoutParams(lp);
-            chip.setText(chipText(day, plus, false));
+            boolean selected = pickedPlus == plus;
+            chip.setSelected(selected);
+            chip.setText(chipText(day, plus, selected));
+            if (selected) newDue = day;
             chip.setOnClickListener(v -> {
+                pickedPlus = plus;
                 newDue = day;
                 for (int k = 0; k < dateChips.length; k++) {
                     Calendar d = Calendar.getInstance();
@@ -158,17 +195,18 @@ public class DelayRequestActivity extends AppCompatActivity {
     }
 
     private String chipText(Calendar day, int plus, boolean selected) {
-        String d = DateFormat.format(getString(R.string.delay_chip_day), day.getTime()).toString();
-        String w = DateFormat.format(getString(R.string.delay_chip_week), day.getTime()).toString();
+        String d = Ui.formatKo(getString(R.string.delay_chip_day), day.getTime());
+        String w = Ui.formatKo(getString(R.string.delay_chip_week), day.getTime());
         return selected ? getString(R.string.delay_chip_selected_format, d, w, plus)
                         : getString(R.string.delay_chip_format, d, w);
     }
 
     /** F-07: 하나만. 고른 칩을 다시 누르면 풀린다. 값은 스펙 7.2 의 네 가지 그대로 */
     private void bindReasonChips() {
-        reasonChips = new TextView[]{findViewById(R.id.chipExam), findViewById(R.id.chipJob),
-                findViewById(R.id.chipPersonal), findViewById(R.id.chipWait)};
+        reasonChips = new TextView[]{findViewById(R.id.tvChipExam), findViewById(R.id.tvChipJob),
+                findViewById(R.id.tvChipPersonal), findViewById(R.id.tvChipWait)};
         for (TextView chip : reasonChips) {
+            chip.setSelected(chip.getText().toString().equals(reason));
             chip.setOnClickListener(v -> {
                 String value = chip.getText().toString();
                 reason = value.equals(reason) ? "" : value;
@@ -179,23 +217,30 @@ public class DelayRequestActivity extends AppCompatActivity {
 
     /** F-08: 둘 중 하나는 늘 골라져 있다. 처음은 팀 전체 */
     private void bindScopeChips() {
-        TextView chipTeam = findViewById(R.id.chipScopeTeam);
-        TextView chipLeader = findViewById(R.id.chipScopeLeader);
-        chipTeam.setSelected(true);
+        TextView chipTeam = findViewById(R.id.tvChipScopeTeam);
+        TextView chipLeader = findViewById(R.id.tvChipScopeLeader);
+        chipTeam.setSelected("팀 전체".equals(scope));
+        chipLeader.setSelected("팀장에게만".equals(scope));
         chipTeam.setOnClickListener(v -> { scope = "팀 전체"; chipTeam.setSelected(true); chipLeader.setSelected(false); });
         chipLeader.setOnClickListener(v -> { scope = "팀장에게만"; chipLeader.setSelected(true); chipTeam.setSelected(false); });
     }
 
     /** F-09 ~ F-11 확인 뒤 보낸다 */
     private void trySend(String withReason) {
+        // 확인 창에서도 연타로 요청을 여러 개 만들지 않는다 (F-11, F-15).
+        if (sending || (scopeDialog != null && scopeDialog.isShowing())) return;
         if (newDue == null) { toast(getString(R.string.delay_need_date)); return; }
         if (!newDue.getTime().after(task.dueDate.toDate())) { toast(getString(R.string.delay_need_later)); return; }
         String me = FirestoreRepo.get().currentUid();
         String leaderUid = team.leaderUid == null ? "" : team.leaderUid;
         if ("팀장에게만".equals(scope) && leaderUid.isEmpty()) {
-            new AlertDialog.Builder(this)
+            scopeDialog = new AlertDialog.Builder(this)
                     .setMessage(R.string.delay_no_leader_ask)
-                    .setPositiveButton(R.string.delay_btn_to_team, (d, w) -> send(withReason, "팀 전체"))
+                    .setPositiveButton(R.string.delay_btn_to_team, (d, w) -> {
+                        scope = "팀 전체";
+                        bindScopeChips();
+                        send(withReason, scope);
+                    })
                     .setNegativeButton(R.string.delay_btn_cancel, null)
                     .show();
             return;
@@ -209,6 +254,8 @@ public class DelayRequestActivity extends AppCompatActivity {
 
     /** F-12 · F-14 ~ F-17: 네 칸만 채워 sendDelayRequest 를 한 번. 나머지는 저장소가 채운다 */
     private void send(String withReason, String toScope) {
+        if (sending) return;
+        final int gen = generation;
         DelayRequest req = new DelayRequest();
         req.taskId = taskId;
         req.newDue = new Timestamp(newDue.getTime());
@@ -218,12 +265,12 @@ public class DelayRequestActivity extends AppCompatActivity {
         setSending(true);
         FirestoreRepo.get().sendDelayRequest(teamId, req, new RepoCallback<Void>() {
             @Override public void onResult(Void unused) {
-                if (isFinishing()) return;
+                if (!alive(gen)) return;
                 toast(getString(R.string.delay_sent));
                 finish();
             }
             @Override public void onError(Exception e) {
-                if (isFinishing()) return;
+                if (!alive(gen)) return;
                 setSending(false);
                 toast(Ui.errorText(DelayRequestActivity.this, e));
             }
@@ -231,27 +278,32 @@ public class DelayRequestActivity extends AppCompatActivity {
     }
 
     private void setSending(boolean sending) {
+        this.sending = sending;
         btnSend.setEnabled(!sending);
         btnSendNoReason.setEnabled(!sending);
         btnSend.setText(sending ? R.string.delay_sending : R.string.delay_btn_send);
     }
 
-    /** 홈 D-day 와 같은 계산 (홈 스펙 F-05) */
+    /** 당일 시각을 무시하여 홈·문서와 같은 날짜를 표시한다 (F-03, 역할 F-36). */
     private String dday(Timestamp due) {
-        Calendar today = Calendar.getInstance();
-        Calendar d = Calendar.getInstance();
-        d.setTime(due.toDate());
-        for (Calendar k : new Calendar[]{today, d}) {
-            k.set(Calendar.HOUR_OF_DAY, 0); k.set(Calendar.MINUTE, 0);
-            k.set(Calendar.SECOND, 0); k.set(Calendar.MILLISECOND, 0);
-        }
-        long days = java.util.concurrent.TimeUnit.MILLISECONDS.toDays(d.getTimeInMillis() - today.getTimeInMillis());
-        if (days > 0) return getString(R.string.home_dday_format, days);
-        if (days == 0) return getString(R.string.home_dday_today);
-        return getString(R.string.home_dday_over, -days);
+        long days = Ui.daysUntil(due.toDate());
+        if (days > 0) return getString(R.string.delay_dday_format, days);
+        if (days == 0) return getString(R.string.delay_dday_today);
+        return getString(R.string.delay_dday_over, -days);
+    }
+
+    private void showReadError(Exception error) {
+        // 조회 실패를 없는 업무로 오인하지 않게 오류와 재시도를 따로 보인다 (F-02, 스펙 3.2).
+        showEmpty(R.string.delay_read_error);
+        TextView detail = findViewById(R.id.tvDelayErrorDetail);
+        detail.setText(Ui.errorText(this, error));
+        detail.setVisibility(View.VISIBLE);
+        findViewById(R.id.btnRetryDelay).setVisibility(View.VISIBLE);
     }
 
     private void showEmpty(int msg) {
+        findViewById(R.id.tvDelayErrorDetail).setVisibility(View.GONE);
+        findViewById(R.id.btnRetryDelay).setVisibility(View.GONE);
         findViewById(R.id.progressDelay).setVisibility(View.GONE);
         findViewById(R.id.scrollDelay).setVisibility(View.GONE);
         findViewById(R.id.llEmptyDelay).setVisibility(View.VISIBLE);

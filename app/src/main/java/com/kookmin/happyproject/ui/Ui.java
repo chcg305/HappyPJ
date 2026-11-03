@@ -29,6 +29,30 @@ public final class Ui {
         return c.getString(R.string.err_unknown);
     }
 
+    /** 시각을 제외한 기기 날짜 차이. 당일 마감을 늦어짐으로 보이지 않게 한다 (역할 F-36, 문서 F-27). */
+    public static long daysUntil(java.util.Date date) {
+        java.util.Calendar today = java.util.Calendar.getInstance();
+        java.util.Calendar due = java.util.Calendar.getInstance();
+        due.setTime(date);
+        return (dateOrdinal(due) - dateOrdinal(today)) / (24L * 60 * 60 * 1000);
+    }
+
+    private static long dateOrdinal(java.util.Calendar local) {
+        java.util.Calendar day = java.util.Calendar.getInstance(java.util.TimeZone.getTimeZone("UTC"));
+        day.clear();
+        day.set(local.get(java.util.Calendar.YEAR), local.get(java.util.Calendar.MONTH),
+                local.get(java.util.Calendar.DAY_OF_MONTH));
+        return day.getTimeInMillis();
+    }
+
+    /**
+     * 날짜를 한국어로 쓴다. 기기 언어가 영어인 에뮬레이터에서 요일이 "Tue"로 섞여 나오던 것을 막는다
+     * (대화 탭 ChatAdapter 와 같은 규칙, 11/03 에뮬레이터 확인).
+     */
+    public static String formatKo(String pattern, java.util.Date date) {
+        return new java.text.SimpleDateFormat(pattern, java.util.Locale.KOREAN).format(date);
+    }
+
     public static int dp(Context c, int v) {
         return (int) (v * c.getResources().getDisplayMetrics().density + 0.5f);
     }

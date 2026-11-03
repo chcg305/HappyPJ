@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- 역할 탭 뼈대.  담당 : 아이게림
-     머리(프로젝트 이름 · 제목) / 세그 4개 / 나누기(S-08)만 동작. 업무량 · 진행 · 팀장은 자리만 있다 -->
+     머리(프로젝트 이름 · 제목) / 세그 4개 / 나누기(S-08)만 동작. 업무량 · 진행 · 팀장은 자리만 있다
+     나누기 세그 id와 프로젝트 이름 스타일을 공통 규칙에 맞춘다 (F-01, 마스터 6.5). -->
 <LinearLayout
     xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
@@ -30,7 +31,7 @@
 
             <TextView
                 android:id="@+id/tvProjectName"
-                style="@style/Text.Body"
+                style="@style/Text.Caption"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginStart="8dp"
@@ -52,10 +53,10 @@
             android:orientation="horizontal"
             android:padding="4dp">
 
-            <TextView android:id="@+id/segSplit" style="@style/Text.Body" android:layout_width="0dp" android:layout_height="36dp" android:layout_weight="1" android:background="@drawable/bg_segment_item" android:gravity="center" android:text="@string/role_seg_split" />
-            <TextView android:id="@+id/segWorkload" style="@style/Text.Body" android:layout_width="0dp" android:layout_height="36dp" android:layout_weight="1" android:background="@drawable/bg_segment_item" android:gravity="center" android:text="@string/role_seg_workload" />
-            <TextView android:id="@+id/segProgress" style="@style/Text.Body" android:layout_width="0dp" android:layout_height="36dp" android:layout_weight="1" android:background="@drawable/bg_segment_item" android:gravity="center" android:text="@string/role_seg_progress" />
-            <TextView android:id="@+id/segLeader" style="@style/Text.Body" android:layout_width="0dp" android:layout_height="36dp" android:layout_weight="1" android:background="@drawable/bg_segment_item" android:gravity="center" android:text="@string/role_seg_leader" />
+            <TextView android:id="@+id/tvSegSplit" style="@style/Text.Body" android:layout_width="0dp" android:layout_height="36dp" android:layout_weight="1" android:background="@drawable/bg_segment_item" android:gravity="center" android:text="@string/role_seg_split" />
+            <TextView android:id="@+id/tvSegWorkload" style="@style/Text.Body" android:layout_width="0dp" android:layout_height="36dp" android:layout_weight="1" android:background="@drawable/bg_segment_item" android:gravity="center" android:text="@string/role_seg_workload" />
+            <TextView android:id="@+id/tvSegProgress" style="@style/Text.Body" android:layout_width="0dp" android:layout_height="36dp" android:layout_weight="1" android:background="@drawable/bg_segment_item" android:gravity="center" android:text="@string/role_seg_progress" />
+            <TextView android:id="@+id/tvSegLeader" style="@style/Text.Body" android:layout_width="0dp" android:layout_height="36dp" android:layout_weight="1" android:background="@drawable/bg_segment_item" android:gravity="center" android:text="@string/role_seg_leader" />
         </LinearLayout>
     </LinearLayout>
 
@@ -76,7 +77,7 @@
                 android:orientation="vertical"
                 android:padding="@dimen/screen_margin">
 
-                <Button
+                <androidx.appcompat.widget.AppCompatButton
                     android:id="@+id/btnCreateTask"
                     style="@style/Button.Tonal"
                     android:layout_width="match_parent"
@@ -163,7 +164,7 @@
                 android:layout_height="wrap_content"
                 android:text="@string/role_error" />
 
-            <Button
+            <androidx.appcompat.widget.AppCompatButton
                 android:id="@+id/btnRetryRole"
                 style="@style/Button.Outline"
                 android:layout_width="wrap_content"

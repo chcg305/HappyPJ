@@ -76,8 +76,16 @@ public class LoginActivity extends AppCompatActivity {
     // 실패하면 버튼을 다시 살린다. 두 번 눌러 계정이 두 개 생기는 일을 막으려고 보내는 동안은 꺼 둔다
     private RepoCallback<User> wrap(RepoCallback<User> inner) {
         return new RepoCallback<User>() {
-            @Override public void onResult(User u) { inner.onResult(u); }
-            @Override public void onError(Exception e) { btnLogin.setEnabled(true); inner.onError(e); }
+            // 종료된 로그인 화면이 새 화면을 열지 않게 한다 (홈 F-01, S-01).
+            @Override public void onResult(User u) {
+                if (isFinishing() || isDestroyed()) return;
+                inner.onResult(u);
+            }
+            @Override public void onError(Exception e) {
+                if (isFinishing() || isDestroyed()) return;
+                btnLogin.setEnabled(true);
+                inner.onError(e);
+            }
         };
     }
 

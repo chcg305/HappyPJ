@@ -19,10 +19,8 @@ import com.kookmin.happyproject.model.Task;
 import com.kookmin.happyproject.ui.Ui;
 
 import java.util.ArrayList;
-import java.util.Calendar;
 import java.util.List;
 import java.util.Map;
-import java.util.concurrent.TimeUnit;
 
 /**
  * 제출판 격자 (S-11). 한 줄에 칸 셋, 라벨 · 안내 · 새 단계 버튼은 한 줄 전체 (F-07).
@@ -133,7 +131,7 @@ public class SlotBoardAdapter extends RecyclerView.Adapter<RecyclerView.ViewHold
             h.tvBottom.setText(s.filledAt == null ? ""
                     : DateFormat.format(c.getString(R.string.doc_filled_date), s.filledAt.toDate()));
         } else if (task != null && task.dueDate != null) {
-            long d = daysUntil(task.dueDate.toDate().getTime());
+            long d = Ui.daysUntil(task.dueDate.toDate());
             if (d > 0) h.tvBottom.setText(c.getString(R.string.doc_dday_format, d));
             else if (d == 0) h.tvBottom.setText(R.string.doc_dday_today);
             else {
@@ -168,18 +166,6 @@ public class SlotBoardAdapter extends RecyclerView.Adapter<RecyclerView.ViewHold
             ll.weight = 0;
             tv.setLayoutParams(ll);
         }
-    }
-
-    /** 홈 D-day 와 같은 계산: 시각을 빼고 날짜 차이만 센다 */
-    private static long daysUntil(long when) {
-        Calendar today = Calendar.getInstance();
-        Calendar due = Calendar.getInstance();
-        due.setTimeInMillis(when);
-        for (Calendar k : new Calendar[]{today, due}) {
-            k.set(Calendar.HOUR_OF_DAY, 0); k.set(Calendar.MINUTE, 0);
-            k.set(Calendar.SECOND, 0); k.set(Calendar.MILLISECOND, 0);
-        }
-        return TimeUnit.MILLISECONDS.toDays(due.getTimeInMillis() - today.getTimeInMillis());
     }
 
     static class LabelHolder extends RecyclerView.ViewHolder {

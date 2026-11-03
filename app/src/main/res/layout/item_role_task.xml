@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- 역할 탭 업무 카드 한 장. 주인 없는 업무와 내 업무가 같은 모양을 쓴다(내 업무만 왼쪽 체크가 보인다) -->
+<!-- 역할 탭 업무 카드 한 장. 내 업무 체크는 공통 글자 스타일, 행동 버튼은 공통 높이를 쓴다 (F-03, F-06, 마스터 6.5). -->
 <LinearLayout
     xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/llTaskCard"
@@ -12,6 +12,7 @@
 
     <TextView
         android:id="@+id/tvCheck"
+        style="@style/Text.Body"
         android:layout_width="28dp"
         android:layout_height="28dp"
         android:layout_marginEnd="12dp"
@@ -67,11 +68,11 @@
             android:layout_marginTop="2dp" />
     </LinearLayout>
 
-    <Button
+    <androidx.appcompat.widget.AppCompatButton
         android:id="@+id/btnAction"
         style="@style/Button.Tonal"
         android:layout_width="wrap_content"
-        android:layout_height="40dp"
+        android:layout_height="@dimen/button_height"
         android:minWidth="0dp"
         android:paddingStart="14dp"
         android:paddingEnd="14dp" />

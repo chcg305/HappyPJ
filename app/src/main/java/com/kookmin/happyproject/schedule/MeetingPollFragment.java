@@ -28,6 +28,7 @@ import com.kookmin.happyproject.data.RepoCallback;
 import com.kookmin.happyproject.data.Subscription;
 import com.kookmin.happyproject.model.MeetingPoll;
 import com.kookmin.happyproject.model.Member;
+import com.kookmin.happyproject.model.Notice;
 import com.kookmin.happyproject.model.Team;
 import com.kookmin.happyproject.ui.Ui;
 
@@ -43,13 +44,15 @@ import java.util.Set;
  * S-07 회의 시간 맞추기.  담당 : 망다흐바야르
  * 스펙: docs/02_담당/망다흐바야르/일정.md
  *
- * AndroidManifest(몸통 담당)를 고치지 않으려고 Activity 대신 일정 탭(ScheduleFragment) 안에 겹쳐 띄운다.
+ * 11/03 팀장 대행 결정에 따라 일정 탭(ScheduleFragment)의 자식 Fragment로 띄운다 (F-11).
  * 칸을 누르면 화면의 내 선택만 바뀌고, [저장하기] 를 눌러야 saveMySlots 로 한 번에 저장된다 (v1.3).
  * 겹침 진하기 · "가장 많이 겹쳐요" · 확정은 모두 저장된 투표만으로 계산한다 (F-17, F-29).
  */
 public class MeetingPollFragment extends Fragment {
 
     private static final String ARG_TEAM_ID = "teamId";
+    private static final String STATE_MINE = "pollMine";
+    private static final String STATE_MINE_LOADED = "pollMineLoaded";
 
     private TextView tvProjectName, tvLeaderBadge, tvHint, tvPainted, tvBestLabel, tvBest,
             tvConfirmedSub, tvFooter, tvConfirmedBand;
@@ -69,7 +72,9 @@ public class MeetingPollFragment extends Fragment {
     // 내 선택은 처음 한 번만 저장된 값으로 채운다. 다른 사람의 저장이 들어와도 내 테두리를 덮지 않게 (F-26)
     private boolean mineLoaded;
     private boolean ready, saving, confirming;
-    private Subscription subVotes;
+    private Subscription subVotes, subNotices;
+    private final Set<String> seenMeetingNotices = new HashSet<>();
+    private int pollRequest;
     // 이전 시작의 늦은 콜백이 onStop 뒤에 구독을 다시 붙이지 않게 한다 (대화 탭과 같은 방식)
     private int generation;
 
@@ -87,6 +92,24 @@ public class MeetingPollFragment extends Fragment {
         String[] p = slotKey.split("-");
         if (p.length != 2) return slotKey;
         return c.getString(R.string.schedule_slot_format, p[0], p[1]);
+    }
+
+    @Override
+    public void onCreate(@Nullable Bundle savedInstanceState) {
+        super.onCreate(savedInstanceState);
+        // 회전 전 빈 선택도 복원하여 저장소의 옛 선택으로 덮지 않는다 (F-14~F-16, F-26).
+        if (savedInstanceState != null) {
+            ArrayList<String> restored = savedInstanceState.getStringArrayList(STATE_MINE);
+            if (restored != null) mine.addAll(restored);
+            mineLoaded = savedInstanceState.getBoolean(STATE_MINE_LOADED, false);
+        }
+    }
+
+    @Override
+    public void onSaveInstanceState(@NonNull Bundle outState) {
+        outState.putStringArrayList(STATE_MINE, new ArrayList<>(mine));
+        outState.putBoolean(STATE_MINE_LOADED, mineLoaded);
+        super.onSaveInstanceState(outState);
     }
 
     @Nullable
@@ -153,16 +176,20 @@ public class MeetingPollFragment extends Fragment {
     public void onStop() {
         super.onStop();
         generation++;
+        saving = false;
+        confirming = false;
         stopListening();
     }
 
     private void stopListening() {
         if (subVotes != null) subVotes.remove();
+        if (subNotices != null) subNotices.remove();
         subVotes = null;
+        subNotices = null;
     }
 
     private boolean alive(int gen) {
-        return isAdded() && gen == generation;
+        return isAdded() && getView() != null && gen == generation;
     }
 
     // ── 읽기 ──
@@ -170,6 +197,7 @@ public class MeetingPollFragment extends Fragment {
     private void start() {
         stopListening();
         final int gen = ++generation;
+        seenMeetingNotices.clear();
         showLoading();
         FirestoreRepo repo = FirestoreRepo.get();
         repo.loadTeam(teamId, new RepoCallback<Team>() {
@@ -201,10 +229,12 @@ public class MeetingPollFragment extends Fragment {
     }
 
     private void loadPollThenListen(int gen) {
+        final int request = ++pollRequest;
         FirestoreRepo.get().loadPoll(teamId, new RepoCallback<MeetingPoll>() {
             @Override
             public void onResult(MeetingPoll p) {
                 if (!alive(gen)) return;
+                if (request != pollRequest) return;
                 // 일정 탭이 먼저 createPoll 을 부르므로 정상 흐름에선 null 이 오지 않는다 (E-6)
                 if (p == null) { showError(); return; }
                 poll = p;
@@ -227,11 +257,40 @@ public class MeetingPollFragment extends Fragment {
                         if (alive(gen)) showError();
                     }
                 });
+                // 다른 기기의 확정은 투표 목록을 바꾸지 않으므로 소식으로 회의를 다시 읽는다 (F-32~F-35).
+                subNotices = FirestoreRepo.get().listenNotices(teamId, new RepoCallback<List<Notice>>() {
+                    @Override public void onResult(List<Notice> notices) {
+                        if (!alive(gen)) return;
+                        boolean changed = false;
+                        for (Notice notice : notices) {
+                            if ("회의확정".equals(notice.type) && seenMeetingNotices.add(notice.noticeId)) changed = true;
+                        }
+                        if (changed) reloadPoll(gen);
+                    }
+                    @Override public void onError(Exception e) {
+                        if (alive(gen)) showError();
+                    }
+                });
             }
 
             @Override
             public void onError(Exception e) {
-                if (alive(gen)) showError();
+                if (alive(gen) && request == pollRequest) showError();
+            }
+        });
+    }
+
+    private void reloadPoll(int gen) {
+        final int request = ++pollRequest;
+        FirestoreRepo.get().loadPoll(teamId, new RepoCallback<MeetingPoll>() {
+            @Override public void onResult(MeetingPoll p) {
+                if (!alive(gen) || request != pollRequest) return;
+                if (p == null) { showError(); return; }
+                poll = p;
+                if (ready) render();
+            }
+            @Override public void onError(Exception e) {
+                if (alive(gen) && request == pollRequest) showError();
             }
         });
     }
@@ -240,20 +299,21 @@ public class MeetingPollFragment extends Fragment {
 
     /** 화면의 내 선택만 뒤집는다. 저장소에는 쓰지 않는다 (F-15) */
     private void toggle(String slotKey) {
-        if (!ready) return;
+        if (!ready || (isConfirmed() && !isLeader())) return;
         if (!mine.remove(slotKey)) mine.add(slotKey);
         render();
     }
 
     private void save() {
         if (!ready || saving || confirming) return;
+        final int gen = generation;
         saving = true;
         updateButtons();
         FirestoreRepo.get().saveMySlots(teamId, poll.pollId, mineInGridOrder(), new RepoCallback<Void>() {
             @Override
             public void onResult(Void v) {
+                if (!alive(gen)) return;
                 saving = false;
-                if (!isAdded()) return;
                 Toast.makeText(getContext(), R.string.schedule_saved, Toast.LENGTH_SHORT).show();
                 // 격자 · 카드는 listenVotes 가 저장된 투표로 다시 그린다 (F-20)
                 updateButtons();
@@ -261,8 +321,8 @@ public class MeetingPollFragment extends Fragment {
 
             @Override
             public void onError(Exception e) {
+                if (!alive(gen)) return;
                 saving = false;
-                if (!isAdded()) return;
                 // 내 선택은 그대로 둔다. 다시 누르기만 하면 되도록 (E-4)
                 Toast.makeText(getContext(), Ui.errorText(requireContext(), e), Toast.LENGTH_SHORT).show();
                 updateButtons();
@@ -278,34 +338,22 @@ public class MeetingPollFragment extends Fragment {
             Toast.makeText(getContext(), R.string.schedule_need_votes, Toast.LENGTH_SHORT).show();   // F-30
             return;
         }
+        final int gen = generation;
         confirming = true;
         updateButtons();
         FirestoreRepo.get().confirmMeeting(teamId, poll.pollId, best, new RepoCallback<Void>() {
             @Override
             public void onResult(Void v) {
-                if (!isAdded()) { confirming = false; return; }
-                // 대화 소식은 confirmMeeting 이 남긴다. 여기서는 확정된 칸을 다시 읽기만 한다 (F-32)
-                FirestoreRepo.get().loadPoll(teamId, new RepoCallback<MeetingPoll>() {
-                    @Override
-                    public void onResult(MeetingPoll p) {
-                        confirming = false;
-                        if (!isAdded()) return;
-                        if (p != null) poll = p;
-                        render();
-                    }
-
-                    @Override
-                    public void onError(Exception e) {
-                        confirming = false;
-                        if (isAdded()) render();
-                    }
-                });
+                if (!alive(gen)) return;
+                confirming = false;
+                // 소식은 저장소가 남기므로 이 화면은 확정된 값만 다시 읽는다 (F-32).
+                reloadPoll(gen);
             }
 
             @Override
             public void onError(Exception e) {
+                if (!alive(gen)) return;
                 confirming = false;
-                if (!isAdded()) return;
                 Toast.makeText(getContext(), Ui.errorText(requireContext(), e), Toast.LENGTH_SHORT).show();   // F-31
                 updateButtons();
             }
@@ -467,7 +515,7 @@ public class MeetingPollFragment extends Fragment {
     /** 요일 머리줄과 시각 열은 바뀌지 않으므로 한 번만 만든다 */
     private void buildHeaders(View root) {
         Context c = requireContext();
-        LinearLayout rowDays = root.findViewById(R.id.rowDays);
+        LinearLayout rowDays = root.findViewById(R.id.llRowDays);
         for (String day : TimeGridAdapter.DAYS) {
             TextView t = new TextView(c);
             t.setTextAppearance(R.style.Text_Label);
@@ -475,7 +523,7 @@ public class MeetingPollFragment extends Fragment {
             t.setText(day);
             rowDays.addView(t, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
         }
-        LinearLayout colHours = root.findViewById(R.id.colHours);
+        LinearLayout colHours = root.findViewById(R.id.llColHours);
         // 칸 높이 36dp + 위아래 여백 2dp 씩과 맞춘다 (item_time_cell.xml)
         int hourHeight = Ui.dp(c, 40);
         for (int h = TimeGridAdapter.FIRST_HOUR; h <= TimeGridAdapter.LAST_HOUR; h++) {

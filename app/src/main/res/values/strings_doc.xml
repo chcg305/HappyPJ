@@ -34,4 +34,6 @@
     <string name="doc_new_phase_btn">만들기</string>
     <string name="doc_need_phase_name">단계 이름을 적어 주세요</string>
     <string name="doc_phase_exists">이미 있는 단계예요</string>
+    <string name="doc_empty_phase_format">%1$s · 아직 칸이 없어요</string>
+    <string name="doc_empty_board">아직 제출 칸이 없어요. 역할 탭에서 업무를 만들면 여기에 칸이 생겨요</string>
 </resources>

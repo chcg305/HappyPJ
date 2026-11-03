@@ -4,7 +4,6 @@ import android.app.DatePickerDialog;
 import android.content.Intent;
 import android.graphics.Typeface;
 import android.os.Bundle;
-import android.text.format.DateFormat;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.View;
@@ -32,6 +31,8 @@ import java.util.List;
 /** S-02 (G02) 팀 만들기 — 템플릿을 고르면 업무와 제출 칸이 함께 생긴다.  담당 : 몸통(박재현) */
 public class TeamCreateActivity extends AppCompatActivity {
 
+    private static final String STATE_PICKED = "createPicked";
+    private static final String STATE_DUE = "createDue";
     private static final String[] TEMPLATES = {Templates.MID, Templates.FINAL, Templates.CUSTOM};
 
     private View[] cards;
@@ -58,7 +59,14 @@ public class TeamCreateActivity extends AppCompatActivity {
             final int idx = i;
             cards[i].setOnClickListener(v -> pick(idx));
         }
-        pick(0);
+        // 회전 뒤 표시된 템플릿·마감과 실제 생성값이 달라지지 않게 복원한다 (홈 F-15, S-02).
+        if (b != null) {
+            picked = b.getInt(STATE_PICKED, 0);
+            if (b.containsKey(STATE_DUE)) due = new Timestamp(new java.util.Date(b.getLong(STATE_DUE)));
+        }
+        pick(picked);
+        etDue.setSaveEnabled(false);
+        renderDue();
 
         // 날짜를 글자로 받으면 형식이 제각각이라 달력에서 고르게 한다
         etDue.setFocusable(false);
@@ -70,10 +78,23 @@ public class TeamCreateActivity extends AppCompatActivity {
                 startActivity(new Intent(this, TeamJoinActivity.class)));
     }
 
+    @Override
+    protected void onSaveInstanceState(Bundle outState) {
+        outState.putInt(STATE_PICKED, picked);
+        if (due != null) outState.putLong(STATE_DUE, due.toDate().getTime());
+        super.onSaveInstanceState(outState);
+    }
+
+    private void renderDue() {
+        etDue.setText(due == null ? "" : Ui.formatKo(getString(R.string.date_format_md_e), due.toDate()));
+    }
+
     /** 프로젝트가 하나도 없는 사람에게는 돌아갈 홈이 없다. 그때는 로그인 화면으로 돌린다 */
     private void back() {
         FirestoreRepo.get().loadMyTeams(new RepoCallback<List<Team>>() {
             @Override public void onResult(List<Team> teams) {
+                // 사라진 화면의 응답으로 로그아웃하거나 이동하지 않는다 (홈 F-15, S-02).
+                if (isFinishing() || isDestroyed()) return;
                 if (teams.isEmpty()) {
                     FirestoreRepo.get().signOut();
                     Intent i = new Intent(TeamCreateActivity.this, LoginActivity.class);
@@ -83,7 +104,7 @@ public class TeamCreateActivity extends AppCompatActivity {
                     finish();
                 }
             }
-            @Override public void onError(Exception e) { finish(); }
+            @Override public void onError(Exception e) { if (!isFinishing() && !isDestroyed()) finish(); }
         });
     }
 
@@ -107,12 +128,13 @@ public class TeamCreateActivity extends AppCompatActivity {
 
     private void pickDate() {
         Calendar c = Calendar.getInstance();
-        c.add(Calendar.DAY_OF_MONTH, 14);
+        if (due == null) c.add(Calendar.DAY_OF_MONTH, 14);
+        else c.setTime(due.toDate());
         new DatePickerDialog(this, (view, y, m, d) -> {
             Calendar picked = Calendar.getInstance();
             picked.set(y, m, d, 23, 59, 0);
             due = new Timestamp(picked.getTime());
-            etDue.setText(DateFormat.format(getString(R.string.date_format_md_e), picked.getTime()));
+            renderDue();
         }, c.get(Calendar.YEAR), c.get(Calendar.MONTH), c.get(Calendar.DAY_OF_MONTH)).show();
     }
 
@@ -140,6 +162,7 @@ public class TeamCreateActivity extends AppCompatActivity {
         btn.setEnabled(false);
         FirestoreRepo.get().createTeam(name, TEMPLATES[picked], due, new RepoCallback<Team>() {
             @Override public void onResult(Team team) {
+                if (isFinishing() || isDestroyed()) return;
                 CurrentProject.set(TeamCreateActivity.this, team.teamId);
                 Intent i = new Intent(TeamCreateActivity.this, TeamInviteActivity.class);
                 i.putExtra(TeamInviteActivity.EXTRA_JUST_CREATED, true);
@@ -147,6 +170,7 @@ public class TeamCreateActivity extends AppCompatActivity {
                 startActivity(i);
             }
             @Override public void onError(Exception e) {
+                if (isFinishing() || isDestroyed()) return;
                 btn.setEnabled(true);
                 Toast.makeText(TeamCreateActivity.this, Ui.errorText(TeamCreateActivity.this, e), Toast.LENGTH_SHORT).show();
             }

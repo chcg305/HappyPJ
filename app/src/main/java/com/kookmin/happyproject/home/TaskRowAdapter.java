@@ -12,6 +12,7 @@ import androidx.recyclerview.widget.RecyclerView;
 
 import com.kookmin.happyproject.R;
 import com.kookmin.happyproject.model.Task;
+import com.kookmin.happyproject.ui.Ui;
 
 import java.util.List;
 
@@ -50,9 +51,9 @@ public class TaskRowAdapter extends RecyclerView.Adapter<TaskRowAdapter.ViewHold
                 ? c.getString(R.string.join_due_unset)
                 : DateFormat.format(c.getString(R.string.date_format_md), task.dueDate.toDate()).toString();
         holder.tvSub.setText(c.getString(R.string.home_task_sub_format, task.status, due));
-        // "지연"이라는 상태 값은 없다 (마스터 8.3). 기한이 지났는데 완료가 아니면 늦어진 것으로 본다
+        // 당일 마감은 시각이 지났어도 늦어짐이 아니다 (역할 F-36, 일정 F-08).
         boolean late = task.dueDate != null && !"완료".equals(task.status)
-                && task.dueDate.toDate().getTime() < System.currentTimeMillis();
+                && Ui.daysUntil(task.dueDate.toDate()) < 0;
 
         int statusColor;
         if ("완료".equals(task.status)) {

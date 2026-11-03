@@ -13,6 +13,7 @@ import android.widget.Toast;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.fragment.app.Fragment;
+import androidx.fragment.app.FragmentManager;
 import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 
@@ -53,6 +54,8 @@ public class ScheduleFragment extends Fragment {
     private String teamId = "";
     private MeetingPoll poll;
     private boolean creating;
+    private String pendingPollTeamId;
+    private FragmentManager.OnBackStackChangedListener pollBackStackListener;
     // 시작할 때마다 1씩 올린다. 이전 시작의 늦은 콜백이 새 화면을 덮어쓰지 않게 한다
     private int generation;
 
@@ -87,9 +90,10 @@ public class ScheduleFragment extends Fragment {
         view.findViewById(R.id.btnRetry).setOnClickListener(v -> start());
 
         // S-07 을 닫고 돌아오면 onStart 가 다시 불리지 않으므로 여기서 다시 읽는다 (F-12)
-        getChildFragmentManager().addOnBackStackChangedListener(() -> {
-            if (isAdded() && getChildFragmentManager().getBackStackEntryCount() == 0) start();
-        });
+        pollBackStackListener = () -> {
+            if (isAdded() && getView() != null && getChildFragmentManager().getBackStackEntryCount() == 0) start();
+        };
+        getChildFragmentManager().addOnBackStackChangedListener(pollBackStackListener);
     }
 
     // 확정하고 돌아오면 "다음 회의" 가 바로 바뀌어 있어야 하므로 돌아올 때마다 다시 읽는다 (F-12)
@@ -97,6 +101,26 @@ public class ScheduleFragment extends Fragment {
     public void onStart() {
         super.onStart();
         start();
+    }
+
+    @Override
+    public void onResume() {
+        super.onResume();
+        // 상태 저장 뒤의 진입 요청은 같은 팀 화면으로 돌아왔을 때만 연다 (F-11, F-11b).
+        if (pendingPollTeamId != null) {
+            if (pendingPollTeamId.equals(teamId)
+                    && teamId.equals(CurrentProject.get(requireContext()))) launchPoll();
+            else pendingPollTeamId = null;
+        }
+    }
+
+    @Override
+    public void onDestroyView() {
+        // 뷰 재생성 때 복귀 조회 리스너가 중복으로 남지 않게 한다 (F-12).
+        if (pollBackStackListener != null) getChildFragmentManager().removeOnBackStackChangedListener(pollBackStackListener);
+        pollBackStackListener = null;
+        pendingPollTeamId = null;
+        super.onDestroyView();
     }
 
     @Override
@@ -109,6 +133,7 @@ public class ScheduleFragment extends Fragment {
 
     private void start() {
         final int gen = ++generation;
+        creating = false;
         teamId = CurrentProject.get(requireContext());
         if (teamId.isEmpty()) {
             showNoProject();
@@ -185,7 +210,7 @@ public class ScheduleFragment extends Fragment {
     }
 
     private boolean alive(int gen) {
-        return isAdded() && gen == generation;
+        return isAdded() && getView() != null && gen == generation;
     }
 
     // ── 다음 회의 카드 (F-02 ~ F-05, F-11a) ──
@@ -269,14 +294,15 @@ public class ScheduleFragment extends Fragment {
             return;
         }
         if (creating) return;
+        final int gen = generation;
         creating = true;
         btnPoll.setEnabled(false);
         // 이미 있으면 저장소가 그것을 돌려주므로 두 사람이 동시에 눌러도 투표는 하나다 (E-6a)
         FirestoreRepo.get().createPoll(teamId, getString(R.string.schedule_poll_title_default), new RepoCallback<MeetingPoll>() {
             @Override
             public void onResult(MeetingPoll p) {
+                if (!alive(gen)) return;
                 creating = false;
-                if (!isAdded()) return;
                 poll = p;
                 btnPoll.setEnabled(true);
                 launchPoll();
@@ -284,8 +310,8 @@ public class ScheduleFragment extends Fragment {
 
             @Override
             public void onError(Exception e) {
+                if (!alive(gen)) return;
                 creating = false;
-                if (!isAdded()) return;
                 btnPoll.setEnabled(true);
                 Toast.makeText(getContext(), Ui.errorText(requireContext(), e), Toast.LENGTH_SHORT).show();   // F-38
             }
@@ -293,10 +319,16 @@ public class ScheduleFragment extends Fragment {
     }
 
     /**
-     * S-07 을 이 화면 위에 겹쳐 띄운다. Activity 로 띄우면 AndroidManifest(몸통 담당)를 고쳐야 해서
-     * 내 폴더 안에서 끝나는 자식 Fragment 로 둔다. teamId 하나만 넘긴다 (마스터 8.6)
+     * 팀장 대행이 채택한 자식 Fragment 진입으로 teamId만 넘긴다 (11/03 결정, F-11).
      */
     private void launchPoll() {
+        // 저장된 상태에 commit 하면 예외가 나므로 onResume까지 미룬다 (F-11, F-11b).
+        if (!isAdded() || getView() == null) return;
+        if (getChildFragmentManager().isStateSaved()) {
+            pendingPollTeamId = teamId;
+            return;
+        }
+        pendingPollTeamId = null;
         if (getChildFragmentManager().findFragmentById(R.id.pollContainer) != null) return;
         getChildFragmentManager().beginTransaction()
                 .replace(R.id.pollContainer, MeetingPollFragment.newInstance(teamId))

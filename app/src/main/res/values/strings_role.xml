@@ -37,4 +37,6 @@
     <string name="role_sheet_note">만들면 역할 탭 목록과 문서 탭 \"미배치\"에 함께 생겨요</string>
     <string name="role_sheet_need_name">업무 이름을 적어 주세요</string>
     <string name="role_sheet_made">업무를 만들었어요</string>
+    <string name="role_task_new_sub_format">%1$s · 방금 만들었어요</string>
+    <string name="role_sheet_making">만드는 중…</string>
 </resources>

@@ -141,8 +141,11 @@
 
 ### 4.2 버튼
 
+
+> **버튼 태그는 `androidx.appcompat.widget.AppCompatButton` 을 쓴다.** 앱 테마가 MaterialComponents 라서 그냥 `<Button>` 은 MaterialButton 으로 바뀌고, `android:background` 위에 primary 색을 덧칠한다. 그러면 `Button.Tonal` · `Button.Outline` 은 글자(primary)와 바탕이 같은 색이 되어 글자가 사라진다 (11/03 에뮬레이터에서 확인).
+
 ```xml
-<Button style="@style/Button.Primary" android:layout_width="match_parent"
+<androidx.appcompat.widget.AppCompatButton style="@style/Button.Primary" android:layout_width="match_parent"
     android:layout_height="wrap_content" android:text="@string/..." />
 ```
 

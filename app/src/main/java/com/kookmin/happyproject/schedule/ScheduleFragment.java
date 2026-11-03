@@ -1,23 +1,365 @@
 package com.kookmin.happyproject.schedule;
 
 import android.os.Bundle;
+import android.text.format.DateFormat;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
+import android.widget.Button;
+import android.widget.ProgressBar;
+import android.widget.TextView;
+import android.widget.Toast;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.fragment.app.Fragment;
+import androidx.fragment.app.FragmentManager;
+import androidx.recyclerview.widget.LinearLayoutManager;
+import androidx.recyclerview.widget.RecyclerView;
 
 import com.kookmin.happyproject.R;
+import com.kookmin.happyproject.data.CurrentProject;
+import com.kookmin.happyproject.data.FirestoreRepo;
+import com.kookmin.happyproject.data.RepoCallback;
+import com.kookmin.happyproject.model.MeetingPoll;
+import com.kookmin.happyproject.model.Member;
+import com.kookmin.happyproject.model.Task;
+import com.kookmin.happyproject.model.Team;
+import com.kookmin.happyproject.ui.Ui;
 
-// 담당: 망다흐바야르 — 일정(S-06), 회의 시간 맞추기(S-07). 스펙: docs/PRD/03_모듈_스펙/망다흐바야르/일정.md
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Calendar;
+import java.util.Collections;
+import java.util.List;
+import java.util.Map;
+
+/**
+ * S-06 일정 — 다음 회의와 이번 주 마감.  담당 : 망다흐바야르
+ * 스펙: docs/02_담당/망다흐바야르/일정.md
+ *
+ * 읽기만 하는 화면이다. 칠하기 · 확정은 [회의 시간 맞추기] 로 여는 S-07 이 맡는다.
+ */
 public class ScheduleFragment extends Fragment {
+
+    private static final long DAY_MS = 24L * 60 * 60 * 1000;
+
+    private TextView tvProjectName, tvNoProject, tvNextSlot, tvNextSub, tvWeekEmpty;
+    private View boxContent, boxNext, boxError;
+    private ProgressBar progressNext, progressWeek;
+    private RecyclerView rvWeek;
+    private Button btnPoll;
+    private ScheduleRowAdapter adapter;
+
+    private String teamId = "";
+    private MeetingPoll poll;
+    private boolean creating;
+    private String pendingPollTeamId;
+    private FragmentManager.OnBackStackChangedListener pollBackStackListener;
+    // 시작할 때마다 1씩 올린다. 이전 시작의 늦은 콜백이 새 화면을 덮어쓰지 않게 한다
+    private int generation;
 
     @Nullable
     @Override
     public View onCreateView(@NonNull LayoutInflater inflater, @Nullable ViewGroup container,
                               @Nullable Bundle savedInstanceState) {
         return inflater.inflate(R.layout.fragment_schedule, container, false);
+    }
+
+    @Override
+    public void onViewCreated(@NonNull View view, @Nullable Bundle savedInstanceState) {
+        super.onViewCreated(view, savedInstanceState);
+        tvProjectName = view.findViewById(R.id.tvProjectName);
+        tvNoProject = view.findViewById(R.id.tvNoProject);
+        tvNextSlot = view.findViewById(R.id.tvNextSlot);
+        tvNextSub = view.findViewById(R.id.tvNextSub);
+        tvWeekEmpty = view.findViewById(R.id.tvWeekEmpty);
+        boxContent = view.findViewById(R.id.boxContent);
+        boxNext = view.findViewById(R.id.boxNext);
+        boxError = view.findViewById(R.id.boxError);
+        progressNext = view.findViewById(R.id.progressNext);
+        progressWeek = view.findViewById(R.id.progressWeek);
+        rvWeek = view.findViewById(R.id.rvWeek);
+        btnPoll = view.findViewById(R.id.btnPoll);
+
+        rvWeek.setLayoutManager(new LinearLayoutManager(getContext()));
+        adapter = new ScheduleRowAdapter();
+        rvWeek.setAdapter(adapter);
+
+        btnPoll.setOnClickListener(v -> openPoll());
+        view.findViewById(R.id.btnRetry).setOnClickListener(v -> start());
+
+        // S-07 을 닫고 돌아오면 onStart 가 다시 불리지 않으므로 여기서 다시 읽는다 (F-12)
+        pollBackStackListener = () -> {
+            if (isAdded() && getView() != null && getChildFragmentManager().getBackStackEntryCount() == 0) start();
+        };
+        getChildFragmentManager().addOnBackStackChangedListener(pollBackStackListener);
+    }
+
+    // 확정하고 돌아오면 "다음 회의" 가 바로 바뀌어 있어야 하므로 돌아올 때마다 다시 읽는다 (F-12)
+    @Override
+    public void onStart() {
+        super.onStart();
+        start();
+    }
+
+    @Override
+    public void onResume() {
+        super.onResume();
+        // 상태 저장 뒤의 진입 요청은 같은 팀 화면으로 돌아왔을 때만 연다 (F-11, F-11b).
+        if (pendingPollTeamId != null) {
+            if (pendingPollTeamId.equals(teamId)
+                    && teamId.equals(CurrentProject.get(requireContext()))) launchPoll();
+            else pendingPollTeamId = null;
+        }
+    }
+
+    @Override
+    public void onDestroyView() {
+        // 뷰 재생성 때 복귀 조회 리스너가 중복으로 남지 않게 한다 (F-12).
+        if (pollBackStackListener != null) getChildFragmentManager().removeOnBackStackChangedListener(pollBackStackListener);
+        pollBackStackListener = null;
+        pendingPollTeamId = null;
+        super.onDestroyView();
+    }
+
+    @Override
+    public void onStop() {
+        super.onStop();
+        generation++;
+    }
+
+    // ── 읽기 (F-01) ──
+
+    private void start() {
+        final int gen = ++generation;
+        creating = false;
+        teamId = CurrentProject.get(requireContext());
+        if (teamId.isEmpty()) {
+            showNoProject();
+            return;
+        }
+        showLoading();
+        FirestoreRepo repo = FirestoreRepo.get();
+        repo.loadTeam(teamId, new RepoCallback<Team>() {
+            @Override
+            public void onResult(Team team) {
+                if (!alive(gen)) return;
+                tvProjectName.setText(team.name);
+                repo.loadMembers(teamId, new RepoCallback<List<Member>>() {
+                    @Override
+                    public void onResult(List<Member> members) {
+                        if (!alive(gen)) return;
+                        repo.loadTasks(teamId, new RepoCallback<List<Task>>() {
+                            @Override
+                            public void onResult(List<Task> tasks) {
+                                if (!alive(gen)) return;
+                                renderWeek(tasks, members);
+                                loadMeeting(gen, members);
+                            }
+
+                            @Override
+                            public void onError(Exception e) {
+                                if (alive(gen)) showError();
+                            }
+                        });
+                    }
+
+                    @Override
+                    public void onError(Exception e) {
+                        if (alive(gen)) showError();
+                    }
+                });
+            }
+
+            @Override
+            public void onError(Exception e) {
+                if (alive(gen)) showError();
+            }
+        });
+    }
+
+    private void loadMeeting(int gen, List<Member> members) {
+        FirestoreRepo.get().loadPoll(teamId, new RepoCallback<MeetingPoll>() {
+            @Override
+            public void onResult(MeetingPoll p) {
+                if (!alive(gen)) return;
+                poll = p;
+                if (p == null) {   // 투표가 아직 없다 (F-11a)
+                    renderNext(null, members);
+                    return;
+                }
+                FirestoreRepo.get().loadVotes(teamId, p.pollId, new RepoCallback<Map<String, List<String>>>() {
+                    @Override
+                    public void onResult(Map<String, List<String>> votes) {
+                        if (alive(gen)) renderNext(votes, members);
+                    }
+
+                    @Override
+                    public void onError(Exception e) {
+                        if (alive(gen)) showError();
+                    }
+                });
+            }
+
+            @Override
+            public void onError(Exception e) {
+                if (alive(gen)) showError();
+            }
+        });
+    }
+
+    private boolean alive(int gen) {
+        return isAdded() && getView() != null && gen == generation;
+    }
+
+    // ── 다음 회의 카드 (F-02 ~ F-05, F-11a) ──
+
+    private void renderNext(@Nullable Map<String, List<String>> votes, List<Member> members) {
+        progressNext.setVisibility(View.GONE);
+        boxNext.setVisibility(View.VISIBLE);
+        btnPoll.setEnabled(true);
+        btnPoll.setText(poll == null ? R.string.schedule_btn_poll_start : R.string.schedule_card_title);
+
+        String slot = poll == null || poll.confirmedSlot == null ? "" : poll.confirmedSlot;
+        if (slot.isEmpty()) {
+            tvNextSlot.setText(R.string.schedule_next_none);
+            tvNextSlot.setTextAppearance(R.style.Text_Body);
+            tvNextSub.setVisibility(View.GONE);
+            return;
+        }
+        tvNextSlot.setText(MeetingPollFragment.slotLabel(requireContext(), slot));
+        tvNextSlot.setTextAppearance(R.style.Text_ScreenTitle);
+
+        String date = nextDateOf(slot);
+        int n = 0;
+        if (votes != null) for (List<String> s : votes.values()) if (s.contains(slot)) n++;
+        String sub;
+        if (n == 0) sub = date;
+        else if (n >= members.size()) sub = getString(R.string.schedule_next_sub_all, date, n);
+        else sub = getString(R.string.schedule_next_sub_some, date, n);
+        tvNextSub.setText(sub);
+        tvNextSub.setVisibility(View.VISIBLE);
+    }
+
+    /** 오늘부터 7일 안에 오는 그 요일의 날짜. 오늘이 그 요일이면 오늘. 시각이 지났는지는 보지 않는다 (F-03, Q-10) */
+    private String nextDateOf(String slotKey) {
+        int dayIndex = Arrays.asList(TimeGridAdapter.DAYS).indexOf(slotKey.split("-")[0]);
+        Calendar c = Calendar.getInstance();
+        int target = Calendar.MONDAY + dayIndex;   // 월~금은 Calendar 에서 연달아 있다
+        int diff = (target - c.get(Calendar.DAY_OF_WEEK) + 7) % 7;
+        c.add(Calendar.DAY_OF_MONTH, diff);
+        return DateFormat.format(getString(R.string.date_format_md), c.getTime()).toString();
+    }
+
+    // ── 이번 주 마감 (F-06 ~ F-10) ──
+
+    private void renderWeek(List<Task> tasks, List<Member> members) {
+        long today = startOfToday();
+        long limit = today + 8 * DAY_MS;   // 오늘부터 7일 뒤의 하루 끝까지
+        List<Task> onTime = new ArrayList<>(), late = new ArrayList<>();
+        for (Task t : tasks) {
+            if ("완료".equals(t.status) || t.dueDate == null) continue;
+            if (t.dueDate.toDate().getTime() >= limit) continue;
+            // 기한 지난 미완료는 넣는다 (계약 5절)
+            if (ScheduleRowAdapter.isLate(t, today)) late.add(t);
+            else onTime.add(t);
+        }
+        // 늦어지지 않은 일을 먼저, 늦어진 일을 아래에. 각각 기한 이른 순 (F-09, 목업 순서)
+        Collections.sort(onTime, (a, b) -> a.dueDate.compareTo(b.dueDate));
+        Collections.sort(late, (a, b) -> a.dueDate.compareTo(b.dueDate));
+        List<Task> rows = new ArrayList<>(onTime);
+        rows.addAll(late);
+
+        progressWeek.setVisibility(View.GONE);
+        adapter.setData(rows, members, today);
+        rvWeek.setVisibility(rows.isEmpty() ? View.GONE : View.VISIBLE);
+        tvWeekEmpty.setVisibility(rows.isEmpty() ? View.VISIBLE : View.GONE);
+    }
+
+    private static long startOfToday() {
+        Calendar c = Calendar.getInstance();
+        c.set(Calendar.HOUR_OF_DAY, 0);
+        c.set(Calendar.MINUTE, 0);
+        c.set(Calendar.SECOND, 0);
+        c.set(Calendar.MILLISECOND, 0);
+        return c.getTimeInMillis();
+    }
+
+    // ── S-07 열기 (F-11, F-11b) ──
+
+    private void openPoll() {
+        if (poll != null) {
+            launchPoll();
+            return;
+        }
+        if (creating) return;
+        final int gen = generation;
+        creating = true;
+        btnPoll.setEnabled(false);
+        // 이미 있으면 저장소가 그것을 돌려주므로 두 사람이 동시에 눌러도 투표는 하나다 (E-6a)
+        FirestoreRepo.get().createPoll(teamId, getString(R.string.schedule_poll_title_default), new RepoCallback<MeetingPoll>() {
+            @Override
+            public void onResult(MeetingPoll p) {
+                if (!alive(gen)) return;
+                creating = false;
+                poll = p;
+                btnPoll.setEnabled(true);
+                launchPoll();
+            }
+
+            @Override
+            public void onError(Exception e) {
+                if (!alive(gen)) return;
+                creating = false;
+                btnPoll.setEnabled(true);
+                Toast.makeText(getContext(), Ui.errorText(requireContext(), e), Toast.LENGTH_SHORT).show();   // F-38
+            }
+        });
+    }
+
+    /**
+     * 팀장 대행이 채택한 자식 Fragment 진입으로 teamId만 넘긴다 (11/03 결정, F-11).
+     */
+    private void launchPoll() {
+        // 저장된 상태에 commit 하면 예외가 나므로 onResume까지 미룬다 (F-11, F-11b).
+        if (!isAdded() || getView() == null) return;
+        if (getChildFragmentManager().isStateSaved()) {
+            pendingPollTeamId = teamId;
+            return;
+        }
+        pendingPollTeamId = null;
+        if (getChildFragmentManager().findFragmentById(R.id.pollContainer) != null) return;
+        getChildFragmentManager().beginTransaction()
+                .replace(R.id.pollContainer, MeetingPollFragment.newInstance(teamId))
+                .addToBackStack(null)
+                .commit();
+    }
+
+    // ── 네 가지 상태 (스펙 3.2) ──
+
+    private void showLoading() {
+        tvNoProject.setVisibility(View.GONE);
+        boxError.setVisibility(View.GONE);
+        boxContent.setVisibility(View.VISIBLE);
+        boxNext.setVisibility(View.INVISIBLE);
+        progressNext.setVisibility(View.VISIBLE);
+        rvWeek.setVisibility(View.GONE);
+        tvWeekEmpty.setVisibility(View.GONE);
+        progressWeek.setVisibility(View.VISIBLE);
+        btnPoll.setEnabled(false);
+    }
+
+    private void showNoProject() {
+        tvProjectName.setText("");
+        boxContent.setVisibility(View.GONE);
+        boxError.setVisibility(View.GONE);
+        tvNoProject.setVisibility(View.VISIBLE);
+    }
+
+    private void showError() {
+        boxContent.setVisibility(View.GONE);
+        tvNoProject.setVisibility(View.GONE);
+        boxError.setVisibility(View.VISIBLE);
     }
 }

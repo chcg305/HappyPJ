@@ -44,7 +44,8 @@ public class FirestoreRepo {
     public static FirestoreRepo get() {
         if (instance == null) {
             instance = new FirestoreRepo();
-            DemoData.seed(instance);
+            // 진짜 Firebase를 쓸 때는 데모 샘플을 넣지 않는다. 내 계정 · 팀은 서버에서 읽어 온다
+            if (!Backend.REAL) DemoData.seed(instance);
         }
         return instance;
     }
@@ -58,6 +59,8 @@ public class FirestoreRepo {
     final Map<String, TeamBox> teams = new LinkedHashMap<>();
     private final Map<String, List<Listener<?>>> listeners = new HashMap<>();
     private String currentUid = "";
+    // 이미 진짜 Firebase로 옮긴 메서드가 쓴다. 가짜 모드(Backend.REAL = false)에서는 null
+    private final RealBackend real = Backend.REAL ? new RealBackend(this) : null;
 
     /** 팀 문서 하나와 그 아래 하위 컬렉션들 (마스터 8.1) */
     static class TeamBox {
@@ -85,11 +88,18 @@ public class FirestoreRepo {
     // ───────────────────────── 몸통 — 계정과 팀 ─────────────────────────
 
     public String currentUid() {
+        // 앱을 껐다 켜도 Firebase 로그인은 남아 있으므로, 가짜 쪽 값도 매번 맞춘다
+        if (real != null) currentUid = real.uid();
         return currentUid;
     }
 
     public void signUp(String name, String email, String password, RepoCallback<User> cb) {
         String key = email.trim().toLowerCase();
+        if (real != null) {
+            if (password.length() < 6) { fail(cb, R.string.err_password_short); return; }
+            real.signUp(name.trim(), key, password, cb);
+            return;
+        }
         if (passwords.containsKey(key)) { fail(cb, R.string.err_email_taken); return; }
         if (password.length() < 6) { fail(cb, R.string.err_password_short); return; }
         User u = newUser(name.trim(), key);
@@ -100,6 +110,7 @@ public class FirestoreRepo {
 
     public void signIn(String email, String password, RepoCallback<User> cb) {
         String key = email.trim().toLowerCase();
+        if (real != null) { real.signIn(key, password, cb); return; }
         if (!password.equals(passwords.get(key))) { fail(cb, R.string.err_wrong_login); return; }
         User u = userByEmail(key);
         currentUid = u.uid;
@@ -107,28 +118,55 @@ public class FirestoreRepo {
     }
 
     public void signOut() {
+        if (real != null) real.signOut();
         currentUid = "";
     }
 
     public void createTeam(String name, String template, Timestamp dueDate, RepoCallback<Team> cb) {
-        User me = users.get(currentUid);
+        User me = users.get(currentUid());
         if (me == null) { fail(cb, R.string.err_need_login); return; }
         TeamBox box = newTeam(name.trim(), template, dueDate);
-        String[] phases = Templates.phases(template);
-        String[][] titles = Templates.titles(template);
+        seedTemplate(box);
+        addMember(box, me, "팀원");
+        if (real == null) { ok(cb, box.team); return; }
+        // 서버 쓰기가 실패하면 가짜 쪽에 만든 팀도 되돌린다. 안 그러면 서버에 없는 팀이 이 폰에만 남는다
+        real.saveNewTeam(box, me, new RepoCallback<Team>() {
+            @Override public void onResult(Team t) { cb.onResult(t); }
+            @Override public void onError(Exception e) {
+                teams.remove(box.team.teamId);
+                me.teamIds.remove(box.team.teamId);
+                cb.onError(e);
+            }
+        });
+    }
+
+    /** 템플릿의 단계별 업무와 빈 제출 칸을 만든다. 진짜 모드에서는 RealBackend.saveNewTeam 이 이것을 서버에 쓴다 */
+    private void seedTemplate(TeamBox box) {
+        String[] phases = Templates.phases(box.team.template);
+        String[][] titles = Templates.titles(box.team.template);
         for (int i = 0; i < phases.length; i++) {
-            Timestamp phaseDue = phaseDue(dueDate, i, phases.length);
+            Timestamp phaseDue = phaseDue(box.team.dueDate, i, phases.length);
             for (int j = 0; j < titles[i].length; j++) {
                 Task t = newTask(box, titles[i][j], phases[i], 3, "보통");
                 t.dueDate = phaseDue;
                 newSlot(box, titles[i][j], phases[i], j).taskId = t.taskId;
             }
         }
-        addMember(box, me, "팀원");
-        ok(cb, box.team);
+    }
+
+    /** RealBackend가 서버에서 읽은 팀을 가짜 쪽에도 둘 때 쓴다 */
+    void mirrorNewTeam(Team team) {
+        TeamBox box = new TeamBox();
+        box.team = team;
+        teams.put(team.teamId, box);
+    }
+
+    static String avatarColor(int index) {
+        return AVATAR_COLORS[index % AVATAR_COLORS.length];
     }
 
     public void joinTeam(String inviteCode, RepoCallback<Team> cb) {
+        if (real != null) { real.joinTeam(inviteCode.trim().toUpperCase(), cb); return; }
         User me = users.get(currentUid);
         if (me == null) { fail(cb, R.string.err_need_login); return; }
         String code = inviteCode.trim().toUpperCase();
@@ -145,6 +183,7 @@ public class FirestoreRepo {
     /** 참여 화면의 "이 팀이 맞나요?" 미리보기. 없으면 onResult(null) — 오류가 아니라 입력 중인 상태다 */
     public void findTeamByCode(String inviteCode, RepoCallback<Team> cb) {
         String code = inviteCode.trim().toUpperCase();
+        if (real != null) { real.findTeamByCode(code, cb); return; }
         for (TeamBox box : teams.values()) {
             if (box.team.inviteCode.equals(code)) { ok(cb, box.team); return; }
         }
@@ -152,6 +191,7 @@ public class FirestoreRepo {
     }
 
     public void loadMyTeams(RepoCallback<List<Team>> cb) {
+        if (real != null) { real.loadMyTeams(cb); return; }
         List<Team> out = new ArrayList<>();
         User me = users.get(currentUid);
         if (me != null) {
@@ -164,45 +204,64 @@ public class FirestoreRepo {
     }
 
     public void loadTeam(String teamId, RepoCallback<Team> cb) {
+        if (real != null) { real.loadTeam(teamId, cb); return; }
         TeamBox box = teams.get(teamId);
         if (box == null) { fail(cb, R.string.err_project_missing); return; }
         ok(cb, box.team);
     }
 
     public void loadMembers(String teamId, RepoCallback<List<Member>> cb) {
+        if (real != null) { real.loadMembers(teamId, cb); return; }
         TeamBox box = teams.get(teamId);
         ok(cb, box == null ? new ArrayList<>() : new ArrayList<>(box.members.values()));
     }
 
     /** users.teamIds와 members를 함께 고친다. 내 업무는 주인 없음으로 돌린다 (마스터 v1.3 설정 S-17) */
     public void leaveTeam(String teamId, RepoCallback<Void> cb) {
+        if (real != null) {
+            TeamBox box = teams.get(teamId);
+            boolean wasLeader = box != null && currentUid().equals(box.team.leaderUid);
+            real.leaveTeam(teamId, wasLeader, new RepoCallback<Void>() {
+                @Override public void onResult(Void v) { leaveLocally(teamId); cb.onResult(null); }
+                @Override public void onError(Exception e) { cb.onError(e); }
+            });
+            return;
+        }
+        if (!leaveLocally(teamId)) { fail(cb, R.string.err_project_missing); return; }
+        ok(cb, null);
+    }
+
+    private boolean leaveLocally(String teamId) {
         TeamBox box = teams.get(teamId);
         User me = users.get(currentUid);
-        if (box == null || me == null) { fail(cb, R.string.err_project_missing); return; }
+        if (box == null || me == null) return false;
         box.members.remove(me.uid);
         me.teamIds.remove(teamId);
         for (Task t : box.tasks.values()) {
             if (me.uid.equals(t.assigneeUid)) { t.assigneeUid = ""; if (!"완료".equals(t.status)) t.status = "대기"; }
         }
         if (me.uid.equals(box.team.leaderUid)) box.team.leaderUid = "";
-        ok(cb, null);
+        return true;
     }
 
     public void addPhase(String teamId, String phase, RepoCallback<Void> cb) {
         TeamBox box = teams.get(teamId);
         if (box == null) { fail(cb, R.string.err_project_missing); return; }
         if (!box.team.phases.contains(phase)) box.team.phases.add(phase);
+        if (real != null) { real.addPhase(teamId, phase, cb); return; }
         ok(cb, null);
     }
 
     // ───────────────────────── 업무와 팀장 ─────────────────────────
 
     public void loadTasks(String teamId, RepoCallback<List<Task>> cb) {
+        if (real != null) { real.loadTasks(teamId, cb); return; }
         TeamBox box = teams.get(teamId);
         ok(cb, box == null ? new ArrayList<>() : new ArrayList<>(box.tasks.values()));
     }
 
     public void loadMyTasks(String teamId, String uid, RepoCallback<List<Task>> cb) {
+        if (real != null) { real.loadMyTasks(teamId, uid, cb); return; }
         List<Task> out = new ArrayList<>();
         TeamBox box = teams.get(teamId);
         if (box != null) {
@@ -214,6 +273,7 @@ public class FirestoreRepo {
     }
 
     public void createTask(String teamId, Task task, RepoCallback<Task> cb) {
+        if (real != null) { real.createTask(teamId, task, cb); return; }
         TeamBox box = teams.get(teamId);
         if (box == null) { fail(cb, R.string.err_project_missing); return; }
         Task t = newTask(box, task.title, task.phase, task.estHours,
@@ -226,6 +286,7 @@ public class FirestoreRepo {
     }
 
     public void assignTask(String teamId, String taskId, String uid, RepoCallback<Void> cb) {
+        if (real != null) { real.assignTask(teamId, taskId, uid, cb); return; }
         Task t = task(teamId, taskId);
         if (t == null) { fail(cb, R.string.err_task_missing); return; }
         if (!t.assigneeUid.isEmpty()) { fail(cb, R.string.err_task_taken); return; }
@@ -236,6 +297,7 @@ public class FirestoreRepo {
     }
 
     public void releaseTask(String teamId, String taskId, String uid, RepoCallback<Void> cb) {
+        if (real != null) { real.releaseTask(teamId, taskId, uid, cb); return; }
         Task t = task(teamId, taskId);
         if (t == null || !uid.equals(t.assigneeUid)) { fail(cb, R.string.err_not_my_task); return; }
         t.assigneeUid = "";
@@ -244,12 +306,14 @@ public class FirestoreRepo {
     }
 
     public void loadTask(String teamId, String taskId, RepoCallback<Task> cb) {
+        if (real != null) { real.loadTask(teamId, taskId, cb); return; }
         Task t = task(teamId, taskId);
         if (t == null) { fail(cb, R.string.err_task_missing); return; }
         ok(cb, t);
     }
 
     public void updateTaskStatus(String teamId, String taskId, String status, RepoCallback<Void> cb) {
+        if (real != null) { real.updateTaskStatus(teamId, taskId, status, cb); return; }
         Task t = task(teamId, taskId);
         if (t == null) { fail(cb, R.string.err_task_missing); return; }
         t.status = status;
@@ -257,6 +321,11 @@ public class FirestoreRepo {
     }
 
     public void voteLeader(String teamId, String candidateUid, RepoCallback<Void> cb) {
+        if (real != null) {
+            if (candidateUid.equals(currentUid())) { fail(cb, R.string.err_vote_self); return; }
+            real.voteLeader(teamId, currentUid(), candidateUid, cb);
+            return;
+        }
         TeamBox box = teams.get(teamId);
         if (box == null) { fail(cb, R.string.err_project_missing); return; }
         if (candidateUid.equals(currentUid)) { fail(cb, R.string.err_vote_self); return; }
@@ -266,6 +335,7 @@ public class FirestoreRepo {
 
     /** 재선출 — 표를 모두 비운다. 팀장은 새로 확정될 때까지 그대로 둔다 */
     public void resetLeaderVotes(String teamId, RepoCallback<Void> cb) {
+        if (real != null) { real.resetLeaderVotes(teamId, cb); return; }
         TeamBox box = teams.get(teamId);
         if (box == null) { fail(cb, R.string.err_project_missing); return; }
         box.leaderVotes.clear();
@@ -273,11 +343,13 @@ public class FirestoreRepo {
     }
 
     public void loadLeaderVotes(String teamId, RepoCallback<Map<String, String>> cb) {
+        if (real != null) { real.loadLeaderVotes(teamId, cb); return; }
         TeamBox box = teams.get(teamId);
         ok(cb, box == null ? new HashMap<>() : new HashMap<>(box.leaderVotes));
     }
 
     public void setLeader(String teamId, String uid, RepoCallback<Void> cb) {
+        if (real != null) { real.setLeader(teamId, uid, currentUid(), cb); return; }
         TeamBox box = teams.get(teamId);
         Member m = box == null ? null : box.members.get(uid);
         if (m == null) { fail(cb, R.string.err_member_missing); return; }
@@ -290,6 +362,11 @@ public class FirestoreRepo {
     // ───────────────────────── 제출 칸 ─────────────────────────
 
     public void loadSlots(String teamId, RepoCallback<List<Slot>> cb) {
+        if (real != null) {
+            TeamBox box = teams.get(teamId);
+            real.loadSlots(teamId, box == null ? new ArrayList<String>() : box.team.phases, cb);
+            return;
+        }
         TeamBox box = teams.get(teamId);
         List<Slot> out = box == null ? new ArrayList<>() : new ArrayList<>(box.slots.values());
         if (box != null) {
@@ -304,6 +381,7 @@ public class FirestoreRepo {
     }
 
     public void placeSlot(String teamId, String slotId, String phase, int order, RepoCallback<Void> cb) {
+        if (real != null) { real.placeSlot(teamId, slotId, phase, order, cb); return; }
         Slot s = slot(teamId, slotId);
         if (s == null) { fail(cb, R.string.err_slot_missing); return; }
         s.phase = phase;
@@ -312,6 +390,12 @@ public class FirestoreRepo {
     }
 
     public void saveSlotLink(String teamId, String slotId, String linkUrl, RepoCallback<Void> cb) {
+        if (real != null) {
+            TeamBox box = teams.get(teamId);
+            String who = nameOf(box, currentUid());
+            real.saveSlotLink(teamId, slotId, linkUrl, currentUid(), title -> who + "님이 " + withObjectParticle(title) + " 올렸어요", cb);
+            return;
+        }
         TeamBox box = teams.get(teamId);
         Slot s = slot(teamId, slotId);
         if (s == null) { fail(cb, R.string.err_slot_missing); return; }
@@ -323,6 +407,7 @@ public class FirestoreRepo {
     }
 
     public void clearSlotLink(String teamId, String slotId, RepoCallback<Void> cb) {
+        if (real != null) { real.clearSlotLink(teamId, slotId, cb); return; }
         Slot s = slot(teamId, slotId);
         if (s == null) { fail(cb, R.string.err_slot_missing); return; }
         s.linkUrl = "";
@@ -335,12 +420,14 @@ public class FirestoreRepo {
     // ───────────────────────── 회의 ─────────────────────────
 
     public void loadPoll(String teamId, RepoCallback<MeetingPoll> cb) {
+        if (real != null) { real.loadPoll(teamId, cb); return; }
         TeamBox box = teams.get(teamId);
         ok(cb, box == null ? null : box.poll);
     }
 
     /** 팀에 회의 투표가 없을 때 누구든 시작한다. 이미 있으면 그것을 돌려준다 */
     public void createPoll(String teamId, String title, RepoCallback<MeetingPoll> cb) {
+        if (real != null) { real.createPoll(teamId, title, cb); return; }
         TeamBox box = teams.get(teamId);
         if (box == null) { fail(cb, R.string.err_project_missing); return; }
         if (box.poll == null) {
@@ -358,14 +445,17 @@ public class FirestoreRepo {
     }
 
     public void loadVotes(String teamId, String pollId, RepoCallback<Map<String, List<String>>> cb) {
+        if (real != null) { real.loadVotes(teamId, pollId, cb); return; }
         ok(cb, copyVotes(teams.get(teamId)));
     }
 
     public Subscription listenVotes(String teamId, String pollId, RepoCallback<Map<String, List<String>>> cb) {
+        if (real != null) return real.listenVotes(teamId, pollId, cb);
         return listen("votes:" + teamId, cb, () -> loadVotes(teamId, pollId, cb));
     }
 
     public void saveMySlots(String teamId, String pollId, List<String> slotKeys, RepoCallback<Void> cb) {
+        if (real != null) { real.saveMySlots(teamId, pollId, currentUid(), slotKeys, cb); return; }
         TeamBox box = teams.get(teamId);
         if (box == null || box.poll == null) { fail(cb, R.string.err_poll_missing); return; }
         box.votes.put(currentUid, new ArrayList<>(slotKeys));
@@ -374,6 +464,11 @@ public class FirestoreRepo {
     }
 
     public void confirmMeeting(String teamId, String pollId, String slotKey, RepoCallback<Void> cb) {
+        if (real != null) {
+            if (slotKey == null || !slotKey.matches("[월화수목금]-(9|1[0-7])")) { fail(cb, R.string.err_bad_slot); return; }
+            real.confirmMeeting(teamId, pollId, slotKey, currentUid(), cb);
+            return;
+        }
         TeamBox box = teams.get(teamId);
         if (box == null || box.poll == null) { fail(cb, R.string.err_poll_missing); return; }
         if (!currentUid.equals(box.team.leaderUid)) { fail(cb, R.string.err_leader_only); return; }
@@ -387,11 +482,13 @@ public class FirestoreRepo {
     // ───────────────────────── 기한 조정 ─────────────────────────
 
     public void loadDelayRequests(String teamId, RepoCallback<List<DelayRequest>> cb) {
+        if (real != null) { real.loadDelayRequests(teamId, cb); return; }
         TeamBox box = teams.get(teamId);
         ok(cb, box == null ? new ArrayList<>() : new ArrayList<>(box.delays.values()));
     }
 
     public void sendDelayRequest(String teamId, DelayRequest req, RepoCallback<Void> cb) {
+        if (real != null) { real.sendDelayRequest(teamId, req, currentUid(), nameOf(teams.get(teamId), currentUid()), cb); return; }
         TeamBox box = teams.get(teamId);
         Task t = task(teamId, req.taskId);
         if (box == null || t == null) { fail(cb, R.string.err_task_missing); return; }
@@ -414,6 +511,7 @@ public class FirestoreRepo {
     }
 
     public void ackDelayRequest(String teamId, String reqId, RepoCallback<Void> cb) {
+        if (real != null) { real.ackDelayRequest(teamId, reqId, currentUid(), cb); return; }
         TeamBox box = teams.get(teamId);
         DelayRequest r = box == null ? null : box.delays.get(reqId);
         if (r == null) { fail(cb, R.string.err_request_missing); return; }
@@ -425,15 +523,18 @@ public class FirestoreRepo {
     // ───────────────────────── 대화와 소식 ─────────────────────────
 
     public void loadMessages(String teamId, RepoCallback<List<Message>> cb) {
+        if (real != null) { real.loadMessages(teamId, cb); return; }
         TeamBox box = teams.get(teamId);
         ok(cb, box == null ? new ArrayList<>() : new ArrayList<>(box.messages));
     }
 
     public Subscription listenMessages(String teamId, RepoCallback<List<Message>> cb) {
+        if (real != null) return real.listenMessages(teamId, cb);
         return listen("messages:" + teamId, cb, () -> loadMessages(teamId, cb));
     }
 
     public void sendMessage(String teamId, String body, RepoCallback<Message> cb) {
+        if (real != null) { real.sendMessage(teamId, currentUid(), body.trim(), cb); return; }
         TeamBox box = teams.get(teamId);
         if (box == null) { fail(cb, R.string.err_project_missing); return; }
         Message m = message(box, currentUid, body.trim(), Timestamp.now());
@@ -442,6 +543,7 @@ public class FirestoreRepo {
     }
 
     public void loadNotices(String teamId, RepoCallback<List<Notice>> cb) {
+        if (real != null) { real.loadNotices(teamId, currentUid(), cb); return; }
         TeamBox box = teams.get(teamId);
         List<Notice> out = new ArrayList<>();
         if (box != null) {
@@ -453,10 +555,16 @@ public class FirestoreRepo {
     }
 
     public Subscription listenNotices(String teamId, RepoCallback<List<Notice>> cb) {
+        if (real != null) return real.listenNotices(teamId, currentUid(), cb);
         return listen("notices:" + teamId, cb, () -> loadNotices(teamId, cb));
     }
 
     public void loadMyNotices(RepoCallback<List<Notice>> cb) {
+        if (real != null) {
+            User mine = users.get(currentUid());
+            real.loadMyNotices(currentUid(), mine == null ? new ArrayList<String>() : mine.teamIds, cb);
+            return;
+        }
         List<Notice> out = new ArrayList<>();
         User me = users.get(currentUid);
         if (me != null) {
@@ -473,6 +581,7 @@ public class FirestoreRepo {
     }
 
     public void addNotice(String teamId, Notice notice, RepoCallback<Void> cb) {
+        if (real != null) { real.addNotice(teamId, notice, currentUid(), cb); return; }
         TeamBox box = teams.get(teamId);
         if (box == null) { fail(cb, R.string.err_project_missing); return; }
         Notice saved = notice(box, notice.type, notice.targetUid == null ? "" : notice.targetUid, notice.body);
@@ -482,6 +591,7 @@ public class FirestoreRepo {
     }
 
     public void markNoticeRead(String teamId, String noticeId, RepoCallback<Void> cb) {
+        if (real != null) { real.markNoticeRead(teamId, noticeId, currentUid(), cb); return; }
         TeamBox box = teams.get(teamId);
         Notice n = box == null ? null : box.notices.get(noticeId);
         if (n == null) { fail(cb, R.string.err_notice_missing); return; }
@@ -490,6 +600,7 @@ public class FirestoreRepo {
     }
 
     public void bumpCondition(String teamId, String week, String level, RepoCallback<Void> cb) {
+        if (real != null) { real.bumpCondition(teamId, week, level, cb); return; }
         TeamBox box = teams.get(teamId);
         if (box == null) { fail(cb, R.string.err_project_missing); return; }
         Condition c = conditionOf(box, week);
@@ -499,6 +610,7 @@ public class FirestoreRepo {
     }
 
     public void loadCondition(String teamId, String week, RepoCallback<Condition> cb) {
+        if (real != null) { real.loadCondition(teamId, week, cb); return; }
         TeamBox box = teams.get(teamId);
         if (box == null) { fail(cb, R.string.err_project_missing); return; }
         ok(cb, conditionOf(box, week));

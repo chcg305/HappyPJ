@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 문서 탭(이슬롬벡) 글자. strings.xml 끝줄 충돌을 피하려고 모듈 파일로 나눴다 — 접두사 규칙(doc_)은 그대로 -->
+<resources>
+    <string name="doc_fill_format">%1$d칸 중 %2$d칸 채웠어요</string>
+    <string name="doc_unplaced_format">미배치 %1$d · 길게 눌러 원하는 단계로 옮겨요</string>
+    <string name="doc_plus">+</string>
+    <string name="doc_new_badge">NEW</string>
+    <string name="doc_filled_badge">제출</string>
+    <string name="doc_check">✓</string>
+    <string name="doc_dday_format">D-%1$d</string>
+    <string name="doc_dday_today">D-day</string>
+    <string name="doc_dday_over">D+%1$d</string>
+    <string name="doc_filled_date">M/d</string>
+    <string name="doc_btn_new_phase">+ 새 단계 만들기 — 기획 · 조사처럼 칸을 묶는 줄이에요</string>
+    <string name="doc_error">제출판을 불러오지 못했어요</string>
+    <string name="doc_empty_phase">아직 칸이 없어요</string>
+
+    <string name="doc_sheet_title_format">%1$s 칸 채우기</string>
+    <string name="doc_sheet_desc">노션 · 구글 문서 · 드라이브 링크를 붙여 넣어요</string>
+    <string name="doc_sheet_hint">https://</string>
+    <string name="doc_sheet_btn_save">이 칸에 올리기</string>
+    <string name="doc_sheet_note">올리면 대화 탭에 알려져요</string>
+    <string name="doc_bad_link">주소가 올바르지 않아요</string>
+    <string name="doc_saved">칸을 채웠어요</string>
+    <string name="doc_cleared">칸을 비웠어요</string>
+    <string name="doc_filled_title_format">%1$s 칸</string>
+    <string name="doc_btn_open">열기</string>
+    <string name="doc_btn_change">바꾸기</string>
+    <string name="doc_btn_cancel">닫기</string>
+
+    <string name="doc_place_title">어느 단계로 옮길까요?</string>
+    <string name="doc_new_phase_title">새 단계 만들기</string>
+    <string name="doc_new_phase_hint">단계 이름</string>
+    <string name="doc_new_phase_btn">만들기</string>
+    <string name="doc_need_phase_name">단계 이름을 적어 주세요</string>
+    <string name="doc_phase_exists">이미 있는 단계예요</string>
+    <string name="doc_empty_phase_format">%1$s · 아직 칸이 없어요</string>
+    <string name="doc_empty_board">아직 제출 칸이 없어요. 역할 탭에서 업무를 만들면 여기에 칸이 생겨요</string>
+</resources>

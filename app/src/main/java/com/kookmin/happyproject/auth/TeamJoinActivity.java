@@ -87,13 +87,15 @@ public class TeamJoinActivity extends AppCompatActivity {
 
         FirestoreRepo.get().findTeamByCode(code, new RepoCallback<Team>() {
             @Override public void onResult(Team team) {
+                // 종료된 화면의 늦은 응답은 버린다 (홈 F-16, S-03).
+                if (isFinishing() || isDestroyed()) return;
                 // 기다리는 사이에 글자가 바뀌었으면 늦게 온 답은 버린다
                 if (!code.equals(etCode.getText().toString().toUpperCase())) return;
                 if (team == null) { tvError.setVisibility(View.VISIBLE); return; }
                 found = team;
                 showTeam(team);
             }
-            @Override public void onError(Exception e) { tvError.setVisibility(View.VISIBLE); }
+            @Override public void onError(Exception e) { if (!isFinishing() && !isDestroyed() && code.equals(etCode.getText().toString().toUpperCase())) tvError.setVisibility(View.VISIBLE); }
         });
     }
 
@@ -107,6 +109,9 @@ public class TeamJoinActivity extends AppCompatActivity {
 
         FirestoreRepo.get().loadMembers(team.teamId, new RepoCallback<List<Member>>() {
             @Override public void onResult(List<Member> ms) {
+                // 종료된 화면의 늦은 응답은 버린다 (홈 F-16, S-03).
+                if (isFinishing() || isDestroyed()) return;
+                if (found != team) return;
                 LinearLayout mb = findViewById(R.id.boxMembers);
                 mb.removeAllViews();
                 for (Member m : ms) mb.addView(avatar(m));
@@ -129,12 +134,15 @@ public class TeamJoinActivity extends AppCompatActivity {
         if (found == null) { Toast.makeText(this, R.string.join_check_code, Toast.LENGTH_SHORT).show(); return; }
         FirestoreRepo.get().joinTeam(found.inviteCode, new RepoCallback<Team>() {
             @Override public void onResult(Team team) {
+                // 종료된 화면의 늦은 응답은 버린다 (홈 F-16, S-03).
+                if (isFinishing() || isDestroyed()) return;
                 CurrentProject.set(TeamJoinActivity.this, team.teamId);
                 Intent i = new Intent(TeamJoinActivity.this, MainActivity.class);
                 i.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);
                 startActivity(i);
             }
             @Override public void onError(Exception e) {
+                if (isFinishing() || isDestroyed()) return;
                 Toast.makeText(TeamJoinActivity.this, Ui.errorText(TeamJoinActivity.this, e), Toast.LENGTH_SHORT).show();
             }
         });

@@ -44,7 +44,8 @@ public class FirestoreRepo {
     public static FirestoreRepo get() {
         if (instance == null) {
             instance = new FirestoreRepo();
-            DemoData.seed(instance);
+            // 진짜 Firebase를 쓸 때는 데모 샘플을 넣지 않는다. 내 계정 · 팀은 서버에서 읽어 온다
+            if (!Backend.REAL) DemoData.seed(instance);
         }
         return instance;
     }
@@ -58,6 +59,8 @@ public class FirestoreRepo {
     final Map<String, TeamBox> teams = new LinkedHashMap<>();
     private final Map<String, List<Listener<?>>> listeners = new HashMap<>();
     private String currentUid = "";
+    // 이미 진짜 Firebase로 옮긴 메서드가 쓴다. 가짜 모드(Backend.REAL = false)에서는 null
+    private final RealBackend real = Backend.REAL ? new RealBackend(this) : null;
 
     /** 팀 문서 하나와 그 아래 하위 컬렉션들 (마스터 8.1) */
     static class TeamBox {
@@ -85,11 +88,18 @@ public class FirestoreRepo {
     // ───────────────────────── 몸통 — 계정과 팀 ─────────────────────────
 
     public String currentUid() {
+        // 앱을 껐다 켜도 Firebase 로그인은 남아 있으므로, 가짜 쪽 값도 매번 맞춘다
+        if (real != null) currentUid = real.uid();
         return currentUid;
     }
 
     public void signUp(String name, String email, String password, RepoCallback<User> cb) {
         String key = email.trim().toLowerCase();
+        if (real != null) {
+            if (password.length() < 6) { fail(cb, R.string.err_password_short); return; }
+            real.signUp(name.trim(), key, password, cb);
+            return;
+        }
         if (passwords.containsKey(key)) { fail(cb, R.string.err_email_taken); return; }
         if (password.length() < 6) { fail(cb, R.string.err_password_short); return; }
         User u = newUser(name.trim(), key);
@@ -100,6 +110,7 @@ public class FirestoreRepo {
 
     public void signIn(String email, String password, RepoCallback<User> cb) {
         String key = email.trim().toLowerCase();
+        if (real != null) { real.signIn(key, password, cb); return; }
         if (!password.equals(passwords.get(key))) { fail(cb, R.string.err_wrong_login); return; }
         User u = userByEmail(key);
         currentUid = u.uid;
@@ -107,28 +118,56 @@ public class FirestoreRepo {
     }
 
     public void signOut() {
+        if (real != null) real.signOut();
         currentUid = "";
     }
 
     public void createTeam(String name, String template, Timestamp dueDate, RepoCallback<Team> cb) {
-        User me = users.get(currentUid);
+        User me = users.get(currentUid());
         if (me == null) { fail(cb, R.string.err_need_login); return; }
         TeamBox box = newTeam(name.trim(), template, dueDate);
-        String[] phases = Templates.phases(template);
-        String[][] titles = Templates.titles(template);
+        seedTemplate(box);
+        addMember(box, me, "팀원");
+        if (real == null) { ok(cb, box.team); return; }
+        // 서버 쓰기가 실패하면 가짜 쪽에 만든 팀도 되돌린다. 안 그러면 서버에 없는 팀이 이 폰에만 남는다
+        real.saveNewTeam(box, me, new RepoCallback<Team>() {
+            @Override public void onResult(Team t) { cb.onResult(t); }
+            @Override public void onError(Exception e) {
+                teams.remove(box.team.teamId);
+                me.teamIds.remove(box.team.teamId);
+                cb.onError(e);
+            }
+        });
+    }
+
+    /** 템플릿의 단계별 업무와 빈 제출 칸을 만든다. 업무 · 칸은 ③을 옮길 때까지 앱 메모리에만 있다 */
+    private void seedTemplate(TeamBox box) {
+        String[] phases = Templates.phases(box.team.template);
+        String[][] titles = Templates.titles(box.team.template);
         for (int i = 0; i < phases.length; i++) {
-            Timestamp phaseDue = phaseDue(dueDate, i, phases.length);
+            Timestamp phaseDue = phaseDue(box.team.dueDate, i, phases.length);
             for (int j = 0; j < titles[i].length; j++) {
                 Task t = newTask(box, titles[i][j], phases[i], 3, "보통");
                 t.dueDate = phaseDue;
                 newSlot(box, titles[i][j], phases[i], j).taskId = t.taskId;
             }
         }
-        addMember(box, me, "팀원");
-        ok(cb, box.team);
+    }
+
+    /** RealBackend가 서버에서 읽은 팀을 가짜 쪽에도 둘 때 쓴다 */
+    void mirrorNewTeam(Team team) {
+        TeamBox box = new TeamBox();
+        box.team = team;
+        teams.put(team.teamId, box);
+        seedTemplate(box);
+    }
+
+    static String avatarColor(int index) {
+        return AVATAR_COLORS[index % AVATAR_COLORS.length];
     }
 
     public void joinTeam(String inviteCode, RepoCallback<Team> cb) {
+        if (real != null) { real.joinTeam(inviteCode.trim().toUpperCase(), cb); return; }
         User me = users.get(currentUid);
         if (me == null) { fail(cb, R.string.err_need_login); return; }
         String code = inviteCode.trim().toUpperCase();
@@ -145,6 +184,7 @@ public class FirestoreRepo {
     /** 참여 화면의 "이 팀이 맞나요?" 미리보기. 없으면 onResult(null) — 오류가 아니라 입력 중인 상태다 */
     public void findTeamByCode(String inviteCode, RepoCallback<Team> cb) {
         String code = inviteCode.trim().toUpperCase();
+        if (real != null) { real.findTeamByCode(code, cb); return; }
         for (TeamBox box : teams.values()) {
             if (box.team.inviteCode.equals(code)) { ok(cb, box.team); return; }
         }
@@ -152,6 +192,7 @@ public class FirestoreRepo {
     }
 
     public void loadMyTeams(RepoCallback<List<Team>> cb) {
+        if (real != null) { real.loadMyTeams(cb); return; }
         List<Team> out = new ArrayList<>();
         User me = users.get(currentUid);
         if (me != null) {
@@ -164,34 +205,51 @@ public class FirestoreRepo {
     }
 
     public void loadTeam(String teamId, RepoCallback<Team> cb) {
+        if (real != null) { real.loadTeam(teamId, cb); return; }
         TeamBox box = teams.get(teamId);
         if (box == null) { fail(cb, R.string.err_project_missing); return; }
         ok(cb, box.team);
     }
 
     public void loadMembers(String teamId, RepoCallback<List<Member>> cb) {
+        if (real != null) { real.loadMembers(teamId, cb); return; }
         TeamBox box = teams.get(teamId);
         ok(cb, box == null ? new ArrayList<>() : new ArrayList<>(box.members.values()));
     }
 
     /** users.teamIds와 members를 함께 고친다. 내 업무는 주인 없음으로 돌린다 (마스터 v1.3 설정 S-17) */
     public void leaveTeam(String teamId, RepoCallback<Void> cb) {
+        if (real != null) {
+            TeamBox box = teams.get(teamId);
+            boolean wasLeader = box != null && currentUid().equals(box.team.leaderUid);
+            real.leaveTeam(teamId, wasLeader, new RepoCallback<Void>() {
+                @Override public void onResult(Void v) { leaveLocally(teamId); cb.onResult(null); }
+                @Override public void onError(Exception e) { cb.onError(e); }
+            });
+            return;
+        }
+        if (!leaveLocally(teamId)) { fail(cb, R.string.err_project_missing); return; }
+        ok(cb, null);
+    }
+
+    private boolean leaveLocally(String teamId) {
         TeamBox box = teams.get(teamId);
         User me = users.get(currentUid);
-        if (box == null || me == null) { fail(cb, R.string.err_project_missing); return; }
+        if (box == null || me == null) return false;
         box.members.remove(me.uid);
         me.teamIds.remove(teamId);
         for (Task t : box.tasks.values()) {
             if (me.uid.equals(t.assigneeUid)) { t.assigneeUid = ""; if (!"완료".equals(t.status)) t.status = "대기"; }
         }
         if (me.uid.equals(box.team.leaderUid)) box.team.leaderUid = "";
-        ok(cb, null);
+        return true;
     }
 
     public void addPhase(String teamId, String phase, RepoCallback<Void> cb) {
         TeamBox box = teams.get(teamId);
         if (box == null) { fail(cb, R.string.err_project_missing); return; }
         if (!box.team.phases.contains(phase)) box.team.phases.add(phase);
+        if (real != null) { real.addPhase(teamId, phase, cb); return; }
         ok(cb, null);
     }
 

@@ -14,15 +14,29 @@ import com.google.firebase.firestore.DocumentReference;
 import com.google.firebase.firestore.DocumentSnapshot;
 import com.google.firebase.firestore.FieldPath;
 import com.google.firebase.firestore.FieldValue;
+import com.google.firebase.firestore.FirebaseFirestoreException;
+import com.google.firebase.firestore.ListenerRegistration;
+import com.google.firebase.firestore.Query;
 import com.google.firebase.firestore.FirebaseFirestore;
 import com.google.firebase.firestore.QuerySnapshot;
+import com.google.firebase.firestore.Transaction;
 import com.google.firebase.firestore.WriteBatch;
 import com.kookmin.happyproject.R;
+import com.kookmin.happyproject.model.MeetingPoll;
 import com.kookmin.happyproject.model.Member;
+import com.kookmin.happyproject.model.Notice;
+import com.kookmin.happyproject.model.Slot;
+import com.kookmin.happyproject.model.Task;
 import com.kookmin.happyproject.model.Team;
 import com.kookmin.happyproject.model.User;
 
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Date;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.Map;
+import java.util.function.Function;
 import java.util.List;
 
 /**
@@ -127,6 +141,9 @@ final class RealBackend {
         b.set(db.collection("teams").document(team.teamId), team);
         b.set(db.collection("teams").document(team.teamId).collection("members").document(me.uid), m);
         b.update(db.collection("users").document(me.uid), "teamIds", FieldValue.arrayUnion(team.teamId));
+        // 템플릿 업무 · 제출 칸도 같은 묶음에 넣는다. 팀만 생기고 업무가 없는 어긋남을 막는다
+        for (Task t : box.tasks.values()) b.set(tasks(team.teamId).document(t.taskId), t);
+        for (Slot sl : box.slots.values()) b.set(slots(team.teamId).document(sl.slotId), sl);
         b.commit()
                 .addOnSuccessListener(v -> cb.onResult(team))
                 .addOnFailureListener(e -> cb.onError(asRepo(e)));
@@ -260,6 +277,444 @@ final class RealBackend {
                 .addOnFailureListener(e -> cb.onError(asRepo(e)));
     }
 
+    // ───────────────────────── 업무와 제출 칸 (②) ─────────────────────────
+
+    private com.google.firebase.firestore.CollectionReference tasks(String teamId) {
+        return db.collection("teams").document(teamId).collection("tasks");
+    }
+
+    private com.google.firebase.firestore.CollectionReference slots(String teamId) {
+        return db.collection("teams").document(teamId).collection("slots");
+    }
+
+    private static Task toTask(DocumentSnapshot d) {
+        Task t = d.toObject(Task.class);
+        if (t == null) return null;
+        t.taskId = d.getId();
+        if (t.dependsOn == null) t.dependsOn = new ArrayList<>();
+        if (t.assigneeUid == null) t.assigneeUid = "";
+        return t;
+    }
+
+    private static Slot toSlot(DocumentSnapshot d) {
+        Slot s = d.toObject(Slot.class);
+        if (s == null) return null;
+        s.slotId = d.getId();
+        if (s.phase == null) s.phase = "";
+        if (s.assigneeUid == null) s.assigneeUid = "";
+        if (s.linkUrl == null) s.linkUrl = "";
+        if (s.taskId == null) s.taskId = "";
+        if (s.fileId == null) s.fileId = "";
+        return s;
+    }
+
+    void loadTasks(String teamId, RepoCallback<List<Task>> cb) {
+        tasks(teamId).get()
+                .addOnSuccessListener(snap -> {
+                    List<Task> out = new ArrayList<>();
+                    for (DocumentSnapshot d : snap.getDocuments()) {
+                        Task t = toTask(d);
+                        if (t != null) out.add(t);
+                    }
+                    cb.onResult(out);
+                })
+                .addOnFailureListener(e -> cb.onError(asRepo(e)));
+    }
+
+    void loadMyTasks(String teamId, String uid, RepoCallback<List<Task>> cb) {
+        tasks(teamId).whereEqualTo("assigneeUid", uid).get()
+                .addOnSuccessListener(snap -> {
+                    List<Task> out = new ArrayList<>();
+                    for (DocumentSnapshot d : snap.getDocuments()) {
+                        Task t = toTask(d);
+                        if (t != null && !"완료".equals(t.status)) out.add(t);
+                    }
+                    cb.onResult(out);
+                })
+                .addOnFailureListener(e -> cb.onError(asRepo(e)));
+    }
+
+    void loadTask(String teamId, String taskId, RepoCallback<Task> cb) {
+        tasks(teamId).document(taskId).get()
+                .addOnSuccessListener(d -> {
+                    Task t = d.exists() ? toTask(d) : null;
+                    if (t == null) cb.onError(new RepoException(R.string.err_task_missing));
+                    else cb.onResult(t);
+                })
+                .addOnFailureListener(e -> cb.onError(asRepo(e)));
+    }
+
+    /** 업무와 "미배치" 빈 칸을 한 묶음으로 만든다 — 만들기와 제출이 한 흐름이다 (v1.3) */
+    void createTask(String teamId, Task task, RepoCallback<Task> cb) {
+        slots(teamId).get().addOnSuccessListener(snap -> {
+            int unplaced = 0;
+            for (DocumentSnapshot d : snap.getDocuments()) {
+                String phase = d.getString("phase");
+                if (phase == null || phase.isEmpty()) unplaced++;
+            }
+            Task t = new Task();
+            t.taskId = tasks(teamId).document().getId();
+            t.title = task.title;
+            t.phase = task.phase;
+            t.estHours = task.estHours;
+            t.priority = task.priority == null ? "보통" : task.priority;
+            t.assigneeUid = task.assigneeUid == null ? "" : task.assigneeUid;
+            t.status = "대기";
+            t.dueDate = task.dueDate;
+            t.dependsOn = new ArrayList<>();
+            Slot s = new Slot();
+            s.slotId = slots(teamId).document().getId();
+            s.title = t.title;
+            s.phase = "";
+            s.order = unplaced;
+            s.assigneeUid = "";
+            s.fileId = "";
+            s.linkUrl = "";
+            s.taskId = t.taskId;
+            WriteBatch b = db.batch();
+            b.set(tasks(teamId).document(t.taskId), t);
+            b.set(slots(teamId).document(s.slotId), s);
+            b.commit()
+                    .addOnSuccessListener(v -> cb.onResult(t))
+                    .addOnFailureListener(e -> cb.onError(asRepo(e)));
+        }).addOnFailureListener(e -> cb.onError(asRepo(e)));
+    }
+
+    private static final int TX_OK = 0, TX_MISSING = 1, TX_REFUSED = 2;
+
+    /**
+     * 주인 없는 업무를 가져간다. 읽고 → 확인하고 → 쓰는 것을 트랜잭션 하나로 묶어,
+     * 두 사람이 동시에 눌러도 한 사람만 성공하고 나머지는 "이미 가져갔어요"를 받는다 (역할 스펙 E-10).
+     */
+    void assignTask(String teamId, String taskId, String uid, RepoCallback<Void> cb) {
+        com.google.firebase.firestore.DocumentReference ref = tasks(teamId).document(taskId);
+        db.runTransaction((Transaction.Function<Integer>) tx -> {
+            DocumentSnapshot d = tx.get(ref);
+            if (!d.exists()) return TX_MISSING;
+            String owner = d.getString("assigneeUid");
+            if (owner != null && !owner.isEmpty()) return TX_REFUSED;
+            String status = d.getString("status");
+            // 담당과 상태를 한 번에 바꾼다. 따로 쓰면 사이에서 실패할 때 둘이 어긋난다
+            tx.update(ref, "assigneeUid", uid, "status", "대기".equals(status) ? "진행" : status);
+            return TX_OK;
+        }).addOnSuccessListener(code -> {
+            if (code == TX_OK) cb.onResult(null);
+            else cb.onError(new RepoException(code == TX_MISSING ? R.string.err_task_missing : R.string.err_task_taken));
+        }).addOnFailureListener(e -> cb.onError(asRepo(e)));
+    }
+
+    /** 내 업무만 내려놓을 수 있다. 확인과 쓰기를 한 묶음으로 한다 */
+    void releaseTask(String teamId, String taskId, String uid, RepoCallback<Void> cb) {
+        com.google.firebase.firestore.DocumentReference ref = tasks(teamId).document(taskId);
+        db.runTransaction((Transaction.Function<Integer>) tx -> {
+            DocumentSnapshot d = tx.get(ref);
+            if (!d.exists() || !uid.equals(d.getString("assigneeUid"))) return TX_REFUSED;
+            tx.update(ref, "assigneeUid", "", "status", "대기");
+            return TX_OK;
+        }).addOnSuccessListener(code -> {
+            if (code == TX_OK) cb.onResult(null);
+            else cb.onError(new RepoException(R.string.err_not_my_task));
+        }).addOnFailureListener(e -> cb.onError(asRepo(e)));
+    }
+
+    void updateTaskStatus(String teamId, String taskId, String status, RepoCallback<Void> cb) {
+        tasks(teamId).document(taskId).update("status", status)
+                .addOnSuccessListener(v -> cb.onResult(null))
+                .addOnFailureListener(e -> cb.onError(missingOr(e, R.string.err_task_missing)));
+    }
+
+    void loadSlots(String teamId, List<String> phaseOrder, RepoCallback<List<Slot>> cb) {
+        slots(teamId).get()
+                .addOnSuccessListener(snap -> {
+                    List<Slot> out = new ArrayList<>();
+                    for (DocumentSnapshot d : snap.getDocuments()) {
+                        Slot s = toSlot(d);
+                        if (s != null) out.add(s);
+                    }
+                    // 미배치("")가 맨 앞, 그다음 단계 순서, 같은 단계 안에서는 order
+                    Collections.sort(out, (a, b) -> {
+                        int pa = a.phase.isEmpty() ? -1 : phaseOrder.indexOf(a.phase);
+                        int pb = b.phase.isEmpty() ? -1 : phaseOrder.indexOf(b.phase);
+                        return pa != pb ? Integer.compare(pa, pb) : Integer.compare(a.order, b.order);
+                    });
+                    cb.onResult(out);
+                })
+                .addOnFailureListener(e -> cb.onError(asRepo(e)));
+    }
+
+    void placeSlot(String teamId, String slotId, String phase, int order, RepoCallback<Void> cb) {
+        slots(teamId).document(slotId).update("phase", phase, "order", order)
+                .addOnSuccessListener(v -> cb.onResult(null))
+                .addOnFailureListener(e -> cb.onError(missingOr(e, R.string.err_slot_missing)));
+    }
+
+    /** 칸을 채우고 "…님이 ○○을 올렸어요" 소식을 한 묶음으로 쓴다. 소식 글은 칸 제목이 있어야 만들 수 있어 body 를 함수로 받는다 */
+    void saveSlotLink(String teamId, String slotId, String linkUrl, String uid,
+                      Function<String, String> bodyOf, RepoCallback<Void> cb) {
+        com.google.firebase.firestore.DocumentReference ref = slots(teamId).document(slotId);
+        ref.get().addOnSuccessListener(d -> {
+            if (!d.exists()) { cb.onError(new RepoException(R.string.err_slot_missing)); return; }
+            String title = d.getString("title");
+            WriteBatch b = db.batch();
+            b.update(ref, "linkUrl", linkUrl, "assigneeUid", uid, "filledAt", Timestamp.now());
+            Notice n = newNotice(teamId, "문서등록", "", bodyOf.apply(title == null ? "" : title), uid, "");
+            b.set(notices(teamId).document(n.noticeId), n);
+            b.commit()
+                    .addOnSuccessListener(v -> cb.onResult(null))
+                    .addOnFailureListener(e -> cb.onError(asRepo(e)));
+        }).addOnFailureListener(e -> cb.onError(asRepo(e)));
+    }
+
+    /** 비운 칸에 옛 사람 · 날짜가 남으면 "누가 채웠다"로 잘못 보이므로 함께 지운다 */
+    void clearSlotLink(String teamId, String slotId, RepoCallback<Void> cb) {
+        slots(teamId).document(slotId).update("linkUrl", "", "assigneeUid", "", "filledAt", null)
+                .addOnSuccessListener(v -> cb.onResult(null))
+                .addOnFailureListener(e -> cb.onError(missingOr(e, R.string.err_slot_missing)));
+    }
+
+    private Exception missingOr(@NonNull Exception e, @StringRes int missing) {
+        if (e instanceof FirebaseFirestoreException
+                && ((FirebaseFirestoreException) e).getCode() == FirebaseFirestoreException.Code.NOT_FOUND) {
+            return new RepoException(missing);
+        }
+        return asRepo(e);
+    }
+
+    // ───────────────────────── 회의 · 소식 · 팀장 (③) ─────────────────────────
+
+    private com.google.firebase.firestore.CollectionReference polls(String teamId) {
+        return db.collection("teams").document(teamId).collection("polls");
+    }
+
+    private com.google.firebase.firestore.CollectionReference notices(String teamId) {
+        return db.collection("teams").document(teamId).collection("notices");
+    }
+
+    private com.google.firebase.firestore.CollectionReference leaderVotes(String teamId) {
+        return db.collection("teams").document(teamId).collection("leaderVotes");
+    }
+
+    // 팀에는 회의 투표가 하나뿐이다. 문서 ID를 고정해 두 사람이 동시에 시작해도 하나만 생기게 한다
+    private static final String POLL_ID = "main";
+
+    private static MeetingPoll toPoll(DocumentSnapshot d) {
+        MeetingPoll p = d.toObject(MeetingPoll.class);
+        if (p == null) return null;
+        p.pollId = d.getId();
+        if (p.confirmedSlot == null) p.confirmedSlot = "";
+        return p;
+    }
+
+    void loadPoll(String teamId, RepoCallback<MeetingPoll> cb) {
+        polls(teamId).document(POLL_ID).get()
+                .addOnSuccessListener(d -> cb.onResult(d.exists() ? toPoll(d) : null))
+                .addOnFailureListener(e -> cb.onError(asRepo(e)));
+    }
+
+    /** 이미 있으면 그것을 돌려준다 */
+    void createPoll(String teamId, String title, RepoCallback<MeetingPoll> cb) {
+        com.google.firebase.firestore.DocumentReference ref = polls(teamId).document(POLL_ID);
+        db.runTransaction((Transaction.Function<MeetingPoll>) tx -> {
+            DocumentSnapshot d = tx.get(ref);
+            if (d.exists()) return toPoll(d);
+            MeetingPoll p = new MeetingPoll();
+            p.title = title;
+            p.from = Timestamp.now();
+            p.to = new Timestamp(new Date(System.currentTimeMillis() + 7L * 24 * 60 * 60 * 1000));
+            p.minutes = 60;
+            p.confirmedSlot = "";
+            tx.set(ref, p);
+            p.pollId = POLL_ID;
+            return p;
+        }).addOnSuccessListener(cb::onResult).addOnFailureListener(e -> cb.onError(asRepo(e)));
+    }
+
+    private static Map<String, List<String>> toVotes(QuerySnapshot snap) {
+        Map<String, List<String>> out = new LinkedHashMap<>();
+        for (DocumentSnapshot d : snap.getDocuments()) {
+            @SuppressWarnings("unchecked")
+            List<String> keys = (List<String>) d.get("slotKeys");
+            out.put(d.getId(), keys == null ? new ArrayList<String>() : new ArrayList<>(keys));
+        }
+        return out;
+    }
+
+    void loadVotes(String teamId, String pollId, RepoCallback<Map<String, List<String>>> cb) {
+        polls(teamId).document(pollId).collection("votes").get()
+                .addOnSuccessListener(snap -> cb.onResult(toVotes(snap)))
+                .addOnFailureListener(e -> cb.onError(asRepo(e)));
+    }
+
+    /** 다른 사람이 누르면 바로 내 화면에 반영되도록 스냅샷 리스너를 건다 */
+    Subscription listenVotes(String teamId, String pollId, RepoCallback<Map<String, List<String>>> cb) {
+        ListenerRegistration reg = polls(teamId).document(pollId).collection("votes")
+                .addSnapshotListener((snap, e) -> {
+                    if (e != null) { cb.onError(asRepo(e)); return; }
+                    if (snap != null) cb.onResult(toVotes(snap));
+                });
+        return reg::remove;
+    }
+
+    /** 내 표를 한 번에 덮어쓴다 ([저장하기]) */
+    void saveMySlots(String teamId, String pollId, String uid, List<String> slotKeys, RepoCallback<Void> cb) {
+        Map<String, Object> data = new HashMap<>();
+        data.put("slotKeys", slotKeys);
+        polls(teamId).document(pollId).collection("votes").document(uid).set(data)
+                .addOnSuccessListener(v -> cb.onResult(null))
+                .addOnFailureListener(e -> cb.onError(asRepo(e)));
+    }
+
+    /** 팀장만 확정한다. 확정과 "회의확정" 소식을 한 묶음으로 쓴다 */
+    void confirmMeeting(String teamId, String pollId, String slotKey, String uid, RepoCallback<Void> cb) {
+        db.collection("teams").document(teamId).get().addOnSuccessListener(team -> {
+            if (!uid.equals(team.getString("leaderUid"))) { cb.onError(new RepoException(R.string.err_leader_only)); return; }
+            com.google.firebase.firestore.DocumentReference ref = polls(teamId).document(pollId);
+            ref.get().addOnSuccessListener(poll -> {
+                if (!poll.exists()) { cb.onError(new RepoException(R.string.err_poll_missing)); return; }
+                String[] p = slotKey.split("-");
+                WriteBatch b = db.batch();
+                b.update(ref, "confirmedSlot", slotKey);
+                Notice n = newNotice(teamId, "회의확정", "", "회의가 " + p[0] + "요일 " + p[1] + "시로 정해졌어요", uid, "");
+                b.set(notices(teamId).document(n.noticeId), n);
+                b.commit()
+                        .addOnSuccessListener(v -> cb.onResult(null))
+                        .addOnFailureListener(e -> cb.onError(asRepo(e)));
+            }).addOnFailureListener(e -> cb.onError(asRepo(e)));
+        }).addOnFailureListener(e -> cb.onError(asRepo(e)));
+    }
+
+    private Notice newNotice(String teamId, String type, String targetUid, String body, String senderUid, String refId) {
+        Notice n = new Notice();
+        n.noticeId = notices(teamId).document().getId();
+        n.teamId = teamId;
+        n.type = type;
+        n.targetUid = targetUid == null ? "" : targetUid;
+        n.senderUid = senderUid == null ? "" : senderUid;
+        n.refId = refId == null ? "" : refId;
+        n.readBy = new ArrayList<>();
+        n.body = body;
+        n.createdAt = Timestamp.now();
+        return n;
+    }
+
+    private static Notice toNotice(DocumentSnapshot d) {
+        Notice n = d.toObject(Notice.class);
+        if (n == null) return null;
+        n.noticeId = d.getId();
+        if (n.targetUid == null) n.targetUid = "";
+        if (n.senderUid == null) n.senderUid = "";
+        if (n.refId == null) n.refId = "";
+        if (n.readBy == null) n.readBy = new ArrayList<>();
+        return n;
+    }
+
+    /** 팀 전체 소식과 나에게 온 소식만 남기고, 오래된 것이 앞에 오게(대화 흐름 순서) 한다 */
+    private static List<Notice> visibleNotices(QuerySnapshot snap, String uid) {
+        List<Notice> out = new ArrayList<>();
+        for (DocumentSnapshot d : snap.getDocuments()) {
+            Notice n = toNotice(d);
+            if (n != null && n.createdAt != null && (n.targetUid.isEmpty() || n.targetUid.equals(uid))) out.add(n);
+        }
+        Collections.sort(out, (a, b) -> a.createdAt.compareTo(b.createdAt));
+        return out;
+    }
+
+    void loadNotices(String teamId, String uid, RepoCallback<List<Notice>> cb) {
+        notices(teamId).get()
+                .addOnSuccessListener(snap -> cb.onResult(visibleNotices(snap, uid)))
+                .addOnFailureListener(e -> cb.onError(asRepo(e)));
+    }
+
+    Subscription listenNotices(String teamId, String uid, RepoCallback<List<Notice>> cb) {
+        ListenerRegistration reg = notices(teamId).addSnapshotListener((snap, e) -> {
+            if (e != null) { cb.onError(asRepo(e)); return; }
+            if (snap != null) cb.onResult(visibleNotices(snap, uid));
+        });
+        return reg::remove;
+    }
+
+    /** 내 모든 팀의 소식을 모아 최신이 앞에 오게 한다 (알림함) */
+    void loadMyNotices(String uid, List<String> teamIds, RepoCallback<List<Notice>> cb) {
+        if (teamIds.isEmpty()) { cb.onResult(new ArrayList<>()); return; }
+        final List<Notice> all = new ArrayList<>();
+        final int[] pending = {teamIds.size()};
+        final boolean[] failed = {false};
+        for (String teamId : teamIds) {
+            notices(teamId).get().addOnSuccessListener(snap -> {
+                all.addAll(visibleNotices(snap, uid));
+                if (--pending[0] == 0 && !failed[0]) {
+                    Collections.sort(all, (a, b) -> b.createdAt.compareTo(a.createdAt));
+                    cb.onResult(all);
+                }
+            }).addOnFailureListener(e -> {
+                if (!failed[0]) { failed[0] = true; cb.onError(asRepo(e)); }
+            });
+        }
+    }
+
+    void addNotice(String teamId, Notice in, String uid, RepoCallback<Void> cb) {
+        Notice n = newNotice(teamId, in.type, in.targetUid, in.body,
+                in.senderUid == null || in.senderUid.isEmpty() ? uid : in.senderUid, in.refId);
+        notices(teamId).document(n.noticeId).set(n)
+                .addOnSuccessListener(v -> cb.onResult(null))
+                .addOnFailureListener(e -> cb.onError(asRepo(e)));
+    }
+
+    void markNoticeRead(String teamId, String noticeId, String uid, RepoCallback<Void> cb) {
+        notices(teamId).document(noticeId).update("readBy", FieldValue.arrayUnion(uid))
+                .addOnSuccessListener(v -> cb.onResult(null))
+                .addOnFailureListener(e -> cb.onError(missingOr(e, R.string.err_notice_missing)));
+    }
+
+    void voteLeader(String teamId, String voterUid, String candidateUid, RepoCallback<Void> cb) {
+        Map<String, Object> data = new HashMap<>();
+        data.put("candidateUid", candidateUid);
+        leaderVotes(teamId).document(voterUid).set(data)
+                .addOnSuccessListener(v -> cb.onResult(null))
+                .addOnFailureListener(e -> cb.onError(asRepo(e)));
+    }
+
+    void loadLeaderVotes(String teamId, RepoCallback<Map<String, String>> cb) {
+        leaderVotes(teamId).get()
+                .addOnSuccessListener(snap -> {
+                    Map<String, String> out = new HashMap<>();
+                    for (DocumentSnapshot d : snap.getDocuments()) {
+                        String c = d.getString("candidateUid");
+                        if (c != null) out.put(d.getId(), c);
+                    }
+                    cb.onResult(out);
+                })
+                .addOnFailureListener(e -> cb.onError(asRepo(e)));
+    }
+
+    /** 재선출 — 표를 모두 지운다. 팀장은 새로 확정될 때까지 그대로 둔다 */
+    void resetLeaderVotes(String teamId, RepoCallback<Void> cb) {
+        leaderVotes(teamId).get().addOnSuccessListener(snap -> {
+            WriteBatch b = db.batch();
+            for (DocumentSnapshot d : snap.getDocuments()) b.delete(d.getReference());
+            b.commit()
+                    .addOnSuccessListener(v -> cb.onResult(null))
+                    .addOnFailureListener(e -> cb.onError(asRepo(e)));
+        }).addOnFailureListener(e -> cb.onError(asRepo(e)));
+    }
+
+    /** 팀장 자리 · 모든 팀원의 역할 · "팀장확정" 소식을 한 묶음으로 바꾼다 (한 팀에 팀장은 한 명) */
+    void setLeader(String teamId, String uid, String senderUid, RepoCallback<Void> cb) {
+        db.collection("teams").document(teamId).collection("members").get().addOnSuccessListener(snap -> {
+            String name = null;
+            for (DocumentSnapshot d : snap.getDocuments()) if (d.getId().equals(uid)) name = d.getString("name");
+            if (name == null) { cb.onError(new RepoException(R.string.err_member_missing)); return; }
+            WriteBatch b = db.batch();
+            b.update(db.collection("teams").document(teamId), "leaderUid", uid);
+            for (DocumentSnapshot d : snap.getDocuments()) b.update(d.getReference(), "role", d.getId().equals(uid) ? "팀장" : "팀원");
+            Notice n = newNotice(teamId, "팀장확정", "", name + "님이 팀장이 되었어요", senderUid, "");
+            b.set(notices(teamId).document(n.noticeId), n);
+            b.commit()
+                    .addOnSuccessListener(v -> cb.onResult(null))
+                    .addOnFailureListener(e -> cb.onError(asRepo(e)));
+        }).addOnFailureListener(e -> cb.onError(asRepo(e)));
+    }
+
     // ───────────────────────── 거울과 오류 ─────────────────────────
 
     private void mirrorUser(User u) {
@@ -268,7 +723,7 @@ final class RealBackend {
 
     /**
      * Firestore에서 읽은 팀을 가짜 쪽에도 둔다. 없으면 새로 만들고(업무 틀은 이 폰에서만 보인다 — ③을 옮기면 사라질 임시),
-     * 있으면 팀 정보만 갱신한다. 팀장은 ⑤를 옮길 때까지 가짜 쪽에서만 바뀌므로 서버 값이 비어 있으면 로컬 값을 지킨다.
+     * 있으면 팀 정보만 갱신한다.
      */
     private Team mirrorTeam(DocumentSnapshot doc) {
         Team t = doc.toObject(Team.class);
@@ -279,7 +734,6 @@ final class RealBackend {
         if (box == null) {
             repo.mirrorNewTeam(t);
         } else {
-            if (t.leaderUid.isEmpty()) t.leaderUid = box.team.leaderUid;
             box.team = t;
         }
         return t;

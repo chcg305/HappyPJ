@@ -1,5 +1,6 @@
 package com.kookmin.happyproject.doc;
 
+import android.app.Dialog;
 import android.content.ActivityNotFoundException;
 import android.content.Intent;
 import android.net.Uri;
@@ -41,13 +42,16 @@ import java.util.Map;
  * 문서 탭 — S-11 단계별 제출판.  담당 : 이슬롬벡
  *
  * 뼈대(11/2): 미배치 줄 · 단계별 칸 3열 · 칸 채우기(링크) · 채운 칸 열기/바꾸기/비우기 · 미배치 칸을 단계로 옮기기 · 새 단계.
- * 칸 채우기 시트는 지금 AlertDialog 다. TODO(문서 담당) 목업 3쪽 시트 모양, 빈 단계 접기(F-12), 끌어서 옮기기(F-10),
- * S-12 공유로 받기(ShareReceiveActivity, 매니페스트는 박재현)
+ * 11/3: 칸 채우기를 목업 3쪽 시트(SlotFillSheet)로, 빈 단계 접기 · 펴기(F-12 · F-13).
+ * TODO(문서 담당) 끌어서 옮기기(F-10), S-12 공유로 받기(ShareReceiveActivity, 매니페스트는 박재현)
  */
 public class DocFragment extends Fragment {
 
     private int generation;
-    private AlertDialog activeDialog;
+    // AlertDialog(새 단계 · 단계 고르기)와 칸 채우기 시트를 같은 자리에 둔다 — onStop 에서 무엇이든 닫으려고
+    private Dialog activeDialog;
+    // 사용자가 편 빈 단계. 화면을 나가면 잊는다 (F-13)
+    private final java.util.Set<String> expanded = new java.util.HashSet<>();
     private String teamId;
     private Team team;
     private final Map<String, Task> tasks = new HashMap<>();
@@ -83,6 +87,7 @@ public class DocFragment extends Fragment {
             @Override public void onSlot(Slot s) { openSlot(s); }
             @Override public void onSlotLong(Slot s) { askPhaseToPlace(s); }
             @Override public void onNewPhase() { askNewPhase(); }
+            @Override public void onTogglePhase(String phase) { togglePhase(phase); }
         });
         GridLayoutManager glm = new GridLayoutManager(getContext(), 3);
         glm.setSpanSizeLookup(adapter.spanLookup());
@@ -110,7 +115,12 @@ public class DocFragment extends Fragment {
         return isAdded() && getView() != null && gen == generation;
     }
 
-    private void showDialog(AlertDialog dialog) {
+    @Override public void onDestroyView() {
+        expanded.clear();
+        super.onDestroyView();
+    }
+
+    private void showDialog(Dialog dialog) {
         activeDialog = dialog;
         dialog.show();
     }
@@ -179,8 +189,18 @@ public class DocFragment extends Fragment {
         }
         for (String p : phases) {
             List<Slot> list = inPhase(p);
-            String label = list.isEmpty() ? getString(R.string.doc_empty_phase_format, p) : p;
-            items.add(SlotBoardAdapter.Item.label(label));
+            int filledInPhase = 0;
+            for (Slot s : list) if (SlotFillSheet.isFilled(s)) filledInPhase++;
+            // F-12: 채운 칸이 0인 단계(칸이 0개인 단계 포함)는 한 줄로 접는다.
+            // F-13: 누르면 펴고, 펴 둔 단계는 라벨을 눌러 다시 접는다. 채운 칸이 있는 단계는 접지 않는다
+            if (filledInPhase == 0 && !expanded.contains(p)) {
+                items.add(SlotBoardAdapter.Item.folded(
+                        getString(R.string.doc_phase_folded_format, p, list.size()), p));
+                continue;
+            }
+            items.add(filledInPhase == 0
+                    ? SlotBoardAdapter.Item.toggleLabel(getString(R.string.doc_phase_open_format, p), p)
+                    : SlotBoardAdapter.Item.label(p));
             for (Slot s : list) items.add(SlotBoardAdapter.Item.slot(s));
         }
         items.add(SlotBoardAdapter.Item.newPhase(getString(R.string.doc_btn_new_phase)));
@@ -199,47 +219,26 @@ public class DocFragment extends Fragment {
         return out;
     }
 
-    /** F-15 · F-20: 빈 칸은 바로 링크 입력, 채운 칸은 열기 · 바꾸기 */
+    /** F-15 · F-20: 빈 칸 · 미배치 칸 · 채운 칸 모두 칸 채우기 시트. 무엇을 보일지는 시트가 칸 상태로 정한다 */
     private void openSlot(Slot s) {
-        boolean filled = s.linkUrl != null && !s.linkUrl.isEmpty();
-        if (!filled) { askLink(s, ""); return; }
-        showDialog(new AlertDialog.Builder(requireContext())
-                .setTitle(getString(R.string.doc_filled_title_format, s.title))
-                .setMessage(s.linkUrl)
-                .setPositiveButton(R.string.doc_btn_open, (d, w) -> openLink(s.linkUrl))
-                .setNeutralButton(R.string.doc_btn_change, (d, w) -> askLink(s, s.linkUrl))
-                .setNegativeButton(R.string.doc_btn_cancel, null)
-                .create());
+        final int gen = generation;
+        SlotFillSheet sheet = new SlotFillSheet(requireContext(), teamId, s, new SlotFillSheet.Listener() {
+            @Override public void onDone(boolean cleared) {
+                // F-19: 저장이 끝나면 제출판을 다시 읽어 그린다. 화면이 이미 없으면 하지 않는다
+                if (!alive(gen)) return;
+                toast(getString(cleared ? R.string.doc_cleared : R.string.doc_saved));
+                loadAll();
+            }
+            @Override public String errorText(Exception e) { return Ui.errorText(requireContext(), e); }
+            @Override public void onOpen(String url) { openLink(url); }
+        });
+        showDialog(sheet.dialog());
     }
 
-    /** F-17 · F-18 · F-22: http(s) 만 받는다. 바꾸기에서 비우고 저장하면 칸을 비운다 */
-    private void askLink(Slot s, String current) {
-        EditText et = new EditText(requireContext());
-        et.setHint(R.string.doc_sheet_hint);
-        et.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
-        et.setText(current);
-        et.setTextAppearance(R.style.Text_Body);
-        AlertDialog dialog = new AlertDialog.Builder(requireContext())
-                .setTitle(getString(R.string.doc_sheet_title_format, s.title))
-                .setMessage(R.string.doc_sheet_desc)
-                .setView(padded(et))
-                .setPositiveButton(R.string.doc_sheet_btn_save, null)
-                .setNegativeButton(R.string.doc_btn_cancel, null)
-                .create();
-        showDialog(dialog);
-        // 검증·저장이 실패해도 링크를 다시 쓸 수 있게 입력 창을 유지한다 (F-18, F-19).
-        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
-            String link = et.getText().toString().trim();
-            boolean clear = link.isEmpty() && !current.isEmpty();
-            if (!clear && !link.startsWith("http://") && !link.startsWith("https://")) {
-                toast(getString(R.string.doc_bad_link));
-                return;
-            }
-            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(false);
-            RepoCallback<Void> callback = dialogAfter(dialog, clear ? R.string.doc_cleared : R.string.doc_saved);
-            if (clear) FirestoreRepo.get().clearSlotLink(teamId, s.slotId, callback);
-            else FirestoreRepo.get().saveSlotLink(teamId, s.slotId, link, callback);
-        });
+    /** F-13: 접힌 줄을 누르면 펴고, 펴 둔 단계의 라벨을 누르면 다시 접는다. 다시 읽지 않고 그리기만 한다 */
+    private void togglePhase(String phase) {
+        if (!expanded.remove(phase)) expanded.add(phase);
+        if (team != null) render();
     }
 
     /** 끌기(F-10) 대신 쓰는 1차 대안: 단계를 고르면 그 단계 맨 뒤로 (F-11 의 order 규칙) */
@@ -310,7 +309,8 @@ public class DocFragment extends Fragment {
         try {
             startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url)));
         } catch (ActivityNotFoundException e) {
-            toast(getString(R.string.doc_bad_link));
+            // 주소가 틀린 게 아니라 열 앱이 없는 것이다 (AOSP 에뮬레이터에는 브라우저가 없을 수 있다)
+            toast(getString(R.string.doc_open_fail));
         }
     }
 

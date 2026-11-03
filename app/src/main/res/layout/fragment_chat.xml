@@ -36,13 +36,6 @@
                 android:layout_marginStart="8dp"
                 android:textColor="@color/sub" />
 
-            <!-- 목업의 ▾. 프로젝트 전환 메뉴는 몸통(S-17)이 붙이므로 여기선 모양만 -->
-            <TextView
-                style="@style/Text.Label"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginStart="6dp"
-                android:text="@string/caret_down" />
         </LinearLayout>
 
         <TextView

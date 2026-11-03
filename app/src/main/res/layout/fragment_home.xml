@@ -1,130 +1,68 @@
 <?xml version="1.0" encoding="utf-8"?>
-<ScrollView
-    xmlns:android="http://schemas.android.com/apk/res/android"
-    android:layout_width="match_parent"
-    android:layout_height="match_parent"
-    android:background="@color/bg"
-    android:fitsSystemWindows="true">
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="match_parent"
+    android:orientation="vertical" android:background="@color/bg"
+    android:fitsSystemWindows="true" android:padding="@dimen/screen_margin">
 
-    <LinearLayout
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:orientation="vertical"
-        android:padding="16dp">
+    <TextView style="@style/Text.ScreenTitle"
+        android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:text="@string/home_title" />
 
-        <TextView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:text="@string/home_title"
-            android:textSize="@dimen/text_screen_title"
-            android:textStyle="bold"
-            android:textColor="@color/ink" />
+    <androidx.appcompat.widget.AppCompatButton
+        android:id="@+id/btnCreateProject" style="@style/Button.Tonal"
+        android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:layout_marginTop="@dimen/gap_inline" android:text="@string/home_create_project" />
 
-        <!-- D-day · 진행률 카드 -->
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="12dp"
-            android:background="@drawable/bg_card"
-            android:orientation="vertical"
-            android:padding="16dp">
+    <androidx.appcompat.widget.AppCompatButton
+        android:id="@+id/btnJoinProject" style="@style/Button.Outline"
+        android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:layout_marginTop="@dimen/card_gap" android:text="@string/home_join_project" />
 
-            <TextView
-                android:id="@+id/tvDday"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:textSize="@dimen/text_card_title"
-                android:textStyle="bold"
-                android:textColor="@color/ink" />
+    <FrameLayout android:layout_width="match_parent" android:layout_height="0dp"
+        android:layout_weight="1" android:layout_marginTop="@dimen/gap_inline">
+        <ProgressBar android:id="@+id/progressHome"
+            android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:layout_gravity="center" />
 
-            <TextView
-                android:id="@+id/tvProgress"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="4dp"
-                android:textSize="@dimen/text_body"
-                android:textColor="@color/sub" />
+        <LinearLayout android:id="@+id/llHomeError"
+            android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:layout_gravity="center" android:orientation="vertical"
+            android:gravity="center" android:visibility="gone">
+            <TextView android:id="@+id/tvErrorHome" style="@style/Text.Body"
+                android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:gravity="center" />
+            <androidx.appcompat.widget.AppCompatButton
+                android:id="@+id/btnRetryHome" style="@style/Button.Outline"
+                android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:layout_marginTop="@dimen/card_gap" android:text="@string/btn_retry" />
         </LinearLayout>
 
-        <!-- 로딩 / 빈 화면 / 오류 상태 -->
-        <ProgressBar
-            android:id="@+id/progressHome"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="16dp"
-            android:layout_gravity="center_horizontal" />
-
-        <TextView
-            android:id="@+id/tvErrorHome"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="16dp"
-            android:text="@string/error_generic"
-            android:textColor="@color/late"
-            android:textSize="@dimen/text_body"
-            android:visibility="gone" />
-
-        <androidx.appcompat.widget.AppCompatButton
-            android:id="@+id/btnRetryHome"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="8dp"
-            android:text="@string/btn_retry"
-            android:visibility="gone" />
-
-        <!-- 확인해 주세요 -->
-        <TextView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="20dp"
-            android:text="@string/home_section_check"
-            android:textSize="@dimen/text_section"
-            android:textStyle="bold"
-            android:textColor="@color/ink" />
-
-        <TextView
-            android:id="@+id/tvEmptyDelay"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="8dp"
-            android:text="@string/home_empty_delay"
-            android:textColor="@color/muted"
-            android:textSize="@dimen/text_body"
-            android:visibility="gone" />
-
-        <androidx.recyclerview.widget.RecyclerView
-            android:id="@+id/rvDelayRequests"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="8dp"
-            android:nestedScrollingEnabled="false" />
-
-        <!-- 오늘 할 일 -->
-        <TextView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="20dp"
-            android:text="@string/home_section_today_tasks"
-            android:textSize="@dimen/text_section"
-            android:textStyle="bold"
-            android:textColor="@color/ink" />
-
-        <TextView
-            android:id="@+id/tvEmptyTasks"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="8dp"
-            android:text="@string/home_empty_tasks"
-            android:textColor="@color/muted"
-            android:textSize="@dimen/text_body"
-            android:visibility="gone" />
-
-        <androidx.recyclerview.widget.RecyclerView
-            android:id="@+id/rvTasks"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="8dp"
-            android:nestedScrollingEnabled="false" />
-
-    </LinearLayout>
-</ScrollView>
+        <ScrollView android:id="@+id/llHomeContent"
+            android:layout_width="match_parent" android:layout_height="match_parent"
+            android:visibility="gone">
+            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:orientation="vertical">
+                <TextView android:id="@+id/tvProjectCount" style="@style/Text.Caption"
+                    android:layout_width="match_parent" android:layout_height="wrap_content"
+                    android:layout_marginBottom="@dimen/card_gap" android:textColor="@color/muted" />
+                <LinearLayout android:id="@+id/llHomeEmpty" style="@style/Card"
+                    android:layout_width="match_parent" android:layout_height="wrap_content"
+                    android:orientation="vertical" android:visibility="gone">
+                    <TextView style="@style/Text.CardTitle"
+                        android:layout_width="match_parent" android:layout_height="wrap_content"
+                        android:text="@string/home_empty_title" />
+                    <TextView style="@style/Text.Caption"
+                        android:layout_width="match_parent" android:layout_height="wrap_content"
+                        android:layout_marginTop="@dimen/card_gap" android:text="@string/home_empty_body" />
+                </LinearLayout>
+                <androidx.recyclerview.widget.RecyclerView android:id="@+id/rvProjects"
+                    android:layout_width="match_parent" android:layout_height="wrap_content"
+                    android:nestedScrollingEnabled="false" />
+                <TextView android:id="@+id/tvHomeGuide" style="@style/Text.Caption"
+                    android:layout_width="match_parent" android:layout_height="wrap_content"
+                    android:layout_marginTop="@dimen/card_gap" android:textColor="@color/muted"
+                    android:text="@string/home_guide" />
+            </LinearLayout>
+        </ScrollView>
+    </FrameLayout>
+</LinearLayout>

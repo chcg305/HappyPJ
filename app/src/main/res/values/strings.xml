@@ -9,20 +9,33 @@
     <string name="tab_schedule">일정</string>
 
     <!-- 홈 -->
-    <string name="home_title">홈</string>
+    <string name="home_title">내 프로젝트</string>
     <string name="home_dday_format">D-%d</string>
-    <string name="home_dday_today">D-day</string>
+    <string name="home_dday_today">오늘</string>
     <string name="home_dday_over">D+%d</string>
-    <string name="home_progress_format">진행률 %1$d%%</string>
-    <string name="home_section_check">확인해 주세요</string>
-    <string name="home_section_today_tasks">오늘 할 일</string>
-    <string name="home_empty_delay">아직 확인할 요청이 없어요</string>
-    <string name="home_empty_tasks">오늘 할 일이 없어요</string>
-    <string name="home_delay_title">%1$s님의 기한 조정 요청</string>
-    <string name="home_dday_unset">마감일 미정</string>
-    <string name="home_team_due_format">%1$s · %2$s</string>
-    <string name="home_task_sub_format">%1$s · %2$s</string>
-    <string name="home_delay_no_reason">사유 없이 날짜만 보냈어요</string>
+    <string name="home_dday_unset">—</string>
+    <string name="home_due_unset">마감일 미정</string>
+    <string name="home_create_project">＋ 새로운 프로젝트 생성</string>
+    <string name="home_join_project">초대 코드로 참여</string>
+    <string name="home_empty_title">아직 참여한 프로젝트가 없어요</string>
+    <string name="home_empty_body">새 프로젝트를 만들거나 팀장에게 받은 초대 코드로 들어가 보세요</string>
+    <string name="home_project_count">참여 중 %1$d</string>
+    <string name="home_current_project">보는 중</string>
+    <string name="home_project_meta">%1$s · %2$s</string>
+    <string name="home_member_count">%1$d명</string>
+    <string name="home_project_summary">업무 %1$d/%2$d 끝남 · 제출 %3$d/%4$d칸</string>
+    <string name="home_my_tasks">내 할 일 %1$d</string>
+    <string name="home_my_tasks_title">내 할 일</string>
+    <string name="home_task_choice">%1$s · %2$s</string>
+    <string name="home_task_due_unset">기한 미정</string>
+    <string name="home_guide">카드를 누르면 그 프로젝트로 들어가요. 대화 · 역할 · 문서 · 일정 탭이 모두 그 프로젝트를 보여 줘요.</string>
+    <string name="home_menu_title">프로젝트</string>
+    <string name="home_switch_project">프로젝트 바꾸기</string>
+    <string name="home_menu_meta">%1$s · %2$d명</string>
+    <string name="home_selected_mark">✓</string>
+    <string name="home_invite_members">＋ 팀원 초대</string>
+    <string name="home_invite_code">초대 코드 %1$s 복사 · 공유</string>
+    <string name="home_invite_copied">초대 코드를 복사했어요</string>
     <string name="error_generic">문제가 생겼어요</string>
     <string name="btn_retry">다시 시도</string>
 

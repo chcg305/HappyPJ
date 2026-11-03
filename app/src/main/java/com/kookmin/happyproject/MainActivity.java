@@ -2,20 +2,26 @@ package com.kookmin.happyproject;
 
 import android.content.Intent;
 import android.os.Bundle;
+import android.util.TypedValue;
+import android.view.View;
+import android.widget.TextView;
 
+import androidx.activity.OnBackPressedCallback;
+import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.fragment.app.Fragment;
 import androidx.fragment.app.FragmentManager;
 
 import com.google.android.material.bottomnavigation.BottomNavigationView;
 import com.kookmin.happyproject.auth.LoginActivity;
-import com.kookmin.happyproject.auth.TeamCreateActivity;
 import com.kookmin.happyproject.chat.ChatFragment;
 import com.kookmin.happyproject.data.CurrentProject;
 import com.kookmin.happyproject.data.FirestoreRepo;
 import com.kookmin.happyproject.data.RepoCallback;
 import com.kookmin.happyproject.doc.DocFragment;
 import com.kookmin.happyproject.home.HomeFragment;
+import com.kookmin.happyproject.home.ProjectMenuDialog;
 import com.kookmin.happyproject.model.Team;
 import com.kookmin.happyproject.role.RoleFragment;
 import com.kookmin.happyproject.schedule.ScheduleFragment;
@@ -26,6 +32,7 @@ import java.util.List;
 public class MainActivity extends AppCompatActivity {
 
     private BottomNavigationView bottomNav;
+    private OnBackPressedCallback backToHome;
     // 상태 저장 뒤에 도착한 화면 전환. 버리면 탭이 빈 채로 남으므로 화면이 다시 보일 때 붙인다
     private Fragment pending;
 
@@ -39,46 +46,82 @@ public class MainActivity extends AppCompatActivity {
             return;
         }
 
+        // 자식 화면이 나중에 등록한 뒤로 가기를 먼저 받도록 몸통을 먼저 등록한다.
+        backToHome = new OnBackPressedCallback(false) {
+            @Override public void handleOnBackPressed() {
+                bottomNav.setSelectedItemId(R.id.nav_home);
+            }
+        };
+        getOnBackPressedDispatcher().addCallback(this, backToHome);
+        getSupportFragmentManager().registerFragmentLifecycleCallbacks(
+                new FragmentManager.FragmentLifecycleCallbacks() {
+                    @Override public void onFragmentViewCreated(@NonNull FragmentManager fm,
+                            @NonNull Fragment fragment, @NonNull View view, @Nullable Bundle state) {
+                        bindProjectMenu(view);
+                    }
+                }, true);
+
         setContentView(R.layout.activity_main);
         bottomNav = findViewById(R.id.bottomNav);
         bottomNav.setOnItemSelectedListener(item -> {
-            int id = item.getItemId();
-            if (id == R.id.nav_home) showFragment(new HomeFragment());
-            else if (id == R.id.nav_chat) showFragment(new ChatFragment());
-            else if (id == R.id.nav_role) showFragment(new RoleFragment());
-            else if (id == R.id.nav_doc) showFragment(new DocFragment());
-            else if (id == R.id.nav_schedule) showFragment(new ScheduleFragment());
-            else return false;
+            Fragment fragment = fragmentForTab(item.getItemId());
+            if (fragment == null) return false;
+            backToHome.setEnabled(item.getItemId() != R.id.nav_home);
+            showFragment(fragment);
             return true;
         });
+        getSupportFragmentManager().setFragmentResultListener(ProjectMenuDialog.REQUEST_CHANGED,
+                this, (key, result) -> showFragment(fragmentForTab(bottomNav.getSelectedItemId())));
 
-        // 저장된 상태가 있어도 프래그먼트가 비어 있을 수 있다(첫 응답이 오기 전에 화면이 다시 만들어진 경우). 그래서 상태가 아니라 실제로 붙은 화면을 본다
+        // 저장된 상태보다 실제 화면을 본다. 첫 응답 전에 회전하면 저장된 화면이 없을 수 있다.
         if (getSupportFragmentManager().findFragmentById(R.id.fragmentContainer) == null) pickProjectThenShowHome();
     }
 
-    /**
-     * 네 탭은 "지금 보는 프로젝트" 하나만 다룬다. 그래서 탭을 열기 전에 그 값이 내 프로젝트 중 하나인지 맞춰 둔다.
-     * 나간 팀이나 다른 계정의 팀이 남아 있으면 탭마다 "프로젝트를 찾지 못했어요"가 뜨기 때문이다.
-     */
+    private Fragment fragmentForTab(int id) {
+        if (id == R.id.nav_home) return new HomeFragment();
+        if (id == R.id.nav_chat) return new ChatFragment();
+        if (id == R.id.nav_role) return new RoleFragment();
+        if (id == R.id.nav_doc) return new DocFragment();
+        if (id == R.id.nav_schedule) return new ScheduleFragment();
+        return null;
+    }
+
+    private void bindProjectMenu(View view) {
+        TextView name = view.findViewById(R.id.tvProjectName);
+        if (name == null) return;
+        // setText로 팀 이름이 바뀌어도 화살표는 남는다 (F-45).
+        name.setCompoundDrawablesRelativeWithIntrinsicBounds(0, 0, R.drawable.ic_caret_down, 0);
+        name.setCompoundDrawablePadding(getResources().getDimensionPixelSize(R.dimen.card_gap));
+        View row = (View) name.getParent();
+        TypedValue ripple = new TypedValue();
+        getTheme().resolveAttribute(android.R.attr.selectableItemBackground, ripple, true);
+        row.setBackgroundResource(ripple.resourceId);
+        row.setFocusable(true);
+        row.setContentDescription(getString(R.string.home_switch_project));
+        row.setOnClickListener(v -> {
+            FragmentManager fm = getSupportFragmentManager();
+            if (fm.isStateSaved() || fm.findFragmentByTag(ProjectMenuDialog.TAG) != null) return;
+            // 빠르게 두 번 눌러도 메뉴가 겹치지 않도록 즉시 등록한다.
+            new ProjectMenuDialog().showNow(fm, ProjectMenuDialog.TAG);
+        });
+    }
+
+    /** 나간 팀이나 다른 계정의 팀이 남아 있으면 내 목록의 첫 팀으로 맞춘다. */
     private void pickProjectThenShowHome() {
         FirestoreRepo.get().loadMyTeams(new RepoCallback<List<Team>>() {
-            @Override
-            public void onResult(List<Team> teams) {
-                if (teams.isEmpty()) {
-                    // TODO(홈 담당) v1.1 — 홈이 "프로젝트가 없어요" 빈 상태를 갖추면 여기서 팀 만들기로 보내지 않고 홈을 보여 준다
-                    go(TeamCreateActivity.class);
-                    return;
-                }
+            @Override public void onResult(List<Team> teams) {
+                if (isFinishing() || isDestroyed()) return;
                 String current = CurrentProject.get(MainActivity.this);
                 boolean stillMine = false;
-                for (Team t : teams) if (t.teamId.equals(current)) stillMine = true;
-                if (!stillMine) CurrentProject.set(MainActivity.this, teams.get(0).teamId);
-                showFragment(new HomeFragment());
+                for (Team team : teams) if (team.teamId.equals(current)) stillMine = true;
+                if (!stillMine) CurrentProject.set(MainActivity.this, teams.isEmpty() ? "" : teams.get(0).teamId);
+                // 응답을 기다리는 사이 다른 탭을 골랐다면 그 탭을 새 프로젝트로 연다.
+                showFragment(fragmentForTab(bottomNav.getSelectedItemId()));
             }
 
-            @Override
-            public void onError(Exception e) {
-                showFragment(new HomeFragment());
+            @Override public void onError(Exception e) {
+                if (isFinishing() || isDestroyed()) return;
+                if (bottomNav.getSelectedItemId() == R.id.nav_home) showFragment(new HomeFragment());
             }
         });
     }
@@ -86,6 +129,7 @@ public class MainActivity extends AppCompatActivity {
     @Override
     protected void onPostResume() {
         super.onPostResume();
+        if (bottomNav != null) backToHome.setEnabled(bottomNav.getSelectedItemId() != R.id.nav_home);
         if (pending != null) showFragment(pending);
     }
 
@@ -98,7 +142,7 @@ public class MainActivity extends AppCompatActivity {
 
     private void showFragment(Fragment fragment) {
         FragmentManager fm = getSupportFragmentManager();
-        if (isFinishing()) return;
+        if (isFinishing() || isDestroyed() || fragment == null) return;
         // 저장소 콜백은 나중에 오므로 그사이 상태가 저장됐을 수 있다. 그때 commit 하면 예외가 나니 미뤘다가 onPostResume 에서 붙인다
         if (fm.isStateSaved()) { pending = fragment; return; }
         pending = null;

@@ -1,43 +1,111 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- S-11 제출판 뼈대.  담당 : 이슬롬벡
+     머리(프로젝트 이름 · 제목 · 채운 칸 진행) / 격자: 미배치 줄 + 단계 라벨 + 칸 3열 + 새 단계 버튼
+     공통 Caption·좌우 여백으로 다른 탭과 같은 틀을 쓴다 (F-01, F-07, 마스터 6.5). -->
 <LinearLayout
     xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:background="@color/bg"
     android:fitsSystemWindows="true"
-    android:orientation="vertical"
-    android:padding="16dp">
-
-    <TextView
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:text="@string/doc_title"
-        android:textColor="@color/ink"
-        android:textSize="@dimen/text_screen_title"
-        android:textStyle="bold" />
+    android:orientation="vertical">
 
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="12dp"
-        android:background="@drawable/bg_card"
         android:orientation="vertical"
-        android:padding="16dp">
+        android:paddingStart="@dimen/screen_margin"
+        android:paddingTop="12dp"
+        android:paddingEnd="@dimen/screen_margin">
 
-        <TextView
+        <LinearLayout
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:text="@string/doc_card_title"
-            android:textColor="@color/ink"
-            android:textSize="@dimen/text_section"
-            android:textStyle="bold" />
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <View
+                android:layout_width="8dp"
+                android:layout_height="8dp"
+                android:background="@drawable/dot_primary" />
+
+            <TextView
+                android:id="@+id/tvProjectName"
+                style="@style/Text.Caption"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="8dp"
+                android:textColor="@color/sub" />
+        </LinearLayout>
 
         <TextView
+            style="@style/Text.ScreenTitle"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_marginTop="4dp"
-            android:text="@string/placeholder_wip"
-            android:textColor="@color/sub"
-            android:textSize="@dimen/text_body" />
+            android:layout_marginTop="6dp"
+            android:text="@string/doc_title" />
+
+        <TextView
+            android:id="@+id/tvFill"
+            style="@style/Text.Section"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="10dp"
+            android:textColor="@color/primary" />
+
+        <ProgressBar
+            android:id="@+id/pbFill"
+            style="@android:style/Widget.ProgressBar.Horizontal"
+            android:layout_width="match_parent"
+            android:layout_height="6dp"
+            android:layout_marginTop="6dp"
+            android:max="100"
+            android:progressBackgroundTint="@color/border"
+            android:progressTint="@color/primary" />
     </LinearLayout>
+
+    <FrameLayout
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1">
+
+        <androidx.recyclerview.widget.RecyclerView
+            android:id="@+id/rvBoard"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:clipToPadding="false"
+            android:padding="@dimen/screen_margin" />
+
+        <ProgressBar
+            android:id="@+id/progressDoc"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="center" />
+
+        <LinearLayout
+            android:id="@+id/llErrorDoc"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="center"
+            android:gravity="center"
+            android:orientation="vertical"
+            android:visibility="gone">
+
+            <TextView
+                style="@style/Text.Body"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="@string/doc_error" />
+
+            <androidx.appcompat.widget.AppCompatButton
+                android:id="@+id/btnRetryDoc"
+                style="@style/Button.Outline"
+                android:layout_width="wrap_content"
+                android:layout_height="@dimen/button_height"
+                android:layout_marginTop="12dp"
+                android:paddingStart="20dp"
+                android:paddingEnd="20dp"
+                android:text="@string/btn_retry" />
+        </LinearLayout>
+    </FrameLayout>
 </LinearLayout>

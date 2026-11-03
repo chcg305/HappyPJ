@@ -47,6 +47,7 @@
             android:visibility="gone" />
     </LinearLayout>
 
+    <!-- 요일·시각 뷰를 Java와 같은 ll 접두사로 찾아 격자를 구성한다 (F-13, AGENTS 5절). -->
     <ScrollView
         android:layout_width="match_parent"
         android:layout_height="0dp"
@@ -101,7 +102,7 @@
 
                     <!-- 요일 머리줄. 왼쪽 시각 열 폭만큼 비워 둔다 -->
                     <LinearLayout
-                        android:id="@+id/rowDays"
+                        android:id="@+id/llRowDays"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:orientation="horizontal"
@@ -114,7 +115,7 @@
                         android:orientation="horizontal">
 
                         <LinearLayout
-                            android:id="@+id/colHours"
+                            android:id="@+id/llColHours"
                             android:layout_width="36dp"
                             android:layout_height="wrap_content"
                             android:orientation="vertical" />

@@ -43,8 +43,14 @@ public class TeamInviteActivity extends AppCompatActivity {
         findViewById(R.id.btnStart).setOnClickListener(v -> goMain());
 
         FirestoreRepo.get().loadTeam(CurrentProject.get(this), new RepoCallback<Team>() {
-            @Override public void onResult(Team t) { team = t; bind(); loadMembers(); }
-            @Override public void onError(Exception e) { goMain(); }
+            @Override public void onResult(Team t) {
+                // 종료된 화면의 늦은 응답은 버린다 (홈 F-53, S-03).
+                if (isFinishing() || isDestroyed()) return;
+                team = t;
+                bind();
+                loadMembers();
+            }
+            @Override public void onError(Exception e) { if (!isFinishing() && !isDestroyed()) goMain(); }
         });
     }
 
@@ -88,6 +94,8 @@ public class TeamInviteActivity extends AppCompatActivity {
     private void loadMembers() {
         FirestoreRepo.get().loadMembers(team.teamId, new RepoCallback<List<Member>>() {
             @Override public void onResult(List<Member> ms) {
+                // 종료된 화면의 늦은 응답은 버린다 (홈 F-53, S-03).
+                if (isFinishing() || isDestroyed()) return;
                 LinearLayout box = findViewById(R.id.boxMembers);
                 box.removeAllViews();
                 for (Member m : ms) {

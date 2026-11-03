@@ -1,43 +1,113 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- 역할 탭 (v2 「③ 역할」).  담당 : 아이게림
+     위: 프로젝트 이름 + 제목 + 세그 4개 / 아래: 고른 세그의 화면이 flRoleContent 에 들어간다 -->
 <LinearLayout
     xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:background="@color/bg"
     android:fitsSystemWindows="true"
-    android:orientation="vertical"
-    android:padding="16dp">
-
-    <TextView
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:text="@string/role_title"
-        android:textColor="@color/ink"
-        android:textSize="@dimen/text_screen_title"
-        android:textStyle="bold" />
+    android:orientation="vertical">
 
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="12dp"
-        android:background="@drawable/bg_card"
         android:orientation="vertical"
-        android:padding="16dp">
+        android:paddingStart="@dimen/screen_margin"
+        android:paddingTop="12dp"
+        android:paddingEnd="@dimen/screen_margin">
 
-        <TextView
+        <!-- 프로젝트 이름. ▾ 는 그리지 않는다 (계약 5절, 프로젝트 전환은 몸통 S-17) -->
+        <LinearLayout
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:text="@string/role_card_title"
-            android:textColor="@color/ink"
-            android:textSize="@dimen/text_section"
-            android:textStyle="bold" />
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <View
+                android:layout_width="8dp"
+                android:layout_height="8dp"
+                android:background="@drawable/dot_primary" />
+
+            <TextView
+                android:id="@+id/tvProjectName"
+                style="@style/Text.Body"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="8dp"
+                android:textColor="@color/sub" />
+        </LinearLayout>
 
         <TextView
+            style="@style/Text.ScreenTitle"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_marginTop="4dp"
-            android:text="@string/placeholder_wip"
-            android:textColor="@color/sub"
-            android:textSize="@dimen/text_body" />
+            android:text="@string/role_title" />
+
+        <!-- 세그 — 고른 칸이 흰 알약으로 떠오른다 (bg_segment + bg_segment_item) -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:background="@drawable/bg_segment"
+            android:orientation="horizontal"
+            android:padding="4dp">
+
+            <TextView
+                android:id="@+id/tvSegSplit"
+                style="@style/Text.Body"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:background="@drawable/bg_segment_item"
+                android:gravity="center"
+                android:paddingTop="8dp"
+                android:paddingBottom="8dp"
+                android:text="@string/role_seg_split" />
+
+            <TextView
+                android:id="@+id/tvSegWorkload"
+                style="@style/Text.Body"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:background="@drawable/bg_segment_item"
+                android:gravity="center"
+                android:paddingTop="8dp"
+                android:paddingBottom="8dp"
+                android:text="@string/role_seg_workload" />
+
+            <TextView
+                android:id="@+id/tvSegProgress"
+                style="@style/Text.Body"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:background="@drawable/bg_segment_item"
+                android:gravity="center"
+                android:paddingTop="8dp"
+                android:paddingBottom="8dp"
+                android:text="@string/role_seg_progress" />
+
+            <TextView
+                android:id="@+id/tvSegLeader"
+                style="@style/Text.Body"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:background="@drawable/bg_segment_item"
+                android:gravity="center"
+                android:paddingTop="8dp"
+                android:paddingBottom="8dp"
+                android:text="@string/role_seg_leader" />
+        </LinearLayout>
     </LinearLayout>
+
+    <FrameLayout
+        android:id="@+id/flRoleContent"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_marginTop="8dp"
+        android:layout_weight="1" />
 </LinearLayout>

@@ -1,0 +1,385 @@
+package com.kookmin.happyproject.role;
+
+import android.app.DatePickerDialog;
+import android.content.Context;
+import android.graphics.drawable.GradientDrawable;
+import android.text.Editable;
+import android.text.SpannableString;
+import android.text.Spanned;
+import android.text.TextWatcher;
+import android.text.format.DateFormat;
+import android.text.style.ForegroundColorSpan;
+import android.view.Gravity;
+import android.view.LayoutInflater;
+import android.view.View;
+import android.widget.Button;
+import android.widget.EditText;
+import android.widget.FrameLayout;
+import android.widget.LinearLayout;
+import android.widget.TextView;
+import android.widget.Toast;
+
+import androidx.appcompat.app.AlertDialog;
+import androidx.core.content.ContextCompat;
+
+import com.google.android.material.bottomsheet.BottomSheetBehavior;
+import com.google.android.material.bottomsheet.BottomSheetDialog;
+import com.google.firebase.Timestamp;
+import com.kookmin.happyproject.R;
+import com.kookmin.happyproject.data.FirestoreRepo;
+import com.kookmin.happyproject.data.RepoCallback;
+import com.kookmin.happyproject.model.Member;
+import com.kookmin.happyproject.model.Task;
+import com.kookmin.happyproject.model.Team;
+import com.kookmin.happyproject.ui.Ui;
+
+import java.util.ArrayList;
+import java.util.Calendar;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+
+/**
+ * S-08b 업무 만들기 시트 (목업 PDF 6쪽).  담당 : 아이게림
+ * 아래에서 올라오는 BottomSheetDialog. 새 라이브러리 없이 이미 쓰는 Material Components 안의 것을 쓴다 (스펙 9절).
+ */
+class CreateTaskSheet {
+
+    interface Listener {
+        void onCreated(Task task);
+    }
+
+    // 예상 시간 1~20시간, 1시간 단위, 처음 1시간 (F-26, Q-12)
+    private static final int MIN_HOURS = 1;
+    private static final int MAX_HOURS = 20;
+
+    // Task.priority 에 저장하는 값. 화면 글자와 따로 둔다 — 글자를 고쳐도 데이터가 바뀌지 않게 (마스터 8.3)
+    private static final String[] PRIORITY_VALUES = {"높음", "보통", "낮음"};
+    private static final int[] PRIORITY_LABELS = {
+            R.string.role_priority_high, R.string.role_priority_normal, R.string.role_priority_low};
+    private static final int[] PRIORITY_DOTS = {R.color.request, R.color.sub, R.color.muted};   // F-27
+
+    private final Context c;
+    private final String teamId;
+    private final Listener listener;
+    private final BottomSheetDialog dialog;
+
+    private EditText etTaskTitle;
+    private LinearLayout llPhases, llPriority, llAssignee;
+    private TextView tvHours, tvDue;
+    private Button btnCreate;
+
+    // 저장소가 돌려준 Team.phases 를 그대로 고치면 저장소 안의 목록이 바뀐다. 복사본을 쓴다
+    private final List<String> phases = new ArrayList<>();
+    private String selectedPhase = "";
+    private int hours = MIN_HOURS;
+    private String priority = "보통";
+    private Timestamp dueDate = null;
+    private String assigneeUid = "";                    // "" = [미정] (F-28)
+    private boolean creating;
+
+    private final List<TextView> priorityChips = new ArrayList<>();
+    private TextView chipUnassigned;
+    private final Map<String, FrameLayout> avatarRings = new HashMap<>();
+
+    CreateTaskSheet(Context c, String teamId, Listener listener) {
+        this.c = c;
+        this.teamId = teamId;
+        this.listener = listener;
+        this.dialog = new BottomSheetDialog(c);
+    }
+
+    void show() {
+        View v = LayoutInflater.from(c).inflate(R.layout.sheet_create_task, null);
+        dialog.setContentView(v);
+        // 입력 칸이 많아 처음부터 다 펼친다. 반만 올라오면 [만들기] 가 안 보인다
+        dialog.getBehavior().setState(BottomSheetBehavior.STATE_EXPANDED);
+        dialog.getBehavior().setSkipCollapsed(true);
+
+        etTaskTitle = v.findViewById(R.id.etTaskTitle);
+        llPhases = v.findViewById(R.id.llPhases);
+        llPriority = v.findViewById(R.id.llPriority);
+        llAssignee = v.findViewById(R.id.llAssignee);
+        tvHours = v.findViewById(R.id.tvHours);
+        tvDue = v.findViewById(R.id.tvDue);
+        btnCreate = v.findViewById(R.id.btnCreate);
+
+        etTaskTitle.addTextChangedListener(new TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence s, int a, int b, int d) {}
+            @Override public void onTextChanged(CharSequence s, int a, int b, int d) {}
+            @Override public void afterTextChanged(Editable s) { updateCreateEnabled(); }
+        });
+
+        v.findViewById(R.id.btnHoursMinus).setOnClickListener(x -> setHours(hours - 1));
+        v.findViewById(R.id.btnHoursPlus).setOnClickListener(x -> setHours(hours + 1));
+        setHours(MIN_HOURS);
+
+        buildPriorityChips();
+        tvDue.setOnClickListener(x -> pickDueDate());
+        btnCreate.setOnClickListener(x -> create());
+        updateCreateEnabled();
+
+        loadPhases();
+        loadMembers();
+        dialog.show();
+    }
+
+    // ───────────────────────── 단계 (F-22, F-24, F-25) ─────────────────────────
+
+    private void loadPhases() {
+        FirestoreRepo.get().loadTeam(teamId, new RepoCallback<Team>() {
+            @Override
+            public void onResult(Team team) {
+                if (!dialog.isShowing()) return;
+                phases.clear();
+                if (team.phases != null) phases.addAll(team.phases);
+                selectedPhase = phases.isEmpty() ? "" : phases.get(0);   // 처음 값 = 첫째 단계
+                renderPhases();
+                updateCreateEnabled();
+            }
+
+            @Override
+            public void onError(Exception e) {
+                if (dialog.isShowing()) toast(Ui.errorText(c, e));
+            }
+        });
+    }
+
+    private void renderPhases() {
+        llPhases.removeAllViews();
+        for (String p : phases) {
+            TextView chip = chip(p);
+            chip.setSelected(p.equals(selectedPhase));
+            chip.setOnClickListener(x -> { selectedPhase = p; renderPhases(); updateCreateEnabled(); });
+            llPhases.addView(chip);
+        }
+        // [＋ 새 단계] — Chip 모양에 배경만 점선 (스펙 9절)
+        TextView add = chip(c.getString(R.string.role_btn_new_phase));
+        add.setBackgroundResource(R.drawable.bg_dashed);
+        add.setTextColor(ContextCompat.getColor(c, R.color.primary));
+        add.setOnClickListener(x -> askNewPhase());
+        llPhases.addView(add);
+    }
+
+    private void askNewPhase() {
+        EditText et = new EditText(c);
+        et.setHint(R.string.role_new_phase_hint);
+        et.setSingleLine(true);
+        FrameLayout box = new FrameLayout(c);
+        int pad = Ui.dp(c, 20);
+        box.setPadding(pad, Ui.dp(c, 8), pad, 0);
+        box.addView(et);
+
+        new AlertDialog.Builder(c)
+                .setTitle(R.string.role_new_phase_title)
+                .setView(box)
+                .setPositiveButton(R.string.role_btn_add, (d, w) -> addPhase(et.getText().toString().trim()))
+                .setNegativeButton(R.string.role_btn_cancel, null)
+                .show();
+    }
+
+    private void addPhase(String name) {
+        if (name.isEmpty()) return;                  // F-25 빈 이름은 무시
+        if (phases.contains(name)) {                 // F-25 · E-16 이미 있으면 부르지 않고 고른다
+            selectedPhase = name;
+            renderPhases();
+            return;
+        }
+        FirestoreRepo.get().addPhase(teamId, name, new RepoCallback<Void>() {
+            @Override
+            public void onResult(Void data) {
+                if (!dialog.isShowing()) return;
+                phases.add(name);
+                selectedPhase = name;
+                renderPhases();
+                updateCreateEnabled();
+            }
+
+            @Override
+            public void onError(Exception e) {
+                if (dialog.isShowing()) toast(c.getString(R.string.role_err_add_phase));
+            }
+        });
+    }
+
+    // ───────────────────────── 예상 시간 (F-26) ─────────────────────────
+
+    private void setHours(int value) {
+        if (value < MIN_HOURS || value > MAX_HOURS) return;   // 넘어가면 값을 바꾸지 않는다 (A-15)
+        hours = value;
+        tvHours.setText(c.getString(R.string.role_hours_value, hours));
+    }
+
+    // ───────────────────────── 우선순위 (F-27) ─────────────────────────
+
+    private void buildPriorityChips() {
+        llPriority.removeAllViews();
+        priorityChips.clear();
+        for (int i = 0; i < PRIORITY_VALUES.length; i++) {
+            String value = PRIORITY_VALUES[i];
+            String label = "● " + c.getString(PRIORITY_LABELS[i]);
+            SpannableString s = new SpannableString(label);
+            s.setSpan(new ForegroundColorSpan(ContextCompat.getColor(c, PRIORITY_DOTS[i])),
+                    0, 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            TextView chip = chip(s);
+            chip.setOnClickListener(x -> { priority = value; refreshPriority(); });
+            priorityChips.add(chip);
+            llPriority.addView(chip);
+        }
+        refreshPriority();
+    }
+
+    private void refreshPriority() {
+        for (int i = 0; i < priorityChips.size(); i++) {
+            priorityChips.get(i).setSelected(PRIORITY_VALUES[i].equals(priority));
+        }
+    }
+
+    // ───────────────────────── 마감 (F-28, 선택) ─────────────────────────
+
+    private void pickDueDate() {
+        Calendar now = Calendar.getInstance();
+        DatePickerDialog picker = new DatePickerDialog(c, (view, y, m, d) -> {
+            Calendar cal = Calendar.getInstance();
+            cal.clear();
+            cal.set(y, m, d);   // 늦어짐은 날짜만 비교하므로 시각은 0시로 둔다 (F-29, F-36)
+            dueDate = new Timestamp(cal.getTime());
+            tvDue.setText(DateFormat.format(c.getString(R.string.date_format_md), cal.getTime()));
+        }, now.get(Calendar.YEAR), now.get(Calendar.MONTH), now.get(Calendar.DAY_OF_MONTH));
+
+        // 오늘보다 이른 날은 못 고른다 (A-34). 지금 시각을 그대로 넣으면 오늘도 막히는 기기가 있어 오늘 0시로
+        Calendar today = Calendar.getInstance();
+        today.set(Calendar.HOUR_OF_DAY, 0);
+        today.set(Calendar.MINUTE, 0);
+        today.set(Calendar.SECOND, 0);
+        today.set(Calendar.MILLISECOND, 0);
+        picker.getDatePicker().setMinDate(today.getTimeInMillis());
+        picker.show();
+    }
+
+    // ───────────────────────── 담당자 (F-28) ─────────────────────────
+
+    private void loadMembers() {
+        FirestoreRepo.get().loadMembers(teamId, new RepoCallback<List<Member>>() {
+            @Override
+            public void onResult(List<Member> members) {
+                if (dialog.isShowing()) renderAssignees(members);
+            }
+
+            @Override
+            public void onError(Exception e) {
+                if (dialog.isShowing()) renderAssignees(new ArrayList<>());
+            }
+        });
+    }
+
+    private void renderAssignees(List<Member> members) {
+        llAssignee.removeAllViews();
+        avatarRings.clear();
+
+        chipUnassigned = chip(c.getString(R.string.role_assignee_none));
+        chipUnassigned.setOnClickListener(x -> { assigneeUid = ""; refreshAssignee(); });
+        llAssignee.addView(chipUnassigned);
+
+        int size = Ui.dp(c, 36);
+        int ringPad = Ui.dp(c, 3);
+        for (Member m : members) {     // 나 포함, loadMembers 순서 그대로
+            LinearLayout col = new LinearLayout(c);
+            col.setOrientation(LinearLayout.VERTICAL);
+            col.setGravity(Gravity.CENTER_HORIZONTAL);
+            LinearLayout.LayoutParams colLp = new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+            colLp.setMarginStart(Ui.dp(c, 8));
+            col.setLayoutParams(colLp);
+
+            FrameLayout ring = new FrameLayout(c);
+            ring.setPadding(ringPad, ringPad, ringPad, ringPad);
+            TextView avatar = Ui.avatar(c, m.name, m.color, 36);
+            ring.addView(avatar, new FrameLayout.LayoutParams(size, size));
+            col.addView(ring);
+
+            TextView name = new TextView(c, null, 0, R.style.Text_Caption);
+            name.setText(m.name);
+            col.addView(name);
+
+            col.setOnClickListener(x -> { assigneeUid = m.uid; refreshAssignee(); });
+            avatarRings.put(m.uid, ring);
+            llAssignee.addView(col);
+        }
+        refreshAssignee();
+    }
+
+    // 고른 아바타 둘레에 primary 테두리 (Q-20 ②, 모듈 안에서 그린다)
+    private void refreshAssignee() {
+        if (chipUnassigned != null) chipUnassigned.setSelected(assigneeUid.isEmpty());
+        for (Map.Entry<String, FrameLayout> e : avatarRings.entrySet()) {
+            if (e.getKey().equals(assigneeUid)) {
+                GradientDrawable ring = new GradientDrawable();
+                ring.setShape(GradientDrawable.OVAL);
+                ring.setStroke(Ui.dp(c, 2), ContextCompat.getColor(c, R.color.primary));
+                e.getValue().setBackground(ring);
+            } else {
+                e.getValue().setBackground(null);
+            }
+        }
+    }
+
+    // ───────────────────────── 만들기 (F-23, F-29 ~ F-31) ─────────────────────────
+
+    private void updateCreateEnabled() {
+        boolean hasTitle = !etTaskTitle.getText().toString().trim().isEmpty();   // F-23 공백만은 안 된다
+        btnCreate.setEnabled(!creating && hasTitle && !selectedPhase.isEmpty());
+    }
+
+    private void create() {
+        Task t = new Task();
+        t.title = etTaskTitle.getText().toString().trim();
+        t.phase = selectedPhase;
+        t.estHours = hours;
+        t.priority = priority;
+        t.assigneeUid = assigneeUid;
+        t.dueDate = dueDate;                 // 안 골랐으면 null (F-29)
+        t.dependsOn = new ArrayList<>();     // 연결(S-10)을 안 만들어서 늘 빈 목록
+        // taskId · status 는 저장소가 채운다. 담당이 있어도 "대기" 로 생긴다 (Q-8)
+
+        creating = true;
+        btnCreate.setText(R.string.role_btn_creating);
+        updateCreateEnabled();
+
+        // 미배치 제출 칸은 createTask 가 함께 만든다. 여기서 칸 메서드를 부르지 않는다 (F-30)
+        FirestoreRepo.get().createTask(teamId, t, new RepoCallback<Task>() {
+            @Override
+            public void onResult(Task created) {
+                if (!dialog.isShowing()) return;
+                dialog.dismiss();
+                listener.onCreated(created);
+            }
+
+            @Override
+            public void onError(Exception e) {
+                if (!dialog.isShowing()) return;
+                // 입력은 그대로 둔다 (F-31)
+                creating = false;
+                btnCreate.setText(R.string.role_btn_create);
+                updateCreateEnabled();
+                toast(c.getString(R.string.role_err_create));
+            }
+        });
+    }
+
+    // ───────────────────────── 부품 ─────────────────────────
+
+    private TextView chip(CharSequence text) {
+        TextView chip = new TextView(c, null, 0, R.style.Chip);
+        chip.setText(text);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        lp.setMarginEnd(Ui.dp(c, 8));
+        chip.setLayoutParams(lp);
+        return chip;
+    }
+
+    private void toast(String msg) {
+        Toast.makeText(c, msg, Toast.LENGTH_SHORT).show();
+    }
+}

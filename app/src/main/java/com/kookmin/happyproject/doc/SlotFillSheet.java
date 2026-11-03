@@ -3,9 +3,12 @@ package com.kookmin.happyproject.doc;
 import android.content.Context;
 import android.view.LayoutInflater;
 import android.view.View;
+import android.view.WindowManager;
+import android.view.inputmethod.EditorInfo;
 import android.widget.EditText;
 import android.widget.TextView;
 
+import com.google.android.material.bottomsheet.BottomSheetBehavior;
 import com.google.android.material.bottomsheet.BottomSheetDialog;
 import com.kookmin.happyproject.R;
 import com.kookmin.happyproject.data.FirestoreRepo;
@@ -64,6 +67,14 @@ public class SlotFillSheet {
         View v = LayoutInflater.from(context).inflate(R.layout.sheet_slot_fill, null, false);
         dialog.setContentView(v);
 
+        // 화면 키보드가 올라오면 [이 칸에 올리기] 를 덮는다. 시트를 다 펴고 키보드 위로 밀어 올려
+        // 링크를 붙여 넣은 채로 버튼을 누를 수 있게 한다 (에뮬레이터 화면 키보드에서 확인)
+        dialog.getBehavior().setState(BottomSheetBehavior.STATE_EXPANDED);
+        dialog.getBehavior().setSkipCollapsed(true);
+        if (dialog.getWindow() != null) {
+            dialog.getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
+        }
+
         ((TextView) v.findViewById(R.id.tvSheetTitle))
                 .setText(context.getString(R.string.doc_sheet_title_format, slot.title));
 
@@ -90,6 +101,12 @@ public class SlotFillSheet {
             llLinkOption.setOnClickListener(x -> openInput(""));
         }
         btnSave.setOnClickListener(x -> submit());
+        // 키보드의 ✓(완료) 로도 올린다 — 키보드를 닫지 않고 바로 저장할 수 있게
+        etLink.setOnEditorActionListener((tv, actionId, event) -> {
+            if (actionId != EditorInfo.IME_ACTION_DONE) return false;
+            submit();
+            return true;
+        });
     }
 
     private void openInput(String prefill) {

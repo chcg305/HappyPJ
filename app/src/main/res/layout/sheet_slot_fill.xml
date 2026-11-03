@@ -113,6 +113,7 @@
             android:layout_marginTop="12dp"
             android:background="@drawable/bg_input"
             android:hint="@string/doc_sheet_hint"
+            android:imeOptions="actionDone"
             android:importantForAutofill="no"
             android:inputType="textUri"
             android:maxLines="1"

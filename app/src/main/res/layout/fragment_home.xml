@@ -76,6 +76,14 @@
                 <androidx.recyclerview.widget.RecyclerView android:id="@+id/rvProjects"
                     android:layout_width="match_parent" android:layout_height="wrap_content"
                     android:nestedScrollingEnabled="false" />
+                <!-- F-18: 완료로 표시한 프로젝트는 여기로 접힌다. 완료 표시는 내 기기에만 적용된다 (F-55) -->
+                <TextView android:id="@+id/tvDoneToggle" style="@style/Text.Caption"
+                    android:layout_width="match_parent" android:layout_height="wrap_content"
+                    android:paddingTop="@dimen/gap_inline" android:paddingBottom="@dimen/card_gap"
+                    android:textColor="@color/sub" android:textStyle="bold" android:visibility="gone" />
+                <androidx.recyclerview.widget.RecyclerView android:id="@+id/rvDone"
+                    android:layout_width="match_parent" android:layout_height="wrap_content"
+                    android:nestedScrollingEnabled="false" android:visibility="gone" />
                 <TextView android:id="@+id/tvHomeGuide" style="@style/Text.Caption"
                     android:layout_width="match_parent" android:layout_height="wrap_content"
                     android:layout_marginTop="@dimen/card_gap" android:textColor="@color/muted"

@@ -52,6 +52,30 @@
     <string name="notice_ago_yesterday">어제</string>
     <string name="notice_ago_days">%1$d일 전</string>
     <string name="notice_bell_desc">알림</string>
+    <string name="settings_title">프로젝트 설정</string>
+    <string name="settings_section_info">기본 정보</string>
+    <string name="settings_info_due">%1$s · %2$s</string>
+    <string name="settings_info_due_unset">마감일 미정</string>
+    <string name="settings_info_template">%1$s · 제출 칸 %2$d개</string>
+    <string name="settings_members">팀원 %1$d</string>
+    <string name="settings_me">(나)</string>
+    <string name="settings_leader_tag">팀장</string>
+    <string name="settings_invite">＋ 초대 코드 %1$s · 복사 · 공유</string>
+    <string name="settings_section_notice">알림</string>
+    <string name="settings_notice_title">이 프로젝트 알림 받기</string>
+    <string name="settings_notice_body">홈의 종에 이 프로젝트 소식이 들어와요</string>
+    <string name="settings_section_manage">프로젝트 관리</string>
+    <string name="settings_done_mark">완료한 프로젝트로 표시</string>
+    <string name="settings_done_undo">진행 중으로 되돌리기</string>
+    <string name="settings_done_body">홈의 \'끝난 프로젝트\'로 접혀 들어가요 · 자료는 남아요</string>
+    <string name="settings_leave">나가기</string>
+    <string name="settings_leave_body">내가 맡은 업무는 \'주인 없는 업무\'로 돌아가요</string>
+    <string name="settings_leave_dialog">나가면 내가 맡은 업무는 \'주인 없는 업무\'로 돌아가요</string>
+    <string name="settings_leave_confirm">나가기</string>
+    <string name="settings_leave_cancel">취소</string>
+    <string name="home_menu_settings">프로젝트 설정</string>
+    <string name="home_menu_settings_body">정보 · 팀원 · 알림 · 완료 처리 · 나가기</string>
+    <string name="home_done_toggle">끝난 프로젝트 %1$d</string>
     <string name="btn_retry">다시 시도</string>
 
     <!-- 준비 중인 다른 탭 플레이스홀더 -->

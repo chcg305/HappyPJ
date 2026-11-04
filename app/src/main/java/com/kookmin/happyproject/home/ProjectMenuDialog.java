@@ -46,7 +46,7 @@ public class ProjectMenuDialog extends DialogFragment {
     private View progress, empty, error, content, invite;
     private TextView errorText, inviteCode;
     private LinearLayout rows;
-    private View inviteButton;
+    private View inviteButton, settingsRow;
 
     @NonNull @Override public Dialog onCreateDialog(@Nullable Bundle savedInstanceState) {
         Dialog dialog = super.onCreateDialog(savedInstanceState);
@@ -70,6 +70,7 @@ public class ProjectMenuDialog extends DialogFragment {
         inviteCode = view.findViewById(R.id.tvProjectMenuInviteCode);
         rows = view.findViewById(R.id.llProjectMenuRows);
         inviteButton = view.findViewById(R.id.btnProjectMenuInvite);
+        settingsRow = view.findViewById(R.id.llProjectMenuSettings);
         view.findViewById(R.id.btnRetryProjectMenu).setOnClickListener(v -> load());
     }
 
@@ -95,7 +96,7 @@ public class ProjectMenuDialog extends DialogFragment {
 
     @Override public void onDestroyView() {
         generation++;
-        progress = empty = error = content = invite = inviteButton = null;
+        progress = empty = error = content = invite = inviteButton = settingsRow = null;
         errorText = inviteCode = null;
         rows = null;
         super.onDestroyView();
@@ -160,6 +161,11 @@ public class ProjectMenuDialog extends DialogFragment {
                 inviteButton.setOnClickListener(v -> share(team));
                 // "복사 · 공유" 라고 적힌 줄이라 눌러도 같은 일을 한다 (F-47)
                 inviteCode.setOnClickListener(v -> share(team));
+                // 설정은 지금 보는 프로젝트의 것이다. extra 에는 teamId 만 넣는다 (F-48)
+                settingsRow.setOnClickListener(v -> {
+                    startActivity(ProjectSettingsActivity.intent(requireContext(), team.teamId));
+                    dismiss();
+                });
             }
         }
         showState(false, false, teams.isEmpty());

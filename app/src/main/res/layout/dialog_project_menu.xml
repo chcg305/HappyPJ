@@ -46,6 +46,17 @@
                     <TextView android:id="@+id/tvProjectMenuInviteCode" style="@style/Text.Caption"
                         android:layout_width="match_parent" android:layout_height="wrap_content"
                         android:layout_marginTop="@dimen/card_gap" android:textColor="@color/primary" />
+                    <LinearLayout android:id="@+id/llProjectMenuSettings"
+                        android:layout_width="match_parent" android:layout_height="wrap_content"
+                        android:layout_marginTop="@dimen/gap_inline" android:orientation="vertical">
+                        <TextView style="@style/Text.Body"
+                            android:layout_width="match_parent" android:layout_height="wrap_content"
+                            android:textStyle="bold" android:text="@string/home_menu_settings" />
+                        <TextView style="@style/Text.Caption"
+                            android:layout_width="match_parent" android:layout_height="wrap_content"
+                            android:layout_marginTop="2dp" android:textColor="@color/muted"
+                            android:text="@string/home_menu_settings_body" />
+                    </LinearLayout>
                 </LinearLayout>
             </LinearLayout>
         </FrameLayout>

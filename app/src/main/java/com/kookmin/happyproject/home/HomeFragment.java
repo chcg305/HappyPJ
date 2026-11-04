@@ -39,7 +39,10 @@ public class HomeFragment extends Fragment {
     private View progress, empty, error, content, guide;
     private TextView errorText, count;
     private RecyclerView projects;
-    private ProjectCardAdapter adapter;
+    private ProjectCardAdapter adapter, doneAdapter;
+    private RecyclerView doneList;
+    private TextView doneToggle;
+    private boolean doneExpanded;
     private AlertDialog tasksDialog;
     private TextView bellBadge;
 
@@ -68,6 +71,10 @@ public class HomeFragment extends Fragment {
         guide = view.findViewById(R.id.tvHomeGuide);
         projects = view.findViewById(R.id.rvProjects);
         projects.setLayoutManager(new LinearLayoutManager(requireContext()));
+        doneList = view.findViewById(R.id.rvDone);
+        doneList.setLayoutManager(new LinearLayoutManager(requireContext()));
+        doneToggle = view.findViewById(R.id.tvDoneToggle);
+        doneToggle.setOnClickListener(v -> { doneExpanded = !doneExpanded; refreshDoneVisibility(); });
         bellBadge = view.findViewById(R.id.tvBellBadge);
         view.findViewById(R.id.flBell).setOnClickListener(v ->
                 noticeLauncher.launch(new Intent(requireContext(), NoticeActivity.class)));
@@ -92,7 +99,10 @@ public class HomeFragment extends Fragment {
     @Override public void onDestroyView() {
         generation++;
         projects.setAdapter(null);
-        adapter = null;
+        doneList.setAdapter(null);
+        adapter = doneAdapter = null;
+        doneList = null;
+        doneToggle = null;
         progress = empty = error = content = guide = null;
         errorText = count = bellBadge = null;
         projects = null;
@@ -139,7 +149,9 @@ public class HomeFragment extends Fragment {
                 if (!alive(gen) || bellBadge == null) return;
                 String uid = FirestoreRepo.get().currentUid();
                 int unread = 0;
-                for (Notice n : notices) if (!n.readBy.contains(uid)) unread++;
+                for (Notice n : notices) {
+                    if (!n.readBy.contains(uid) && HomePrefs.noticeOn(requireContext(), n.teamId)) unread++;
+                }
                 bellBadge.setVisibility(unread > 0 ? View.VISIBLE : View.GONE);
                 bellBadge.setText(unread > 9 ? "9+" : String.valueOf(unread));
             }
@@ -179,16 +191,37 @@ public class HomeFragment extends Fragment {
         for (ProjectCardAdapter.Card card : cards) card.summarize(uid);
         java.util.Comparator<Team> order = ProjectDisplay.teamOrder();
         cards.sort((a, b) -> order.compare(a.team, b.team));
-        adapter = new ProjectCardAdapter(cards, current, new ProjectCardAdapter.Actions() {
+        // F-18: 이 기기에서 완료로 표시한 프로젝트는 "끝난 프로젝트"로 접는다 (팀원의 홈은 그대로다)
+        List<ProjectCardAdapter.Card> active = new ArrayList<>(), finished = new ArrayList<>();
+        for (ProjectCardAdapter.Card card : cards) {
+            (HomePrefs.isDone(requireContext(), card.team.teamId) ? finished : active).add(card);
+        }
+        ProjectCardAdapter.Actions actions = new ProjectCardAdapter.Actions() {
             @Override public void select(ProjectCardAdapter.Card card) {
                 CurrentProject.set(requireContext(), card.team.teamId);
-                adapter.select(card.team.teamId);
+                if (adapter != null) adapter.select(card.team.teamId);
+                if (doneAdapter != null) doneAdapter.select(card.team.teamId);
             }
             @Override public void openTasks(ProjectCardAdapter.Card card) { showTasks(card); }
-        });
+        };
+        adapter = new ProjectCardAdapter(active, current, actions);
+        doneAdapter = new ProjectCardAdapter(finished, current, actions);
         projects.setAdapter(adapter);
-        count.setText(getString(R.string.home_project_count, cards.size()));
+        doneList.setAdapter(doneAdapter);
+        doneToggle.setText(getString(R.string.home_done_toggle, finished.size()));
+        doneToggle.setVisibility(finished.isEmpty() ? View.GONE : View.VISIBLE);
+        if (finished.isEmpty()) doneExpanded = false;
+        refreshDoneVisibility();
+        count.setText(getString(R.string.home_project_count, active.size()));
         showState(false, false, cards.isEmpty());
+    }
+
+    private void refreshDoneVisibility() {
+        if (doneList == null || doneToggle == null) return;
+        boolean any = doneToggle.getVisibility() == View.VISIBLE;
+        doneList.setVisibility(any && doneExpanded ? View.VISIBLE : View.GONE);
+        doneToggle.setText(getString(R.string.home_done_toggle, doneAdapter == null ? 0 : doneAdapter.getItemCount())
+                + (doneExpanded ? " ▴" : " ▾"));
     }
 
     private void showTasks(ProjectCardAdapter.Card card) {

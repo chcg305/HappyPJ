@@ -92,8 +92,11 @@ public class NoticeActivity extends AppCompatActivity {
                 Map<String, Team> byId = new HashMap<>();
                 for (Team t : teams) byId.put(t.teamId, t);
                 FirestoreRepo.get().loadMyNotices(new RepoCallback<List<Notice>>() {
-                    @Override public void onResult(List<Notice> notices) {
+                    @Override public void onResult(List<Notice> all) {
                         if (!alive(gen)) return;
+                        // F-31: 알림을 끈 팀의 소식은 목록에서 뺀다
+                        List<Notice> notices = new ArrayList<>();
+                        for (Notice n : all) if (HomePrefs.noticeOn(NoticeActivity.this, n.teamId)) notices.add(n);
                         loadMembers(gen, byId, notices);
                     }
                     @Override public void onError(Exception e) { fail(gen, e); }

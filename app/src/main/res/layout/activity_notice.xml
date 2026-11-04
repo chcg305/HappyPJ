@@ -1,0 +1,57 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- S-16 알림함 — 모든 프로젝트의 소식 -->
+<!-- 바깥은 fitsSystemWindows 만 두고 여백은 안쪽에 준다. 같은 뷰에 padding 을 함께 쓰면 시스템 바 여백이 덮어쓴다 -->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="match_parent"
+    android:background="@color/bg" android:fitsSystemWindows="true">
+<LinearLayout
+    android:layout_width="match_parent" android:layout_height="match_parent"
+    android:orientation="vertical" android:padding="@dimen/screen_margin">
+
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:gravity="center_vertical" android:orientation="horizontal">
+        <TextView android:id="@+id/btnNoticeBack" style="@style/Text.ScreenTitle"
+            android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:padding="8dp" android:text="@string/notice_back" />
+        <TextView style="@style/Text.ScreenTitle"
+            android:layout_width="0dp" android:layout_height="wrap_content"
+            android:layout_weight="1" android:layout_marginStart="4dp"
+            android:text="@string/notice_title" />
+        <TextView android:id="@+id/btnReadAll" style="@style/Text.Body"
+            android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:padding="8dp" android:textColor="@color/primary" android:textStyle="bold"
+            android:text="@string/notice_read_all" />
+    </LinearLayout>
+
+    <TextView style="@style/Text.Caption"
+        android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:layout_marginTop="4dp" android:textColor="@color/muted"
+        android:text="@string/notice_subtitle" />
+
+    <FrameLayout android:layout_width="match_parent" android:layout_height="0dp"
+        android:layout_weight="1" android:layout_marginTop="@dimen/gap_inline">
+        <ProgressBar android:id="@+id/progressNotice"
+            android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:layout_gravity="center" />
+        <LinearLayout android:id="@+id/llNoticeError"
+            android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:layout_gravity="center" android:orientation="vertical"
+            android:gravity="center" android:visibility="gone">
+            <TextView android:id="@+id/tvNoticeError" style="@style/Text.Body"
+                android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:gravity="center" />
+            <androidx.appcompat.widget.AppCompatButton
+                android:id="@+id/btnRetryNotice" style="@style/Button.Outline"
+                android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:layout_marginTop="@dimen/card_gap" android:text="@string/btn_retry" />
+        </LinearLayout>
+        <TextView android:id="@+id/tvNoticeEmpty" style="@style/Text.Body"
+            android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:layout_gravity="center" android:gravity="center" android:visibility="gone"
+            android:textColor="@color/sub" android:text="@string/notice_empty" />
+        <androidx.recyclerview.widget.RecyclerView android:id="@+id/rvNotices"
+            android:layout_width="match_parent" android:layout_height="match_parent"
+            android:visibility="gone" />
+    </FrameLayout>
+</LinearLayout>
+</FrameLayout>

@@ -26,6 +26,7 @@
 
         <!-- 기한 조정 요청 (망다흐바야르). 홈 "내 할 일"에서 연다 -->
         <activity android:name=".delay.DelayRequestActivity" />
+        <activity android:name=".home.NoticeActivity" />
 
     </application>
 </manifest>

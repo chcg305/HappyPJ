@@ -37,6 +37,21 @@
     <string name="home_invite_code">초대 코드 %1$s 복사 · 공유</string>
     <string name="home_invite_copied">초대 코드를 복사했어요</string>
     <string name="error_generic">문제가 생겼어요</string>
+    <string name="notice_title">알림</string>
+    <string name="notice_back">←</string>
+    <string name="notice_read_all">모두 읽음</string>
+    <string name="notice_subtitle">모든 프로젝트에서 온 소식이에요</string>
+    <string name="notice_section_today">오늘</string>
+    <string name="notice_section_before">이전</string>
+    <string name="notice_empty">아직 온 소식이 없어요</string>
+    <string name="notice_ack">괜찮아요</string>
+    <string name="notice_acked">확인했어요</string>
+    <string name="notice_to_chat">대화로</string>
+    <string name="notice_ago_minutes">%1$d분 전</string>
+    <string name="notice_ago_hours">%1$d시간 전</string>
+    <string name="notice_ago_yesterday">어제</string>
+    <string name="notice_ago_days">%1$d일 전</string>
+    <string name="notice_bell_desc">알림</string>
     <string name="btn_retry">다시 시도</string>
 
     <!-- 준비 중인 다른 탭 플레이스홀더 -->

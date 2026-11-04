@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 종 위의 안 읽은 알림 수 — late 색 동그라미 -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
+    <solid android:color="@color/late" />
+    <corners android:radius="10dp" />
+</shape>

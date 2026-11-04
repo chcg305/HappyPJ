@@ -4,9 +4,27 @@
     android:orientation="vertical" android:background="@color/bg"
     android:fitsSystemWindows="true" android:padding="@dimen/screen_margin">
 
-    <TextView style="@style/Text.ScreenTitle"
-        android:layout_width="match_parent" android:layout_height="wrap_content"
-        android:text="@string/home_title" />
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:gravity="center_vertical" android:orientation="horizontal">
+        <TextView style="@style/Text.ScreenTitle"
+            android:layout_width="0dp" android:layout_height="wrap_content"
+            android:layout_weight="1" android:text="@string/home_title" />
+        <!-- S-16 알림함으로 가는 종. 안 읽은 알림 수를 배지로 보여 준다 (F-23, F-24) -->
+        <FrameLayout android:id="@+id/flBell"
+            android:layout_width="48dp" android:layout_height="48dp"
+            android:contentDescription="@string/notice_bell_desc">
+            <ImageView android:layout_width="24dp" android:layout_height="24dp"
+                android:layout_gravity="center" android:src="@drawable/ic_bell"
+                android:importantForAccessibility="no" />
+            <TextView android:id="@+id/tvBellBadge" style="@style/Text.Label"
+                android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:layout_gravity="top|end" android:layout_marginTop="6dp"
+                android:layout_marginEnd="4dp" android:minWidth="18dp" android:gravity="center"
+                android:paddingStart="4dp" android:paddingEnd="4dp"
+                android:background="@drawable/bg_badge" android:textColor="@color/on_primary"
+                android:textStyle="bold" android:visibility="gone" />
+        </FrameLayout>
+    </LinearLayout>
 
     <androidx.appcompat.widget.AppCompatButton
         android:id="@+id/btnCreateProject" style="@style/Button.Tonal"

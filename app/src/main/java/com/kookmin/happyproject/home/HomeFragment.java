@@ -7,6 +7,8 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.widget.TextView;
 
+import androidx.activity.result.ActivityResultLauncher;
+import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.appcompat.app.AlertDialog;
@@ -21,6 +23,8 @@ import com.kookmin.happyproject.data.CurrentProject;
 import com.kookmin.happyproject.data.FirestoreRepo;
 import com.kookmin.happyproject.data.RepoCallback;
 import com.kookmin.happyproject.delay.DelayRequestActivity;
+import com.google.android.material.bottomnavigation.BottomNavigationView;
+import com.kookmin.happyproject.model.Notice;
 import com.kookmin.happyproject.model.Task;
 import com.kookmin.happyproject.model.Team;
 import com.kookmin.happyproject.ui.Ui;
@@ -37,6 +41,16 @@ public class HomeFragment extends Fragment {
     private RecyclerView projects;
     private ProjectCardAdapter adapter;
     private AlertDialog tasksDialog;
+    private TextView bellBadge;
+
+    // [대화로] 로 돌아오면 그 팀이 이미 "보는 중"이므로 대화 탭만 연다 (F-38)
+    private final ActivityResultLauncher<Intent> noticeLauncher = registerForActivityResult(
+            new ActivityResultContracts.StartActivityForResult(), result -> {
+                Intent data = result.getData();
+                if (data == null || !data.getBooleanExtra(NoticeActivity.RESULT_OPEN_CHAT, false)) return;
+                BottomNavigationView nav = requireActivity().findViewById(R.id.bottomNav);
+                if (nav != null) nav.setSelectedItemId(R.id.nav_chat);
+            });
 
     @Nullable @Override
     public View onCreateView(@NonNull LayoutInflater inflater, @Nullable ViewGroup container,
@@ -54,6 +68,9 @@ public class HomeFragment extends Fragment {
         guide = view.findViewById(R.id.tvHomeGuide);
         projects = view.findViewById(R.id.rvProjects);
         projects.setLayoutManager(new LinearLayoutManager(requireContext()));
+        bellBadge = view.findViewById(R.id.tvBellBadge);
+        view.findViewById(R.id.flBell).setOnClickListener(v ->
+                noticeLauncher.launch(new Intent(requireContext(), NoticeActivity.class)));
         view.findViewById(R.id.btnRetryHome).setOnClickListener(v -> loadAll());
         view.findViewById(R.id.btnCreateProject).setOnClickListener(v ->
                 startActivity(new Intent(requireContext(), TeamCreateActivity.class)));
@@ -77,7 +94,7 @@ public class HomeFragment extends Fragment {
         projects.setAdapter(null);
         adapter = null;
         progress = empty = error = content = guide = null;
-        errorText = count = null;
+        errorText = count = bellBadge = null;
         projects = null;
         super.onDestroyView();
     }
@@ -92,6 +109,8 @@ public class HomeFragment extends Fragment {
         FirestoreRepo.get().loadMyTeams(new RepoCallback<List<Team>>() {
             @Override public void onResult(List<Team> teams) {
                 if (!alive(gen)) return;
+                // 내 팀 목록을 읽은 뒤에야 저장소가 내 teamIds 를 알아 소식을 모을 수 있다
+                loadBadge(gen);
                 List<ProjectCardAdapter.Card> cards = new ArrayList<>();
                 for (Team team : teams) cards.add(new ProjectCardAdapter.Card(team));
                 if (cards.isEmpty()) { bind(cards, teams); return; }
@@ -110,6 +129,21 @@ public class HomeFragment extends Fragment {
                 }
             }
             @Override public void onError(Exception e) { fail(gen, e); }
+        });
+    }
+
+    /** F-23: 안 읽은 소식 수를 종 배지에 보여 준다. 실패해도 카드 목록을 막지 않으려고 조용히 둔다 */
+    private void loadBadge(int gen) {
+        FirestoreRepo.get().loadMyNotices(new RepoCallback<List<Notice>>() {
+            @Override public void onResult(List<Notice> notices) {
+                if (!alive(gen) || bellBadge == null) return;
+                String uid = FirestoreRepo.get().currentUid();
+                int unread = 0;
+                for (Notice n : notices) if (!n.readBy.contains(uid)) unread++;
+                bellBadge.setVisibility(unread > 0 ? View.VISIBLE : View.GONE);
+                bellBadge.setText(unread > 9 ? "9+" : String.valueOf(unread));
+            }
+            @Override public void onError(Exception e) { }
         });
     }
 

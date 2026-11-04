@@ -55,7 +55,7 @@
                 android:layout_marginTop="@dimen/card_gap" android:text="@string/btn_retry" />
         </LinearLayout>
 
-        <ScrollView android:id="@+id/llHomeContent"
+        <androidx.core.widget.NestedScrollView android:id="@+id/llHomeContent"
             android:layout_width="match_parent" android:layout_height="match_parent"
             android:visibility="gone">
             <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
@@ -89,6 +89,6 @@
                     android:layout_marginTop="@dimen/card_gap" android:textColor="@color/muted"
                     android:text="@string/home_guide" />
             </LinearLayout>
-        </ScrollView>
+        </androidx.core.widget.NestedScrollView>
     </FrameLayout>
 </LinearLayout>

@@ -48,7 +48,7 @@
     </LinearLayout>
 
     <!-- 요일·시각 뷰를 Java와 같은 ll 접두사로 찾아 격자를 구성한다 (F-13, AGENTS 5절). -->
-    <ScrollView
+    <androidx.core.widget.NestedScrollView
         android:layout_width="match_parent"
         android:layout_height="0dp"
         android:layout_weight="1"
@@ -242,7 +242,7 @@
                 </LinearLayout>
             </LinearLayout>
         </LinearLayout>
-    </ScrollView>
+    </androidx.core.widget.NestedScrollView>
 
     <LinearLayout
         android:layout_width="match_parent"

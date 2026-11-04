@@ -24,7 +24,9 @@ final class ProjectDisplay {
     }
 
     static int dueColor(Timestamp due) {
-        return due != null && Ui.daysUntil(due.toDate()) <= 2 ? R.color.late : R.color.primary;
+        // 마감일이 없을 때의 큰 "—" 가 primary 면 막대처럼 보여서 muted 로 칠한다 (11/04 시험에서 발견)
+        if (due == null) return R.color.muted;
+        return Ui.daysUntil(due.toDate()) <= 2 ? R.color.late : R.color.primary;
     }
 
     static String date(Context context, Timestamp due, int unset) {

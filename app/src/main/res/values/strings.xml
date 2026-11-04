@@ -102,6 +102,33 @@
     <string name="schedule_need_votes">먼저 시간을 칠해 주세요</string>
     <string name="schedule_poll_error">시간표를 불러오지 못했어요</string>
     <string name="schedule_btn_back">←</string>
+    <!-- 일정 보강 (11/04) — 프로젝트 일정 카드 · 날짜 줄 · 다음 마감 (F-39~F-45) -->
+    <string name="schedule_overview_label">프로젝트 일정</string>
+    <string name="schedule_dday_left">D-%d</string>
+    <string name="schedule_dday_today">오늘</string>
+    <string name="schedule_dday_over">D+%d</string>
+    <string name="schedule_final_due">%s 최종 마감</string>
+    <string name="schedule_final_due_none">최종 마감일을 정하지 않았어요</string>
+    <string name="schedule_step_date_format">M/d</string>
+    <string name="schedule_step_none">—</string>
+    <string name="schedule_step_done_mark">✓</string>
+    <string name="schedule_phase_now">지금은 %s 단계예요</string>
+    <string name="schedule_phase_now_due">지금은 %1$s 단계예요 · %2$s까지</string>
+    <string name="schedule_phase_late">%1$s 단계가 늦어지고 있어요 · %2$s까지였어요</string>
+    <string name="schedule_phase_all_done">모든 단계를 끝냈어요</string>
+    <string name="schedule_date_rel">%1$s · %2$s</string>
+    <string name="schedule_rel_today">오늘</string>
+    <string name="schedule_rel_tomorrow">내일</string>
+    <string name="schedule_rel_day_after">모레</string>
+    <string name="schedule_rel_days">%d일 뒤</string>
+    <string name="schedule_day_name_format">E</string>
+    <string name="schedule_day_desc_format">M월 d일 EEEE</string>
+    <string name="schedule_day_desc_due">, 마감 %d개</string>
+    <string name="schedule_day_desc_meeting">, 회의</string>
+    <string name="schedule_legend_due">마감</string>
+    <string name="schedule_legend_meeting">회의</string>
+    <string name="schedule_later_label">다음 마감</string>
+    <string name="schedule_no_due">기한이 정해지지 않은 업무 %d개는 여기 나오지 않아요</string>
 
     <string name="role_title">역할</string>
     <string name="role_card_title">업무 나누기 판 · 업무량</string>

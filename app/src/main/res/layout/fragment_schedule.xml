@@ -131,13 +131,31 @@
                         android:visibility="gone" />
                 </FrameLayout>
 
-                <androidx.appcompat.widget.AppCompatButton
-                    android:id="@+id/btnPoll"
-                    style="@style/Button.Tonal"
+                <!-- 팀장에게만 [내 시간 칠하기] + [회의 확정하기] 두 개로 나뉜다. 팀원은 btnPoll 하나가 폭을 다 쓴다 -->
+                <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="@dimen/card_gap"
-                    android:text="@string/schedule_card_title" />
+                    android:orientation="horizontal">
+
+                    <androidx.appcompat.widget.AppCompatButton
+                        android:id="@+id/btnPoll"
+                        style="@style/Button.Tonal"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:text="@string/schedule_card_title" />
+
+                    <androidx.appcompat.widget.AppCompatButton
+                        android:id="@+id/btnDecide"
+                        style="@style/Button.Tonal"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="@dimen/card_gap"
+                        android:layout_weight="1"
+                        android:text="@string/schedule_btn_decide"
+                        android:visibility="gone" />
+                </LinearLayout>
 
                 <TextView
                     style="@style/Text.Section"

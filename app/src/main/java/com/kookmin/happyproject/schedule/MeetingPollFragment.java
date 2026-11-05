@@ -3,6 +3,7 @@ package com.kookmin.happyproject.schedule;
 import android.content.Context;
 import android.os.Bundle;
 import android.text.TextUtils;
+import android.text.format.DateFormat;
 import android.view.Gravity;
 import android.view.LayoutInflater;
 import android.view.View;
@@ -33,6 +34,7 @@ import com.kookmin.happyproject.model.Team;
 import com.kookmin.happyproject.ui.Ui;
 
 import java.util.ArrayList;
+import java.util.Calendar;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -51,8 +53,12 @@ import java.util.Set;
 public class MeetingPollFragment extends Fragment {
 
     private static final String ARG_TEAM_ID = "teamId";
+    private static final String ARG_DECIDE = "decide";
     private static final String STATE_MINE = "pollMine";
     private static final String STATE_MINE_LOADED = "pollMineLoaded";
+    private static final String STATE_CHOSEN = "pollChosen";
+    // 후보가 많으면 고르기만 어려워져서 가장 많이 겹친 세 개까지만 보여 준다
+    private static final int MAX_CANDIDATES = 3;
 
     private TextView tvProjectName, tvLeaderBadge, tvHint, tvPainted, tvBestLabel, tvBest,
             tvConfirmedSub, tvFooter, tvConfirmedBand;
@@ -61,8 +67,14 @@ public class MeetingPollFragment extends Fragment {
     private ProgressBar progress;
     private Button btnSave, btnConfirm;
     private TimeGridAdapter adapter;
+    private final TextView[] tvDays = new TextView[TimeGridAdapter.DAYS.length];
 
     private String teamId = "";
+    // 팀장이 [회의 확정하기] 로 들어왔을 때. 칠하기와 섞이지 않게 겹침만 보고 확정만 한다
+    private boolean decideMode;
+    private String chosenSlot;
+    private LinearLayout llCandidates;
+    private View boxBest;
     private Team team;
     private List<Member> members = new ArrayList<>();
     private MeetingPoll poll;
@@ -79,10 +91,11 @@ public class MeetingPollFragment extends Fragment {
     private int generation;
 
     /** teamId 하나만 넘긴다. pollId 는 loadPoll 로 다시 읽는다 (마스터 8.6, 스펙 7.2) */
-    public static MeetingPollFragment newInstance(String teamId) {
+    public static MeetingPollFragment newInstance(String teamId, boolean decide) {
         MeetingPollFragment f = new MeetingPollFragment();
         Bundle b = new Bundle();
         b.putString(ARG_TEAM_ID, teamId);
+        b.putBoolean(ARG_DECIDE, decide);
         f.setArguments(b);
         return f;
     }
@@ -102,6 +115,7 @@ public class MeetingPollFragment extends Fragment {
             ArrayList<String> restored = savedInstanceState.getStringArrayList(STATE_MINE);
             if (restored != null) mine.addAll(restored);
             mineLoaded = savedInstanceState.getBoolean(STATE_MINE_LOADED, false);
+            chosenSlot = savedInstanceState.getString(STATE_CHOSEN);
         }
     }
 
@@ -109,6 +123,7 @@ public class MeetingPollFragment extends Fragment {
     public void onSaveInstanceState(@NonNull Bundle outState) {
         outState.putStringArrayList(STATE_MINE, new ArrayList<>(mine));
         outState.putBoolean(STATE_MINE_LOADED, mineLoaded);
+        outState.putString(STATE_CHOSEN, chosenSlot);
         super.onSaveInstanceState(outState);
     }
 
@@ -124,6 +139,7 @@ public class MeetingPollFragment extends Fragment {
         super.onViewCreated(view, savedInstanceState);
         String arg = getArguments() == null ? null : getArguments().getString(ARG_TEAM_ID);
         teamId = arg == null ? "" : arg;
+        decideMode = getArguments() != null && getArguments().getBoolean(ARG_DECIDE, false);
 
         tvProjectName = view.findViewById(R.id.tvProjectName);
         tvLeaderBadge = view.findViewById(R.id.tvLeaderBadge);
@@ -138,14 +154,17 @@ public class MeetingPollFragment extends Fragment {
         boxGrid = view.findViewById(R.id.boxGrid);
         boxError = view.findViewById(R.id.boxError);
         boxButtons = view.findViewById(R.id.boxButtons);
+        llCandidates = view.findViewById(R.id.llCandidates);
+        boxBest = view.findViewById(R.id.boxBest);
         progress = view.findViewById(R.id.progressPoll);
         btnSave = view.findViewById(R.id.btnSave);
         btnConfirm = view.findViewById(R.id.btnConfirm);
 
         RecyclerView rvGrid = view.findViewById(R.id.rvGrid);
         rvGrid.setLayoutManager(new GridLayoutManager(getContext(), TimeGridAdapter.DAYS.length));
-        adapter = new TimeGridAdapter(this::toggle);
+        adapter = new TimeGridAdapter(this::toggle, this::paint);
         rvGrid.setAdapter(adapter);
+        rvGrid.addOnItemTouchListener(adapter.dragPainter());
         buildHeaders(view);
         buildLegend(view);
 
@@ -198,6 +217,7 @@ public class MeetingPollFragment extends Fragment {
         stopListening();
         final int gen = ++generation;
         seenMeetingNotices.clear();
+        updateDayHeaders();
         showLoading();
         FirestoreRepo repo = FirestoreRepo.get();
         repo.loadTeam(teamId, new RepoCallback<Team>() {
@@ -304,6 +324,14 @@ public class MeetingPollFragment extends Fragment {
         render();
     }
 
+    /** 손가락으로 민 칸들을 한꺼번에 바꾼다. toggle 과 같이 화면의 내 선택만 바뀐다 (F-15) */
+    private void paint(Set<String> slotKeys, boolean select) {
+        if (!ready || (isConfirmed() && !isLeader())) return;
+        if (select) mine.addAll(slotKeys);
+        else mine.removeAll(slotKeys);
+        render();
+    }
+
     private void save() {
         if (!ready || saving || confirming) return;
         final int gen = generation;
@@ -333,7 +361,9 @@ public class MeetingPollFragment extends Fragment {
     private void confirm() {
         if (!ready || saving || confirming) return;
         // 확정은 저장된 투표만 본다. 저장 안 한 내 칸은 들어가지 않는다 (E-10)
-        String best = bestSlot(countsOf(votes));
+        List<String> candidates = topSlots(countsOf(votes));
+        String best = candidates.contains(chosenSlot) ? chosenSlot
+                : candidates.isEmpty() ? null : candidates.get(0);
         if (best == null) {
             Toast.makeText(getContext(), R.string.schedule_need_votes, Toast.LENGTH_SHORT).show();   // F-30
             return;
@@ -373,21 +403,23 @@ public class MeetingPollFragment extends Fragment {
         return counts;
     }
 
-    /** 사람 수가 가장 많은 칸. 같으면 요일이 빠른 것, 그래도 같으면 이른 시각 (F-23, F-24). 아무도 없으면 null */
-    private static String bestSlot(Map<String, Integer> counts) {
-        String best = null;
-        int bestCount = 0;
+    /** 사람 수가 많은 칸부터 세 개까지. 같으면 요일이 빠른 것, 그래도 같으면 이른 시각 (F-23, F-24). 아무도 없으면 빈 목록 */
+    private static List<String> topSlots(Map<String, Integer> counts) {
+        List<String> slots = new ArrayList<>();
         for (String day : TimeGridAdapter.DAYS) {
             for (int h = TimeGridAdapter.FIRST_HOUR; h <= TimeGridAdapter.LAST_HOUR; h++) {
                 String key = day + "-" + h;
-                Integer n = counts.get(key);
-                if (n != null && n > bestCount) {   // 같은 수는 먼저 본 칸을 그대로 둔다
-                    best = key;
-                    bestCount = n;
-                }
+                if (counts.containsKey(key)) slots.add(key);
             }
         }
-        return best;
+        // List.sort 는 같은 값의 순서를 유지하므로 위에서 넣은 요일 · 시각 순서가 남는다. minSdk 24 에서 쓸 수 있다
+        slots.sort((a, b) -> counts.get(b) - counts.get(a));
+        return new ArrayList<>(slots.subList(0, Math.min(MAX_CANDIDATES, slots.size())));
+    }
+
+    private static String bestSlot(Map<String, Integer> counts) {
+        List<String> top = topSlots(counts);
+        return top.isEmpty() ? null : top.get(0);
     }
 
     private List<String> mineInGridOrder() {
@@ -425,18 +457,34 @@ public class MeetingPollFragment extends Fragment {
         boolean leader = isLeader();
         boolean confirmed = isConfirmed();
         // 확정 뒤 팀원은 칸을 읽기만 한다 (Q-8 결정 전까지의 임시 규칙)
-        boolean editable = !(confirmed && !leader);
+        boolean deciding = decideMode && leader;
+        boolean editable = !deciding && !(confirmed && !leader);
 
         progress.setVisibility(View.GONE);
         boxError.setVisibility(View.GONE);
         boxGrid.setVisibility(View.VISIBLE);
-        adapter.setData(counts, mine, memberCount, confirmed ? poll.confirmedSlot : "", editable);
+        List<String> saved = votes.get(FirestoreRepo.get().currentUid());
+        Set<String> savedMine = saved == null || deciding ? new HashSet<>() : new HashSet<>(saved);
+        // 확정 화면은 팀 전체의 겹침만 본다. 내 테두리를 그리면 어느 칸이 많이 겹치는지 가린다
+        List<String> candidates = deciding ? topSlots(counts) : new ArrayList<>();
+        // 고른 칸이 다른 사람의 저장으로 후보에서 빠지면, 모르는 시간으로 확정되지 않게 추천으로 되돌린다
+        if (!candidates.contains(chosenSlot)) chosenSlot = candidates.isEmpty() ? null : candidates.get(0);
+        adapter.setHighlight(chosenSlot);
+        renderCandidates(candidates, counts);
+        boxBest.setVisibility(deciding && !confirmed && !candidates.isEmpty() ? View.GONE : View.VISIBLE);
+        btnConfirm.setText(chosenSlot == null ? getString(R.string.schedule_btn_confirm)
+                : getString(R.string.schedule_btn_confirm_slot, slotLabel(c, chosenSlot)));
+        adapter.setData(counts, deciding ? new HashSet<>() : mine, savedMine, memberCount,
+                confirmed ? poll.confirmedSlot : "", editable);
+        ((TextView) requireView().findViewById(R.id.tvPollTitle))
+                .setText(deciding ? R.string.schedule_btn_decide : R.string.schedule_card_title);
 
         // F-21 안내 줄
-        String hint = painted >= memberCount && memberCount > 0
+        // 확정 화면에서는 칸이 눌리지 않으므로 칠하라는 말을 하지 않는다
+        String hint = deciding ? getString(R.string.schedule_hint_decide, painted)
+                : painted >= memberCount && memberCount > 0
                 ? getString(R.string.schedule_hint_all, painted)
                 : getString(R.string.schedule_hint_some, painted);
-        if (leader && painted > 0 && !confirmed) hint += getString(R.string.schedule_hint_leader_suffix);
         tvHint.setText(hint);
 
         tvPainted.setText(paintedText(painted, memberCount));
@@ -448,7 +496,7 @@ public class MeetingPollFragment extends Fragment {
             tvBestLabel.setVisibility(View.GONE);
             tvBest.setText(getString(R.string.schedule_confirmed_title, slotLabel(c, poll.confirmedSlot)));
             tvBest.setTextAppearance(R.style.Text_CardTitle);
-            String sub = getString(R.string.schedule_confirmed_sub);
+            String sub = ScheduleFragment.nextDateOf(c, poll.confirmedSlot) + "\n" + getString(R.string.schedule_confirmed_sub);
             if (leader) sub += "\n" + getString(R.string.schedule_confirmed_redo);
             tvConfirmedSub.setText(sub);
             tvConfirmedSub.setVisibility(View.VISIBLE);
@@ -463,6 +511,9 @@ public class MeetingPollFragment extends Fragment {
             } else {
                 tvBest.setText(getString(R.string.schedule_best_format, slotLabel(c, best), counts.get(best)));
                 tvBest.setTextAppearance(R.style.Text_ScreenTitle);
+                // 제목이 두 줄로 밀리지 않게 날짜는 아래 줄에 둔다
+                tvConfirmedSub.setText(ScheduleFragment.nextDateOf(c, best));
+                tvConfirmedSub.setVisibility(View.VISIBLE);
             }
         }
 
@@ -478,13 +529,35 @@ public class MeetingPollFragment extends Fragment {
             boxButtons.setVisibility(View.VISIBLE);
             tvFooter.setVisibility(View.VISIBLE);
             tvFooter.setText(noLeader ? R.string.schedule_footer_no_leader
-                    : leader ? R.string.schedule_footer_leader : R.string.schedule_footer_member);
-            btnConfirm.setVisibility(leader ? View.VISIBLE : View.GONE);
-            // 팀장 화면에서는 [일정 확정하기] 가 주인공이라 [저장하기] 를 테두리 버튼으로 낮춘다 (목업 4쪽)
-            btnSave.setBackgroundResource(leader ? R.drawable.bg_btn_outline : R.drawable.bg_btn_primary);
-            btnSave.setTextColor(ContextCompat.getColor(c, leader ? R.color.primary : R.color.on_primary));
+                    : deciding ? R.string.schedule_footer_leader : R.string.schedule_footer_member);
+            btnConfirm.setVisibility(deciding ? View.VISIBLE : View.GONE);
+            btnSave.setVisibility(deciding ? View.GONE : View.VISIBLE);
         }
         updateButtons();
+    }
+
+    /** 첫 줄이 추천이고, 팀장은 셋 중 어느 시간이든 고를 수 있다 */
+    private void renderCandidates(List<String> candidates, Map<String, Integer> counts) {
+        Context c = requireContext();
+        llCandidates.removeAllViews();
+        llCandidates.setVisibility(candidates.isEmpty() ? View.GONE : View.VISIBLE);
+        for (int i = 0; i < candidates.size(); i++) {
+            String slot = candidates.get(i);
+            boolean chosen = slot.equals(chosenSlot);
+            View row = getLayoutInflater().inflate(R.layout.item_poll_candidate, llCandidates, false);
+            row.setSelected(chosen);
+            ((ImageView) row.findViewById(R.id.ivRadio))
+                    .setImageResource(chosen ? R.drawable.ic_radio_on : R.drawable.ic_radio_off);
+            ((TextView) row.findViewById(R.id.tvSlot)).setText(
+                    getString(R.string.schedule_best_format, slotLabel(c, slot), counts.get(slot)));
+            ((TextView) row.findViewById(R.id.tvDate)).setText(ScheduleFragment.nextDateOf(c, slot));
+            row.findViewById(R.id.tvRecommend).setVisibility(i == 0 ? View.VISIBLE : View.GONE);
+            row.setOnClickListener(v -> {
+                chosenSlot = slot;
+                render();
+            });
+            llCandidates.addView(row);
+        }
     }
 
     /** "칠한 사람 3 / 5 — 수아 · 지훈 · 나" (F-22). 나는 맨 뒤에 둔다 */
@@ -516,11 +589,11 @@ public class MeetingPollFragment extends Fragment {
     private void buildHeaders(View root) {
         Context c = requireContext();
         LinearLayout rowDays = root.findViewById(R.id.llRowDays);
-        for (String day : TimeGridAdapter.DAYS) {
+        for (int d = 0; d < tvDays.length; d++) {
             TextView t = new TextView(c);
             t.setTextAppearance(R.style.Text_Label);
             t.setGravity(Gravity.CENTER);
-            t.setText(day);
+            tvDays[d] = t;
             rowDays.addView(t, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
         }
         LinearLayout colHours = root.findViewById(R.id.llColHours);
@@ -532,6 +605,22 @@ public class MeetingPollFragment extends Fragment {
             t.setGravity(Gravity.CENTER_VERTICAL);
             t.setText(getString(R.string.schedule_hour_format, h));
             colHours.addView(t, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, hourHeight));
+        }
+    }
+
+    /**
+     * 요일 아래 날짜. 일정 탭의 다음 회의와 같은 날짜가 나오도록 F-03 규칙을 따른다.
+     * 그래서 지난 요일은 다음 주 날짜가 되어 순서대로 늘지 않을 수 있다. 자정을 넘길 수 있어 화면이 보일 때마다 고친다.
+     */
+    private void updateDayHeaders() {
+        Context c = requireContext();
+        for (int d = 0; d < tvDays.length; d++) {
+            int diff = ScheduleOverview.daysUntilSlot(TimeGridAdapter.keyAt(d));
+            Calendar date = Calendar.getInstance();
+            date.add(Calendar.DAY_OF_MONTH, diff);
+            tvDays[d].setText(getString(R.string.schedule_day_header, TimeGridAdapter.DAYS[d],
+                    DateFormat.format(getString(R.string.schedule_day_header_date), date.getTime())));
+            tvDays[d].setTextColor(ContextCompat.getColor(c, diff == 0 ? R.color.primary : R.color.muted));
         }
     }
 
@@ -563,7 +652,7 @@ public class MeetingPollFragment extends Fragment {
         ready = false;
         progress.setVisibility(View.GONE);
         // 격자는 빈 채로 두고 버튼은 못 누른다
-        adapter.setData(new HashMap<>(), new HashSet<>(), 1, "", false);
+        adapter.setData(new HashMap<>(), new HashSet<>(), new HashSet<>(), 1, "", false);
         boxGrid.setVisibility(View.VISIBLE);
         boxError.setVisibility(View.VISIBLE);
         updateButtons();

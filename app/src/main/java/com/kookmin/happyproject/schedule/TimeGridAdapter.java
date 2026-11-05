@@ -3,7 +3,9 @@ package com.kookmin.happyproject.schedule;
 import android.content.Context;
 import android.graphics.drawable.GradientDrawable;
 import android.view.LayoutInflater;
+import android.view.MotionEvent;
 import android.view.View;
+import android.view.ViewConfiguration;
 import android.view.ViewGroup;
 import android.widget.ImageView;
 
@@ -25,6 +27,7 @@ import java.util.Set;
  * 줄이 시각, 열이 요일이다. 위치 p 는 (p / 5) 번째 시각 줄, (p % 5) 번째 요일 열.
  *
  * 진하기는 저장된 투표로만, 테두리는 화면의 내 선택으로만 그린다 — 둘을 섞지 않는다 (스펙 F-16, F-17)
+ * 저장한 칸을 지우면 [저장하기] 전까지 진하기가 그대로라 안 지워진 것처럼 보인다. 그래서 점선 테두리로 알려 준다
  */
 public class TimeGridAdapter extends RecyclerView.Adapter<TimeGridAdapter.ViewHolder> {
 
@@ -37,15 +40,32 @@ public class TimeGridAdapter extends RecyclerView.Adapter<TimeGridAdapter.ViewHo
         void onCellClick(String slotKey);
     }
 
+    public interface OnDragPaint {
+        void onDragPaint(Set<String> slotKeys, boolean select);
+    }
+
+    // 지우는 칸은 손을 떼기 전까지 40% 로 흐리게 보여 준다. 손을 떼야 진짜로 지워진다
+    private static final int ERASING_ALPHA = Math.round(255 * 0.4f);
+
     private final OnCellClick listener;
+    private final OnDragPaint dragListener;
     private Map<String, Integer> counts = new HashMap<>();
     private Set<String> mine = new HashSet<>();
+    private Set<String> savedMine = new HashSet<>();
+    private final Set<String> erasing = new HashSet<>();
     private int memberCount = 1;
     private String confirmedSlot = "";
+    private String highlightSlot = "";
     private boolean editable = true;
 
-    public TimeGridAdapter(OnCellClick listener) {
+    public TimeGridAdapter(OnCellClick listener, OnDragPaint dragListener) {
         this.listener = listener;
+        this.dragListener = dragListener;
+    }
+
+    /** rvGrid 에 붙이는 터치 처리. 손가락으로 칸을 누르고 위아래로 밀면 같은 요일의 칸이 함께 바뀐다 */
+    public RecyclerView.OnItemTouchListener dragPainter() {
+        return new DragPainter();
     }
 
     /** 칸 이름은 "요일-시" (예 "화-15") — 계약 3.4 */
@@ -53,10 +73,16 @@ public class TimeGridAdapter extends RecyclerView.Adapter<TimeGridAdapter.ViewHo
         return DAYS[position % DAYS.length] + "-" + (FIRST_HOUR + position / DAYS.length);
     }
 
-    public void setData(Map<String, Integer> counts, Set<String> mine, int memberCount,
-                        String confirmedSlot, boolean editable) {
+    /** 팀장이 후보에서 고른 칸. 어느 칸을 고르는지 격자에서도 보이게 한다 */
+    public void setHighlight(String slotKey) {
+        highlightSlot = slotKey == null ? "" : slotKey;
+    }
+
+    public void setData(Map<String, Integer> counts, Set<String> mine, Set<String> savedMine,
+                        int memberCount, String confirmedSlot, boolean editable) {
         this.counts = counts;
         this.mine = mine;
+        this.savedMine = savedMine;
         this.memberCount = Math.max(1, memberCount);
         this.confirmedSlot = confirmedSlot == null ? "" : confirmedSlot;
         this.editable = editable;
@@ -79,10 +105,18 @@ public class TimeGridAdapter extends RecyclerView.Adapter<TimeGridAdapter.ViewHo
         int count = n == null ? 0 : n;
         boolean confirmed = key.equals(confirmedSlot);
 
-        holder.itemView.setBackground(cellBackground(c, count, memberCount, mine.contains(key), confirmed));
+        GradientDrawable bg = cellBackground(c, count, memberCount, mine.contains(key), confirmed);
+        if (erasing.contains(key)) bg.setAlpha(ERASING_ALPHA);
+        // ink 를 쓰는 까닭: primary 점선은 진한 칸 위에서 보이지 않는다. 확정 칸의 테두리(F-33)는 건드리지 않는다
+        if (!confirmed && savedMine.contains(key) && !mine.contains(key)) {
+            bg.setStroke(Ui.dp(c, 2), ContextCompat.getColor(c, R.color.ink), Ui.dp(c, 4), Ui.dp(c, 3));
+        }
+        if (key.equals(highlightSlot)) bg.setStroke(Ui.dp(c, 2), ContextCompat.getColor(c, R.color.ink));
+        holder.itemView.setBackground(bg);
         holder.ivCheck.setVisibility(confirmed ? View.VISIBLE : View.GONE);
         holder.itemView.setContentDescription(key);
         holder.itemView.setClickable(editable);
+        // 손가락 터치는 DragPainter 가 먼저 받는다. 클릭은 TalkBack 으로 칸을 고를 때를 위해 남긴다
         holder.itemView.setOnClickListener(editable ? v -> listener.onCellClick(key) : null);
     }
 
@@ -112,6 +146,87 @@ public class TimeGridAdapter extends RecyclerView.Adapter<TimeGridAdapter.ViewHo
     @Override
     public int getItemCount() {
         return DAYS.length * HOURS;
+    }
+
+    /**
+     * 처음 누른 칸이 동작을 정한다. 빈 칸에서 시작하면 칠하고, 칠한 칸에서 시작하면 지운다.
+     * 옆 요일이 잘못 칠해지지 않게 처음 누른 요일 열만 바꾼다.
+     */
+    private class DragPainter extends RecyclerView.SimpleOnItemTouchListener {
+        private int column, lastRow, touchSlop;
+        private float downY;
+        private boolean select, moved;
+
+        @Override
+        public boolean onInterceptTouchEvent(@NonNull RecyclerView rv, @NonNull MotionEvent e) {
+            // 읽기 전용이면 터치를 뺏지 않아 격자 위에서도 화면이 스크롤된다
+            if (e.getActionMasked() != MotionEvent.ACTION_DOWN || !editable) return false;
+            // 칸 사이 틈을 눌러도 놓치지 않게 자식 뷰가 아니라 좌표로 칸을 찾는다
+            column = clamp((int) (e.getX() * DAYS.length / rv.getWidth()), DAYS.length);
+            lastRow = rowAt(rv, e.getY());
+            downY = e.getY();
+            moved = false;
+            touchSlop = ViewConfiguration.get(rv.getContext()).getScaledTouchSlop();
+            select = !mine.contains(keyAt(lastRow * DAYS.length + column));
+            // 바깥 NestedScrollView 가 위아래 움직임을 스크롤로 가져가지 않게 막는다
+            rv.getParent().requestDisallowInterceptTouchEvent(true);
+            apply(lastRow, lastRow);
+            return true;
+        }
+
+        @Override
+        public void onTouchEvent(@NonNull RecyclerView rv, @NonNull MotionEvent e) {
+            switch (e.getActionMasked()) {
+                case MotionEvent.ACTION_MOVE:
+                    // 탭하다 손이 조금 떨려 칸 경계를 넘어도 옆 칸이 칠해지지 않게 한다
+                    if (!moved && Math.abs(e.getY() - downY) < touchSlop) return;
+                    moved = true;
+                    int row = rowAt(rv, e.getY());
+                    if (row != lastRow) {
+                        // 빠르게 밀면 MOVE 가 칸을 건너뛰므로 사이 칸까지 채운다
+                        apply(Math.min(lastRow, row), Math.max(lastRow, row));
+                        lastRow = row;
+                    }
+                    break;
+                case MotionEvent.ACTION_UP:
+                    if (!erasing.isEmpty()) {
+                        Set<String> keys = new HashSet<>(erasing);
+                        erasing.clear();
+                        // 화면이 저장 못 하는 상태여도 흐린 칸이 남지 않게 먼저 되돌린다
+                        notifyDataSetChanged();
+                        dragListener.onDragPaint(keys, false);
+                    }
+                    break;
+                case MotionEvent.ACTION_CANCEL:
+                    erasing.clear();
+                    notifyDataSetChanged();
+                    break;
+                default:
+                    break;
+            }
+        }
+
+        private void apply(int fromRow, int toRow) {
+            Set<String> keys = new HashSet<>();
+            for (int r = fromRow; r <= toRow; r++) {
+                int position = r * DAYS.length + column;
+                String key = keyAt(position);
+                if (select) {
+                    keys.add(key);
+                } else if (mine.contains(key) && erasing.add(key)) {
+                    notifyItemChanged(position);
+                }
+            }
+            if (select) dragListener.onDragPaint(keys, true);
+        }
+
+        private int rowAt(RecyclerView rv, float y) {
+            return clamp((int) (y * HOURS / rv.getHeight()), HOURS);
+        }
+
+        private int clamp(int value, int size) {
+            return Math.max(0, Math.min(size - 1, value));
+        }
     }
 
     static class ViewHolder extends RecyclerView.ViewHolder {

@@ -16,6 +16,8 @@ import android.widget.TextView;
 import android.widget.Toast;
 
 import androidx.annotation.NonNull;
+import androidx.activity.result.ActivityResultLauncher;
+import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.annotation.Nullable;
 import androidx.appcompat.app.AlertDialog;
 import androidx.fragment.app.Fragment;
@@ -64,6 +66,14 @@ public class DocFragment extends Fragment {
     private RecyclerView rvBoard;
     private SlotBoardAdapter adapter;
 
+    // [실험] Supabase 파일 올리기. 설정이 없으면 null 이고 [내 파일 올리기] 가 안 보인다
+    private SupabaseUploader uploader;
+    // 파일 고르기 화면에 다녀오는 동안 어느 칸에 넣을지 기억한다
+    private Slot pendingUploadSlot;
+    // 고르기 결과를 받는 창구는 화면이 시작되기 전에 등록해야 한다 (Fragment 규칙)
+    private final ActivityResultLauncher<String[]> pickFile =
+            registerForActivityResult(new ActivityResultContracts.OpenDocument(), this::onFilePicked);
+
     @Nullable
     @Override
     public View onCreateView(@NonNull LayoutInflater inflater, @Nullable ViewGroup container,
@@ -75,6 +85,7 @@ public class DocFragment extends Fragment {
     public void onViewCreated(@NonNull View v, @Nullable Bundle savedInstanceState) {
         super.onViewCreated(v, savedInstanceState);
         teamId = CurrentProject.get(requireContext());
+        uploader = SupabaseUploader.fromResources(requireContext());
 
         tvProjectName = v.findViewById(R.id.tvProjectName);
         tvFill = v.findViewById(R.id.tvFill);
@@ -231,8 +242,43 @@ public class DocFragment extends Fragment {
             }
             @Override public String errorText(Exception e) { return Ui.errorText(requireContext(), e); }
             @Override public void onOpen(String url) { openLink(url); }
+            @Override public boolean canUploadFile() { return uploader != null; }
+            @Override public void onPickFile(Slot slot) {
+                pendingUploadSlot = slot;
+                pickFile.launch(new String[]{"*/*"});
+            }
         });
         showDialog(sheet.dialog());
+    }
+
+    /** [실험] 고른 파일을 Supabase 에 올리고, 공개 주소를 기존 saveSlotLink 로 칸에 넣는다 */
+    private void onFilePicked(@Nullable Uri uri) {
+        Slot slot = pendingUploadSlot;
+        pendingUploadSlot = null;
+        if (uri == null || slot == null || uploader == null || getContext() == null) return;
+        final String team = teamId;
+        toast(getString(R.string.doc_uploading));
+        uploader.upload(requireContext(), uri, team, slot.slotId, new SupabaseUploader.Callback() {
+            @Override public void onUploaded(String publicUrl) {
+                // 화면이 사라져도 칸에는 넣는다 — 이미 올린 파일이 어느 칸에도 안 붙는 일을 막으려고
+                FirestoreRepo.get().saveSlotLink(team, slot.slotId, publicUrl, new RepoCallback<Void>() {
+                    @Override public void onResult(Void unused) {
+                        if (!isAdded() || getView() == null) return;
+                        toast(getString(R.string.doc_saved));
+                        loadAll();
+                    }
+                    @Override public void onError(Exception e) {
+                        if (isAdded()) toast(Ui.errorText(requireContext(), e));
+                    }
+                });
+            }
+            @Override public void onFailed(String reason) {
+                android.util.Log.w("DocUpload", "upload failed: " + reason);
+                if (!isAdded()) return;
+                toast(getString("too_big".equals(reason)
+                        ? R.string.doc_upload_too_big : R.string.doc_upload_fail));
+            }
+        });
     }
 
     /** F-13: 접힌 줄을 누르면 펴고, 펴 둔 단계의 라벨을 누르면 다시 접는다. 다시 읽지 않고 그리기만 한다 */

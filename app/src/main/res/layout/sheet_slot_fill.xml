@@ -75,6 +75,30 @@
         </LinearLayout>
     </LinearLayout>
 
+    <!-- [실험] Supabase 설정이 있을 때만 보인다 (SupabaseUploader). 누르면 파일 고르기 -->
+    <LinearLayout
+        android:id="@+id/llFileOption"
+        style="@style/Card"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="12dp"
+        android:orientation="vertical"
+        android:visibility="gone">
+
+        <TextView
+            style="@style/Text.CardTitle"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="@string/doc_sheet_file_option" />
+
+        <TextView
+            style="@style/Text.Caption"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="2dp"
+            android:text="@string/doc_sheet_file_option_sub" />
+    </LinearLayout>
+
     <!-- 빈 칸 · 미배치 칸의 고르기 줄. 누르면 입력칸이 열린다 (F-16) -->
     <LinearLayout
         android:id="@+id/llLinkOption"

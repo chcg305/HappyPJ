@@ -34,6 +34,10 @@ public class SlotFillSheet {
         String errorText(Exception e);
         /** [열기] — 브라우저로 연다 */
         void onOpen(String url);
+        /** [실험] Supabase 설정이 있을 때만 true — [내 파일 올리기] 를 보인다 */
+        default boolean canUploadFile() { return false; }
+        /** [실험] [내 파일 올리기] — 파일 고르기는 화면(Fragment)이 연다 */
+        default void onPickFile(Slot slot) { }
     }
 
     private final Context context;
@@ -99,6 +103,15 @@ public class SlotFillSheet {
             });
         } else {
             llLinkOption.setOnClickListener(x -> openInput(""));
+            if (listener.canUploadFile()) {
+                View llFile = v.findViewById(R.id.llFileOption);
+                llFile.setVisibility(View.VISIBLE);
+                // 파일 고르기 화면으로 가면 Fragment 의 onStop 이 시트를 닫으므로 먼저 닫고 넘긴다
+                llFile.setOnClickListener(x -> {
+                    dialog.dismiss();
+                    listener.onPickFile(slot);
+                });
+            }
         }
         btnSave.setOnClickListener(x -> submit());
         // 키보드의 ✓(완료) 로도 올린다 — 키보드를 닫지 않고 바로 저장할 수 있게

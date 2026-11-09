@@ -1,0 +1,79 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 진행 팀원 카드 한 장 — 아바타 · 이름 · (늦어짐) · 끝남/맡은 수 · 끝남·진행·나머지 막대 -->
+<LinearLayout
+    xmlns:android="http://schemas.android.com/apk/res/android"
+    style="@style/Card"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:layout_marginBottom="@dimen/card_gap"
+    android:orientation="vertical">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
+
+        <TextView
+            android:id="@+id/tvAvatar"
+            style="@style/Text.Body"
+            android:layout_width="@dimen/avatar_size"
+            android:layout_height="@dimen/avatar_size"
+            android:gravity="center"
+            android:textColor="@color/on_primary"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/tvName"
+            style="@style/Text.CardTitle"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="@dimen/gap_inline" />
+
+        <TextView
+            android:id="@+id/tvLateTag"
+            style="@style/Tag.Late"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="6dp"
+            android:text="@string/role_tag_late"
+            android:visibility="gone" />
+
+        <View
+            android:layout_width="0dp"
+            android:layout_height="1dp"
+            android:layout_weight="1" />
+
+        <TextView
+            android:id="@+id/tvDoneCount"
+            style="@style/Text.Caption"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content" />
+    </LinearLayout>
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="8dp"
+        android:layout_marginTop="12dp"
+        android:background="@color/border"
+        android:orientation="horizontal">
+
+        <View
+            android:id="@+id/vDone"
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:background="@color/done" />
+
+        <View
+            android:id="@+id/vDoing"
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:background="@color/primary" />
+
+        <View
+            android:id="@+id/vRest"
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:background="@color/border" />
+    </LinearLayout>
+</LinearLayout>

@@ -24,8 +24,9 @@ import java.util.Map;
 
 /**
  * 제출판 격자 (S-11). 한 줄에 칸 셋, 라벨 · 안내 · 새 단계 버튼은 한 줄 전체 (F-07).
- * 담당 : 이슬롬벡 (뼈대)
- * TODO(문서 담당) 빈 단계 접기(F-12 · F-13), 미배치 칸 끌기(F-10 · F-11) — 지금은 길게 누르면 단계 고르기 창
+ * 담당 : 이슬롬벡
+ * 빈 단계는 접힌 한 줄(FOLDED)로 그린다 (F-12 · F-13). 무엇을 접을지는 DocFragment 가 정한다.
+ * TODO(문서 담당) 미배치 칸 끌기(F-10 · F-11) — 지금은 길게 누르면 단계 고르기 창
  */
 public class SlotBoardAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
 
@@ -33,17 +34,23 @@ public class SlotBoardAdapter extends RecyclerView.Adapter<RecyclerView.ViewHold
         void onSlot(Slot slot);          // 짧게 누름 — 칸 채우기 (F-15 · F-20)
         void onSlotLong(Slot slot);      // 미배치 칸 길게 누름 — 단계로 옮기기
         void onNewPhase();               // 맨 아래 새 단계 버튼 (F-23)
+        void onTogglePhase(String phase); // 접힌 줄 · 펴 둔 단계 라벨을 누름 (F-13)
     }
 
-    static final int LABEL = 0, SLOT = 1, NEW_PHASE = 2;
+    static final int LABEL = 0, SLOT = 1, NEW_PHASE = 2, FOLDED = 3;
 
-    /** 격자 한 항목. LABEL 은 text 만, SLOT 은 slot 만 쓴다 */
+    /** 격자 한 항목. LABEL · FOLDED 는 text(와 phase), SLOT 은 slot 만 쓴다 */
     public static class Item {
         final int type; final String text; final Slot slot;
-        Item(int type, String text, Slot slot) { this.type = type; this.text = text; this.slot = slot; }
-        static Item label(String t) { return new Item(LABEL, t, null); }
-        static Item slot(Slot s) { return new Item(SLOT, null, s); }
-        static Item newPhase(String t) { return new Item(NEW_PHASE, t, null); }
+        final String phase;   // 누르면 접고 펼 단계. null 이면 눌러도 아무 일 없다
+        Item(int type, String text, Slot slot, String phase) {
+            this.type = type; this.text = text; this.slot = slot; this.phase = phase;
+        }
+        static Item label(String t) { return new Item(LABEL, t, null, null); }
+        static Item toggleLabel(String t, String phase) { return new Item(LABEL, t, null, phase); }
+        static Item folded(String t, String phase) { return new Item(FOLDED, t, null, phase); }
+        static Item slot(Slot s) { return new Item(SLOT, null, s, null); }
+        static Item newPhase(String t) { return new Item(NEW_PHASE, t, null, null); }
     }
 
     private final List<Item> items = new ArrayList<>();
@@ -78,6 +85,8 @@ public class SlotBoardAdapter extends RecyclerView.Adapter<RecyclerView.ViewHold
     public RecyclerView.ViewHolder onCreateViewHolder(@NonNull ViewGroup parent, int viewType) {
         LayoutInflater inf = LayoutInflater.from(parent.getContext());
         if (viewType == SLOT) return new SlotHolder(inf.inflate(R.layout.item_doc_slot, parent, false));
+        // 접힌 줄은 카드 모양이라 레이아웃이 따로다. 글자 칸 id 는 같아서 LabelHolder 를 같이 쓴다
+        if (viewType == FOLDED) return new LabelHolder(inf.inflate(R.layout.item_doc_folded, parent, false));
         return new LabelHolder(inf.inflate(R.layout.item_doc_label, parent, false));
     }
 
@@ -87,10 +96,16 @@ public class SlotBoardAdapter extends RecyclerView.Adapter<RecyclerView.ViewHold
         if (holder instanceof LabelHolder) {
             TextView tv = ((LabelHolder) holder).tv;
             tv.setText(it.text);
+            if (it.type == FOLDED) {
+                // 바탕 · 글자색은 item_doc_folded.xml 이 정한다
+                tv.setOnClickListener(v -> listener.onTogglePhase(it.phase));
+                return;
+            }
             boolean button = it.type == NEW_PHASE;
             tv.setBackgroundResource(button ? R.drawable.bg_dashed : 0);
             tv.setTextColor(ContextCompat.getColor(tv.getContext(), button ? R.color.primary : R.color.sub));
             if (button) tv.setOnClickListener(v -> listener.onNewPhase());
+            else if (it.phase != null) tv.setOnClickListener(v -> listener.onTogglePhase(it.phase));
             else { tv.setOnClickListener(null); tv.setClickable(false); }
             return;
         }

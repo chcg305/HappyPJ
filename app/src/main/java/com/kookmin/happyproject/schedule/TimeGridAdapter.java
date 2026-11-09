@@ -59,6 +59,7 @@ public class TimeGridAdapter extends RecyclerView.Adapter<TimeGridAdapter.ViewHo
     private String highlightSlot = "";
     private boolean editable = true;
     private boolean showCounts = false;
+    private int maxCount = 0;
 
     public TimeGridAdapter(OnCellClick listener, OnDragPaint dragListener) {
         this.listener = listener;
@@ -75,7 +76,7 @@ public class TimeGridAdapter extends RecyclerView.Adapter<TimeGridAdapter.ViewHo
         return DAYS[position % DAYS.length] + "-" + (FIRST_HOUR + position / DAYS.length);
     }
 
-    /** 전체 보기에서는 칸마다 겹친 사람 수를 적어 진하기만으로 헷갈리지 않게 한다 */
+    /** 전체 보기에서는 가장 많이 겹친 칸에 사람 수를 적는다 */
     public void setShowCounts(boolean show) {
         showCounts = show;
     }
@@ -93,6 +94,8 @@ public class TimeGridAdapter extends RecyclerView.Adapter<TimeGridAdapter.ViewHo
         this.memberCount = Math.max(1, memberCount);
         this.confirmedSlot = confirmedSlot == null ? "" : confirmedSlot;
         this.editable = editable;
+        maxCount = 0;
+        for (Integer v : counts.values()) if (v != null && v > maxCount) maxCount = v;
         notifyDataSetChanged();
     }
 
@@ -112,7 +115,16 @@ public class TimeGridAdapter extends RecyclerView.Adapter<TimeGridAdapter.ViewHo
         int count = n == null ? 0 : n;
         boolean confirmed = key.equals(confirmedSlot);
 
-        GradientDrawable bg = cellBackground(c, count, memberCount, mine.contains(key), confirmed);
+        boolean picked = mine.contains(key);
+        GradientDrawable bg = cellBackground(c, count, memberCount, picked, confirmed);
+        // 전체 보기에서는 primary 테두리가 진한 칸에 묻힌다. 내 칸은 검정(ink) 1.5dp 테두리 + 오른쪽 위 접힌 모서리로 알린다.
+        // 확정 칸도 검정 테두리지만 체크 표시가 있고, 지우는 칸은 점선이라 모서리 표시로 구분된다
+        boolean markMine = showCounts && picked && !confirmed;
+        if (markMine) {
+            int stroke = Math.round(1.5f * c.getResources().getDisplayMetrics().density);
+            bg.setStroke(stroke, ContextCompat.getColor(c, R.color.ink));
+        }
+        holder.viewMine.setVisibility(markMine ? View.VISIBLE : View.GONE);
         if (erasing.contains(key)) bg.setAlpha(ERASING_ALPHA);
         // ink 를 쓰는 까닭: primary 점선은 진한 칸 위에서 보이지 않는다. 확정 칸의 테두리(F-33)는 건드리지 않는다
         if (!confirmed && savedMine.contains(key) && !mine.contains(key)) {
@@ -121,7 +133,8 @@ public class TimeGridAdapter extends RecyclerView.Adapter<TimeGridAdapter.ViewHo
         if (key.equals(highlightSlot)) bg.setStroke(Ui.dp(c, 2), ContextCompat.getColor(c, R.color.ink));
         holder.itemView.setBackground(bg);
         holder.ivCheck.setVisibility(confirmed ? View.VISIBLE : View.GONE);
-        boolean numbered = showCounts && !confirmed && count > 0;
+        // 숫자는 가장 많이 겹친 칸에만 쓴다. 모든 칸에 쓰면 어디가 제일 많은지 오히려 안 보인다
+        boolean numbered = showCounts && !confirmed && count > 0 && count == maxCount;
         holder.tvCount.setVisibility(numbered ? View.VISIBLE : View.GONE);
         if (numbered) {
             holder.tvCount.setText(String.valueOf(count));
@@ -248,11 +261,13 @@ public class TimeGridAdapter extends RecyclerView.Adapter<TimeGridAdapter.ViewHo
     static class ViewHolder extends RecyclerView.ViewHolder {
         final ImageView ivCheck;
         final TextView tvCount;
+        final View viewMine;
 
         ViewHolder(@NonNull View itemView) {
             super(itemView);
             ivCheck = itemView.findViewById(R.id.ivCheck);
             tvCount = itemView.findViewById(R.id.tvCount);
+            viewMine = itemView.findViewById(R.id.viewMine);
         }
     }
 }

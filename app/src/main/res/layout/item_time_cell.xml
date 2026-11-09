@@ -15,6 +15,16 @@
         android:src="@drawable/ic_check_mark"
         android:visibility="gone" />
 
+    <!-- 전체 보기에서 "내가 고른 칸" 표시. 검정 테두리와 함께 오른쪽 위 접힌 모서리 -->
+    <ImageView
+        android:id="@+id/viewMine"
+        android:layout_width="14dp"
+        android:layout_height="14dp"
+        android:layout_gravity="top|end"
+        android:contentDescription="@null"
+        android:src="@drawable/ic_schedule_corner"
+        android:visibility="gone" />
+
     <!-- 전체 보기에서 이 칸에 겹친 사람 수 -->
     <TextView
         android:id="@+id/tvCount"

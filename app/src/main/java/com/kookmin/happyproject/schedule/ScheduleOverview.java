@@ -248,7 +248,7 @@ final class ScheduleOverview {
         boolean showLater = weekEmpty && !later.isEmpty();
         if (showLater) {
             Collections.sort(later, (a, b) -> a.dueDate.compareTo(b.dueDate));
-            laterAdapter.setData(new ArrayList<>(later.subList(0, Math.min(LATER_MAX, later.size()))), members, today);
+            laterAdapter.setData(new ArrayList<>(later.subList(0, Math.min(LATER_MAX, later.size()))), tasks, members, today);
         }
         boxLater.setVisibility(showLater ? View.VISIBLE : View.GONE);
 

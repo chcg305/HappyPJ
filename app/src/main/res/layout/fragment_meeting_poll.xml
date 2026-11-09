@@ -32,6 +32,7 @@
             android:textSize="@dimen/text_heading_m" />
 
         <TextView
+            android:id="@+id/tvPollTitle"
             style="@style/Text.Section"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
@@ -88,6 +89,14 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="12dp" />
+
+            <!-- 팀장 확정 화면에서만 보이는 후보 시간. 먼저 고를 수 있게 격자보다 위에 둔다 -->
+            <LinearLayout
+                android:id="@+id/llCandidates"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:visibility="gone" />
 
             <FrameLayout
                 android:layout_width="match_parent"
@@ -195,6 +204,7 @@
 
             <!-- 확정 전에는 "가장 많이 겹쳐요", 확정 뒤에는 확정 카드 (F-23, F-34) -->
             <LinearLayout
+                android:id="@+id/boxBest"
                 style="@style/Card"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
@@ -278,7 +288,6 @@
                 style="@style/Button.Primary.Large"
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
-                android:layout_marginStart="@dimen/card_gap"
                 android:layout_weight="1"
                 android:text="@string/schedule_btn_confirm"
                 android:visibility="gone" />

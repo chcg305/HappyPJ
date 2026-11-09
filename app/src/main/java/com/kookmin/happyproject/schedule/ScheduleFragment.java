@@ -1,5 +1,6 @@
 package com.kookmin.happyproject.schedule;
 
+import android.content.Context;
 import android.os.Bundle;
 import android.text.format.DateFormat;
 import android.view.LayoutInflater;
@@ -47,7 +48,9 @@ public class ScheduleFragment extends Fragment {
     private View boxContent, boxNext, boxError;
     private ProgressBar progressNext, progressWeek;
     private RecyclerView rvWeek;
-    private Button btnPoll;
+    private Button btnPoll, btnDecide;
+    private boolean leader;
+    private boolean pendingPollDecide;
     private ScheduleRowAdapter adapter;
     // 프로젝트 일정 카드 · 날짜 줄 · 다음 마감 (11/04 보강, F-39~F-45)
     private ScheduleOverview overview;
@@ -83,6 +86,7 @@ public class ScheduleFragment extends Fragment {
         progressWeek = view.findViewById(R.id.progressWeek);
         rvWeek = view.findViewById(R.id.rvWeek);
         btnPoll = view.findViewById(R.id.btnPoll);
+        btnDecide = view.findViewById(R.id.btnDecide);
 
         rvWeek.setLayoutManager(new LinearLayoutManager(getContext()));
         adapter = new ScheduleRowAdapter();
@@ -90,6 +94,7 @@ public class ScheduleFragment extends Fragment {
         overview = new ScheduleOverview(view);
 
         btnPoll.setOnClickListener(v -> openPoll());
+        btnDecide.setOnClickListener(v -> launchPoll(true));
         view.findViewById(R.id.btnRetry).setOnClickListener(v -> start());
 
         // S-07 을 닫고 돌아오면 onStart 가 다시 불리지 않으므로 여기서 다시 읽는다 (F-12)
@@ -112,7 +117,7 @@ public class ScheduleFragment extends Fragment {
         // 상태 저장 뒤의 진입 요청은 같은 팀 화면으로 돌아왔을 때만 연다 (F-11, F-11b).
         if (pendingPollTeamId != null) {
             if (pendingPollTeamId.equals(teamId)
-                    && teamId.equals(CurrentProject.get(requireContext()))) launchPoll();
+                    && teamId.equals(CurrentProject.get(requireContext()))) launchPoll(pendingPollDecide);
             else pendingPollTeamId = null;
         }
     }
@@ -149,6 +154,7 @@ public class ScheduleFragment extends Fragment {
             public void onResult(Team team) {
                 if (!alive(gen)) return;
                 tvProjectName.setText(team.name);
+                leader = !team.leaderUid.isEmpty() && team.leaderUid.equals(FirestoreRepo.get().currentUid());
                 repo.loadMembers(teamId, new RepoCallback<List<Member>>() {
                     @Override
                     public void onResult(List<Member> members) {
@@ -224,7 +230,12 @@ public class ScheduleFragment extends Fragment {
         progressNext.setVisibility(View.GONE);
         boxNext.setVisibility(View.VISIBLE);
         btnPoll.setEnabled(true);
-        btnPoll.setText(poll == null ? R.string.schedule_btn_poll_start : R.string.schedule_card_title);
+        // 투표가 생긴 뒤에만 팀장에게 칠하기와 확정을 나눠 보여 준다. 확정할 투표가 아직 없기 때문이다
+        boolean split = leader && poll != null;
+        btnDecide.setVisibility(split ? View.VISIBLE : View.GONE);
+        btnDecide.setEnabled(true);
+        btnPoll.setText(poll == null ? R.string.schedule_btn_poll_start
+                : split ? R.string.schedule_btn_paint : R.string.schedule_card_title);
 
         String slot = poll == null || poll.confirmedSlot == null ? "" : poll.confirmedSlot;
         // 날짜 줄의 회의 점은 확정 칸이 있어야 찍히므로 회의를 읽은 뒤에 그린다 (F-43)
@@ -238,7 +249,7 @@ public class ScheduleFragment extends Fragment {
         tvNextSlot.setText(MeetingPollFragment.slotLabel(requireContext(), slot));
         tvNextSlot.setTextAppearance(R.style.Text_ScreenTitle);
 
-        String date = nextDateOf(slot);
+        String date = nextDateOf(requireContext(), slot);
         int n = 0;
         if (votes != null) for (List<String> s : votes.values()) if (s.contains(slot)) n++;
         String sub;
@@ -250,13 +261,13 @@ public class ScheduleFragment extends Fragment {
     }
 
     /** 오늘부터 7일 안에 오는 그 요일의 날짜. 오늘이 그 요일이면 오늘. 시각이 지났는지는 보지 않는다 (F-03, Q-10) */
-    private String nextDateOf(String slotKey) {
+    static String nextDateOf(Context context, String slotKey) {
         int diff = ScheduleOverview.daysUntilSlot(slotKey);
         Calendar c = Calendar.getInstance();
         c.add(Calendar.DAY_OF_MONTH, diff);
-        String date = DateFormat.format(getString(R.string.date_format_md), c.getTime()).toString();
+        String date = DateFormat.format(context.getString(R.string.date_format_md), c.getTime()).toString();
         // 날짜만 보고 남은 날을 세지 않아도 되게 오늘 · 내일 · 모레 · n일 뒤를 붙인다 (F-42)
-        return getString(R.string.schedule_date_rel, date, ScheduleOverview.relativeDay(requireContext(), diff));
+        return context.getString(R.string.schedule_date_rel, date, ScheduleOverview.relativeDay(context, diff));
     }
 
     // ── 이번 주 마감 (F-06 ~ F-10) ──
@@ -298,7 +309,7 @@ public class ScheduleFragment extends Fragment {
 
     private void openPoll() {
         if (poll != null) {
-            launchPoll();
+            launchPoll(false);
             return;
         }
         if (creating) return;
@@ -313,7 +324,7 @@ public class ScheduleFragment extends Fragment {
                 creating = false;
                 poll = p;
                 btnPoll.setEnabled(true);
-                launchPoll();
+                launchPoll(false);
             }
 
             @Override
@@ -329,17 +340,18 @@ public class ScheduleFragment extends Fragment {
     /**
      * 팀장 대행이 채택한 자식 Fragment 진입으로 teamId만 넘긴다 (11/03 결정, F-11).
      */
-    private void launchPoll() {
+    private void launchPoll(boolean decide) {
         // 저장된 상태에 commit 하면 예외가 나므로 onResume까지 미룬다 (F-11, F-11b).
         if (!isAdded() || getView() == null) return;
         if (getChildFragmentManager().isStateSaved()) {
             pendingPollTeamId = teamId;
+            pendingPollDecide = decide;
             return;
         }
         pendingPollTeamId = null;
         if (getChildFragmentManager().findFragmentById(R.id.pollContainer) != null) return;
         getChildFragmentManager().beginTransaction()
-                .replace(R.id.pollContainer, MeetingPollFragment.newInstance(teamId))
+                .replace(R.id.pollContainer, MeetingPollFragment.newInstance(teamId, decide))
                 .addToBackStack(null)
                 .commit();
     }
@@ -356,6 +368,7 @@ public class ScheduleFragment extends Fragment {
         tvWeekEmpty.setVisibility(View.GONE);
         progressWeek.setVisibility(View.VISIBLE);
         btnPoll.setEnabled(false);
+        btnDecide.setEnabled(false);
         overview.hide();
     }
 

@@ -89,6 +89,8 @@
     <string name="schedule_next_sub_all">%1$s · %2$d명 모두 돼요</string>
     <string name="schedule_next_sub_some">%1$s · %2$d명이 돼요</string>
     <string name="schedule_btn_poll_start">회의 시간 맞추기 시작</string>
+    <string name="schedule_btn_paint">내 시간 칠하기</string>
+    <string name="schedule_btn_decide">회의 확정하기</string>
     <string name="schedule_week_title">이번 주 마감</string>
     <string name="schedule_week_empty">이번 주에 마감인 일이 없어요</string>
     <string name="schedule_row_sub">%1$s · %2$s</string>
@@ -100,9 +102,11 @@
 
     <string name="schedule_leader_badge">팀장</string>
     <string name="schedule_hour_format">%d시</string>
+    <string name="schedule_day_header">%1$s\n%2$s</string>
+    <string name="schedule_day_header_date" translatable="false">M/d</string>
     <string name="schedule_hint_some">되는 시간을 눌러 칠해 주세요 · 지금까지 %d명이 칠했어요</string>
     <string name="schedule_hint_all">되는 시간을 눌러 칠해 주세요 · %d명 모두 칠했어요</string>
-    <string name="schedule_hint_leader_suffix"> · 가장 진한 칸으로 확정해 보세요</string>
+    <string name="schedule_hint_decide">많이 겹친 시간 중에서 골라 주세요 · 지금까지 %d명이 칠했어요</string>
     <string name="schedule_legend">연할수록 적게, 진할수록 많이 겹쳐요</string>
     <string name="schedule_painted_none">칠한 사람 0 / %d</string>
     <string name="schedule_painted_some">칠한 사람 %1$d / %2$d — %3$s</string>
@@ -123,6 +127,8 @@
     <string name="schedule_saving">저장하는 중…</string>
     <string name="schedule_saved">저장했어요</string>
     <string name="schedule_btn_confirm">일정 확정하기</string>
+    <string name="schedule_btn_confirm_slot">%s로 확정하기</string>
+    <string name="schedule_recommend">추천</string>
     <string name="schedule_need_votes">먼저 시간을 칠해 주세요</string>
     <string name="schedule_poll_error">시간표를 불러오지 못했어요</string>
     <string name="schedule_btn_back">←</string>

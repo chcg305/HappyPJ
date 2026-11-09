@@ -8,6 +8,7 @@ import android.view.View;
 import android.view.ViewConfiguration;
 import android.view.ViewGroup;
 import android.widget.ImageView;
+import android.widget.TextView;
 
 import androidx.annotation.NonNull;
 import androidx.core.content.ContextCompat;
@@ -57,6 +58,7 @@ public class TimeGridAdapter extends RecyclerView.Adapter<TimeGridAdapter.ViewHo
     private String confirmedSlot = "";
     private String highlightSlot = "";
     private boolean editable = true;
+    private boolean showCounts = false;
 
     public TimeGridAdapter(OnCellClick listener, OnDragPaint dragListener) {
         this.listener = listener;
@@ -71,6 +73,11 @@ public class TimeGridAdapter extends RecyclerView.Adapter<TimeGridAdapter.ViewHo
     /** 칸 이름은 "요일-시" (예 "화-15") — 계약 3.4 */
     public static String keyAt(int position) {
         return DAYS[position % DAYS.length] + "-" + (FIRST_HOUR + position / DAYS.length);
+    }
+
+    /** 전체 보기에서는 칸마다 겹친 사람 수를 적어 진하기만으로 헷갈리지 않게 한다 */
+    public void setShowCounts(boolean show) {
+        showCounts = show;
     }
 
     /** 팀장이 후보에서 고른 칸. 어느 칸을 고르는지 격자에서도 보이게 한다 */
@@ -114,6 +121,14 @@ public class TimeGridAdapter extends RecyclerView.Adapter<TimeGridAdapter.ViewHo
         if (key.equals(highlightSlot)) bg.setStroke(Ui.dp(c, 2), ContextCompat.getColor(c, R.color.ink));
         holder.itemView.setBackground(bg);
         holder.ivCheck.setVisibility(confirmed ? View.VISIBLE : View.GONE);
+        boolean numbered = showCounts && !confirmed && count > 0;
+        holder.tvCount.setVisibility(numbered ? View.VISIBLE : View.GONE);
+        if (numbered) {
+            holder.tvCount.setText(String.valueOf(count));
+            // 진한 칸 위에는 흰 글자, 연한 칸 위에는 primary 글자
+            holder.tvCount.setTextColor(ContextCompat.getColor(c,
+                    count * 2 >= memberCount ? R.color.on_primary : R.color.primary));
+        }
         holder.itemView.setContentDescription(key);
         holder.itemView.setClickable(editable);
         // 손가락 터치는 DragPainter 가 먼저 받는다. 클릭은 TalkBack 으로 칸을 고를 때를 위해 남긴다
@@ -135,8 +150,9 @@ public class TimeGridAdapter extends RecyclerView.Adapter<TimeGridAdapter.ViewHo
             bg.setColor(surface);
         } else {
             // 사람마다 다른 색을 쓰지 않고 primary 의 투명도만 바꾼다 (마스터 6.3). 진하기는 사람 수 ÷ 팀원 수에 비례 (F-17)
+            // 한 명만 칠한 칸도 바탕과 또렷이 갈리게 20% 에서 시작한다 (5명이면 36 · 52 · 68 · 84 · 100%)
             float ratio = Math.min(1f, count / (float) memberCount);
-            bg.setColor(ColorUtils.setAlphaComponent(primary, Math.round(ratio * 255)));
+            bg.setColor(ColorUtils.setAlphaComponent(primary, Math.round((0.2f + 0.8f * ratio) * 255)));
         }
         if (selected) bg.setStroke(Ui.dp(c, 2), primary);
         else bg.setStroke(Ui.dp(c, 1), ContextCompat.getColor(c, R.color.border));
@@ -231,10 +247,12 @@ public class TimeGridAdapter extends RecyclerView.Adapter<TimeGridAdapter.ViewHo
 
     static class ViewHolder extends RecyclerView.ViewHolder {
         final ImageView ivCheck;
+        final TextView tvCount;
 
         ViewHolder(@NonNull View itemView) {
             super(itemView);
             ivCheck = itemView.findViewById(R.id.ivCheck);
+            tvCount = itemView.findViewById(R.id.tvCount);
         }
     }
 }

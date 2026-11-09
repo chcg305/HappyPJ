@@ -1,11 +1,15 @@
 package com.kookmin.happyproject.home;
 
+import android.content.ClipData;
+import android.content.ClipboardManager;
+import android.content.Context;
 import android.content.Intent;
 import android.os.Bundle;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.TextView;
+import android.widget.Toast;
 
 import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.contract.ActivityResultContracts;
@@ -203,6 +207,7 @@ public class HomeFragment extends Fragment {
                 if (doneAdapter != null) doneAdapter.select(card.team.teamId);
             }
             @Override public void openTasks(ProjectCardAdapter.Card card) { showTasks(card); }
+            @Override public void invite(ProjectCardAdapter.Card card) { shareInvite(card.team); }
         };
         adapter = new ProjectCardAdapter(active, current, actions);
         doneAdapter = new ProjectCardAdapter(finished, current, actions);
@@ -222,6 +227,17 @@ public class HomeFragment extends Fragment {
         doneList.setVisibility(any && doneExpanded ? View.VISIBLE : View.GONE);
         doneToggle.setText(getString(R.string.home_done_toggle, doneAdapter == null ? 0 : doneAdapter.getItemCount())
                 + (doneExpanded ? " ▴" : " ▾"));
+    }
+
+    /** 코드를 복사하고 공유창을 연다. 프로젝트 ▾ 메뉴의 [팀원 초대] (F-47) 와 같은 글을 쓴다 */
+    private void shareInvite(Team team) {
+        ClipboardManager clipboard = (ClipboardManager) requireContext().getSystemService(Context.CLIPBOARD_SERVICE);
+        clipboard.setPrimaryClip(ClipData.newPlainText(getString(R.string.invite_clip_label), team.inviteCode));
+        Toast.makeText(requireContext(), R.string.home_invite_copied, Toast.LENGTH_SHORT).show();
+        Intent send = new Intent(Intent.ACTION_SEND);
+        send.setType("text/plain");
+        send.putExtra(Intent.EXTRA_TEXT, getString(R.string.invite_share_text, team.name, team.inviteCode));
+        startActivity(Intent.createChooser(send, getString(R.string.invite_share_title)));
     }
 
     private void showTasks(ProjectCardAdapter.Card card) {

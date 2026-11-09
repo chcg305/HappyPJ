@@ -48,6 +48,7 @@ final class ProjectCardAdapter extends RecyclerView.Adapter<ProjectCardAdapter.H
     interface Actions {
         void select(Card card);
         void openTasks(Card card);
+        void invite(Card card);
     }
 
     private final List<Card> cards;
@@ -106,6 +107,8 @@ final class ProjectCardAdapter extends RecyclerView.Adapter<ProjectCardAdapter.H
         h.myTasks.setTextColor(ContextCompat.getColor(context,
                 card.myTasks.isEmpty() ? R.color.muted : R.color.primary));
         h.myTasks.setOnClickListener(v -> actions.openTasks(card));
+        h.invite.setText(context.getString(R.string.home_invite_code, card.team.inviteCode));
+        h.invite.setOnClickListener(v -> actions.invite(card));
         h.itemView.setOnClickListener(v -> actions.select(card));
     }
 
@@ -119,7 +122,7 @@ final class ProjectCardAdapter extends RecyclerView.Adapter<ProjectCardAdapter.H
     @Override public int getItemCount() { return cards.size(); }
 
     static final class Holder extends RecyclerView.ViewHolder {
-        final TextView name, current, dday, meta, members, summary, myTasks;
+        final TextView name, current, dday, meta, members, summary, myTasks, invite;
         final TextView[] avatars;
         final View done, doing, remaining;
 
@@ -132,6 +135,7 @@ final class ProjectCardAdapter extends RecyclerView.Adapter<ProjectCardAdapter.H
             members = view.findViewById(R.id.tvProjectMembers);
             summary = view.findViewById(R.id.tvProjectSummary);
             myTasks = view.findViewById(R.id.tvProjectMyTasks);
+            invite = view.findViewById(R.id.tvProjectInvite);
             avatars = new TextView[]{view.findViewById(R.id.tvProjectAvatar1),
                     view.findViewById(R.id.tvProjectAvatar2), view.findViewById(R.id.tvProjectAvatar3)};
             done = view.findViewById(R.id.viewProjectDone);

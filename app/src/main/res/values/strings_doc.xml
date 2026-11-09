@@ -32,6 +32,13 @@
     <string name="doc_sheet_change_note">비워 두고 올리면 이 칸이 빈 칸으로 돌아가요</string>
     <string name="doc_open_fail">링크를 열 수 있는 앱이 없어요</string>
 
+    <!-- [실험] Supabase 파일 올리기 -->
+    <string name="doc_sheet_file_option">내 파일 올리기</string>
+    <string name="doc_sheet_file_option_sub">PDF · 문서 · 발표자료 (10MB까지)</string>
+    <string name="doc_uploading">파일을 올리고 있어요…</string>
+    <string name="doc_upload_too_big">10MB보다 큰 파일은 올릴 수 없어요. 링크로 넣어 주세요</string>
+    <string name="doc_upload_fail">파일을 올리지 못했어요. 잠시 뒤 다시 해 주세요</string>
+
     <string name="doc_place_title">어느 단계로 옮길까요?</string>
     <string name="doc_new_phase_title">새 단계 만들기</string>
     <string name="doc_new_phase_hint">단계 이름</string>

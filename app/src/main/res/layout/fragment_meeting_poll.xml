@@ -46,6 +46,21 @@
             android:layout_marginStart="8dp"
             android:text="@string/schedule_leader_badge"
             android:visibility="gone" />
+
+        <View
+            android:layout_width="0dp"
+            android:layout_height="1dp"
+            android:layout_weight="1" />
+
+        <!-- 팀원 한 사람의 시간만 보는 메뉴 -->
+        <ImageView
+            android:id="@+id/btnMembers"
+            android:layout_width="@dimen/button_height"
+            android:layout_height="@dimen/button_height"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:contentDescription="@string/schedule_members_menu"
+            android:scaleType="center"
+            android:src="@drawable/ic_schedule_members" />
     </LinearLayout>
 
     <!-- 요일·시각 뷰를 Java와 같은 ll 접두사로 찾아 격자를 구성한다 (F-13, AGENTS 5절). -->
@@ -96,6 +111,12 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:orientation="vertical"
+                android:visibility="gone" />
+
+            <!-- 오른쪽 위 ☰ 에서 고른 사람의 카드. 격자는 그 사람이 칠한 시간만 보여 준다. [✕] 로 전체로 돌아간다 -->
+            <include
+                android:id="@+id/boxMemberFocus"
+                layout="@layout/item_schedule_member"
                 android:visibility="gone" />
 
             <FrameLayout
@@ -174,12 +195,14 @@
                 </LinearLayout>
             </FrameLayout>
 
+            <!-- 범례와 칠한 사람 줄은 오른쪽 위 ☰ 팀원 메뉴로 대신하려고 잠시 숨긴다 -->
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="12dp"
                 android:gravity="center_vertical"
-                android:orientation="horizontal">
+                android:orientation="horizontal"
+                android:visibility="gone">
 
                 <TextView
                     style="@style/Text.Label"
@@ -200,7 +223,8 @@
                 style="@style/Text.Caption"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="8dp" />
+                android:layout_marginTop="8dp"
+                android:visibility="gone" />
 
             <!-- 확정 전에는 "가장 많이 겹쳐요", 확정 뒤에는 확정 카드 (F-23, F-34) -->
             <LinearLayout

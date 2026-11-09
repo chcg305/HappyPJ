@@ -113,6 +113,17 @@
     <string name="schedule_painted_all">칠한 사람 %1$d / %2$d — 모두 칠했어요</string>
     <string name="schedule_name_sep">" · "</string>
     <string name="schedule_me">나</string>
+    <string name="schedule_members_menu">팀원별 시간 보기</string>
+    <string name="schedule_members_sheet_hint">누르면 그 사람이 되는 시간만 격자에 보여요</string>
+    <string name="schedule_members_all">전체 보기</string>
+    <string name="schedule_members_all_sub">팀 %d명이 겹치는 시간</string>
+    <string name="schedule_member_close">✕</string>
+    <string name="schedule_member_slots">되는 시간 %d칸</string>
+    <string name="schedule_member_none">아직 칠하지 않았어요</string>
+    <string name="schedule_member_sep">" · "</string>
+    <string name="schedule_members_all_short">전체</string>
+    <string name="schedule_member_unsaved">저장 전</string>
+    <string name="schedule_hint_mine">칸을 누르거나 밀어서 내 시간을 칠하고 [저장하기]를 눌러 주세요</string>
     <string name="schedule_best_label">가장 많이 겹쳐요</string>
     <string name="schedule_best_format">%1$s · %2$d명</string>
     <string name="schedule_best_none">아직 아무도 시간을 칠하지 않았어요</string>

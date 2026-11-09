@@ -158,13 +158,8 @@ public class SlotBoardAdapter extends RecyclerView.Adapter<RecyclerView.ViewHold
         }
 
         h.root.setOnClickListener(v -> listener.onSlot(s));
-        // F-14: 이미 단계에 놓인 칸은 옮길 수 없다
-        if (unplaced) {
-            h.root.setOnLongClickListener(v -> { listener.onSlotLong(s); return true; });
-        } else {
-            h.root.setOnLongClickListener(null);
-            h.root.setLongClickable(false);
-        }
+        // [실험] 단계를 폴더처럼 쓰려고, 스펙 F-14 와 달리 이미 놓인 칸 · 채운 칸도 옮길 수 있게 했다
+        h.root.setOnLongClickListener(v -> { listener.onSlotLong(s); return true; });
     }
 
     private static void styleTop(TextView tv, String text, int bgRes, int colorRes) {

@@ -101,7 +101,7 @@ public class DocFragment extends Fragment {
         adapter = new SlotBoardAdapter(new SlotBoardAdapter.Listener() {
             @Override public void onSlot(Slot s) { openSlot(s); }
             @Override public void onSlotLong(Slot s) { askPhaseToPlace(s); }
-            @Override public void onNewPhase() { askNewPhase(); }
+            @Override public void onNewPhase() { askNewPhase(null); }
             @Override public void onTogglePhase(String phase) { togglePhase(phase); }
         });
         GridLayoutManager glm = new GridLayoutManager(getContext(), 3);
@@ -294,22 +294,27 @@ public class DocFragment extends Fragment {
 
     /** 끌기(F-10) 대신 쓰는 1차 대안: 단계를 고르면 그 단계 맨 뒤로 (F-11 의 order 규칙) */
     private void askPhaseToPlace(Slot s) {
-        List<String> phases = team.phases == null ? new ArrayList<>() : team.phases;
-        if (phases.isEmpty()) { askNewPhase(); return; }
+        // 지금 있는 폴더는 빼고, 옮기면서 바로 새 폴더를 만들 수 있게 맨 끝에 한 줄 더한다
+        List<String> phases = new ArrayList<>();
+        if (team.phases != null) phases.addAll(team.phases);
+        phases.remove(s.phase);
+        String newFolder = getString(R.string.doc_place_new);
+        phases.add(newFolder);
         String[] names = phases.toArray(new String[0]);
         showDialog(new AlertDialog.Builder(requireContext())
                 .setTitle(R.string.doc_place_title)
                 .setItems(names, (d, which) -> {
+                    if (which == names.length - 1) { askNewPhase(s); return; }
                     String p = names[which];
                     int order = 0;
                     for (Slot x : inPhase(p)) order = Math.max(order, x.order + 1);
-                    FirestoreRepo.get().placeSlot(teamId, s.slotId, p, order, reloadAfter(0));
+                    FirestoreRepo.get().placeSlot(teamId, s.slotId, p, order, reloadAfter(R.string.doc_moved));
                 })
                 .create());
     }
 
-    /** F-23 ~ F-26 */
-    private void askNewPhase() {
+    /** F-23 ~ F-26. moveAfter 가 있으면 만든 폴더로 그 칸을 바로 옮긴다 */
+    private void askNewPhase(@Nullable Slot moveAfter) {
         EditText et = new EditText(requireContext());
         et.setHint(R.string.doc_new_phase_hint);
         et.setInputType(InputType.TYPE_CLASS_TEXT);
@@ -327,7 +332,18 @@ public class DocFragment extends Fragment {
             if (name.isEmpty()) { toast(getString(R.string.doc_need_phase_name)); return; }
             if (team.phases != null && team.phases.contains(name)) { toast(getString(R.string.doc_phase_exists)); return; }
             dialog.getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(false);
-            FirestoreRepo.get().addPhase(teamId, name, dialogAfter(dialog, 0));
+            RepoCallback<Void> created = dialogAfter(dialog, 0);
+            if (moveAfter != null) {
+                RepoCallback<Void> failed = created;
+                created = new RepoCallback<Void>() {
+                    @Override public void onResult(Void unused) {
+                        FirestoreRepo.get().placeSlot(teamId, moveAfter.slotId, name, 0,
+                                dialogAfter(dialog, R.string.doc_moved));
+                    }
+                    @Override public void onError(Exception e) { failed.onError(e); }
+                };
+            }
+            FirestoreRepo.get().addPhase(teamId, name, created);
         });
     }
 

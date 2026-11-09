@@ -119,6 +119,23 @@
                 layout="@layout/item_schedule_member"
                 android:visibility="gone" />
 
+            <!-- 전체 보기에서 "몇 명이 시간을 넣었나" 버튼. 누르면 팀원 목록(☰ 과 같은 시트)이 올라온다 -->
+            <TextView
+                android:id="@+id/btnPainted"
+                style="@style/Tag.Primary"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_gravity="end"
+                android:layout_marginTop="12dp"
+                android:clickable="true"
+                android:focusable="true"
+                android:paddingStart="12dp"
+                android:paddingTop="8dp"
+                android:paddingEnd="12dp"
+                android:paddingBottom="8dp"
+                android:textSize="@dimen/text_note"
+                android:textStyle="bold" />
+
             <FrameLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"

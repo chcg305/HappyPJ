@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- S-07 오른쪽 위 ☰ 에서 올라오는 팀원 목록 (BottomSheetDialog).  담당 : 망다흐바야르
+<!-- S-07 오른쪽 위 ☰ 에서 올라오는 팀원 목록, [n / m명 입력했어요] 에서 올라오는 입력한 사람 목록 (BottomSheetDialog).  담당 : 망다흐바야르
      한 사람을 누르면 회의 시간 격자가 그 사람이 칠한 시간만 보여 준다. 줄은 팀원 수에 따라 코드에서 채운다 -->
 <androidx.core.widget.NestedScrollView
     xmlns:android="http://schemas.android.com/apk/res/android"
@@ -24,6 +24,7 @@
             android:background="@color/border" />
 
         <TextView
+            android:id="@+id/tvSheetTitle"
             style="@style/Text.Section"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
@@ -31,6 +32,7 @@
             android:text="@string/schedule_members_menu" />
 
         <TextView
+            android:id="@+id/tvSheetHint"
             style="@style/Text.Caption"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"

@@ -238,8 +238,7 @@ public class ScheduleFragment extends Fragment {
                 : split ? R.string.schedule_btn_paint : R.string.schedule_card_title);
 
         String slot = poll == null || poll.confirmedSlot == null ? "" : poll.confirmedSlot;
-        // 날짜 줄의 회의 점은 확정 칸이 있어야 찍히므로 회의를 읽은 뒤에 그린다 (F-43)
-        overview.bindDays(lastTasks, slot);
+        // 7칸 날짜 줄(F-43)은 잠시 숨긴다. 마감 날짜는 업무 카드 왼쪽에 크게 보여 준다
         if (slot.isEmpty()) {
             tvNextSlot.setText(R.string.schedule_next_none);
             tvNextSlot.setTextAppearance(R.style.Text_Body);
@@ -290,7 +289,7 @@ public class ScheduleFragment extends Fragment {
         rows.addAll(late);
 
         progressWeek.setVisibility(View.GONE);
-        adapter.setData(rows, members, today);
+        adapter.setData(rows, tasks, members, today);
         rvWeek.setVisibility(rows.isEmpty() ? View.GONE : View.VISIBLE);
         tvWeekEmpty.setVisibility(rows.isEmpty() ? View.VISIBLE : View.GONE);
         overview.bindLater(tasks, members, today, limit, rows.isEmpty());

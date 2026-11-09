@@ -122,7 +122,7 @@ public class SlotBoardAdapter extends RecyclerView.Adapter<RecyclerView.ViewHold
         Member m = personUid == null ? null : members.get(personUid);
         if (m != null) {
             h.tvAvatar.setVisibility(View.VISIBLE);
-            Ui.bindAvatar(h.tvAvatar, m.name, m.color);
+            Ui.bindAvatar(h.tvAvatar, m);   // 팀장이면 👑 (v1.5)
         } else {
             h.tvAvatar.setVisibility(View.GONE);
         }

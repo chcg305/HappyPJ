@@ -123,6 +123,7 @@ class ChatAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
         Member m = members.get(item.senderUid());
         String name = m == null ? h.itemView.getContext().getString(R.string.chat_unknown_member) : m.name;
         Ui.bindAvatar(h.avatar, name, m == null ? null : m.color);
+        Ui.setCrown(h.avatar, Ui.isLeader(m));   // 팀장이면 👑 (v1.5)
         h.avatar.setVisibility(item.continued ? View.INVISIBLE : View.VISIBLE);
         if (h.name != null) {
             h.name.setText(name);

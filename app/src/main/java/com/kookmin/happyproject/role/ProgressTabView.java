@@ -144,7 +144,7 @@ class ProgressTabView extends RoleTabView {
             if (late.contains(t)) hasLate = true;
         }
 
-        Ui.bindAvatar(card.findViewById(R.id.tvAvatar), m.name, m.color);
+        Ui.bindAvatar((TextView) card.findViewById(R.id.tvAvatar), m);   // 팀장이면 👑
         ((TextView) card.findViewById(R.id.tvName)).setText(markMe(m, m.name == null ? "" : m.name));
         card.findViewById(R.id.tvLateTag).setVisibility(hasLate ? View.VISIBLE : View.GONE);   // F-37
 

@@ -99,7 +99,7 @@ public class TeamInviteActivity extends AppCompatActivity {
                 LinearLayout box = findViewById(R.id.boxMembers);
                 box.removeAllViews();
                 for (Member m : ms) {
-                    TextView a = Ui.avatar(TeamInviteActivity.this, m.name, m.color, 40);
+                    TextView a = Ui.avatar(TeamInviteActivity.this, m, 40);   // 팀장이면 👑 (v1.5)
                     LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                             Ui.dp(TeamInviteActivity.this, 40), Ui.dp(TeamInviteActivity.this, 40));
                     lp.rightMargin = Ui.dp(TeamInviteActivity.this, 8);

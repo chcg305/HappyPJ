@@ -150,7 +150,7 @@ public class ProjectSettingsActivity extends AppCompatActivity {
         list.removeAllViews();
         for (Member m : sorted) {
             View row = LayoutInflater.from(this).inflate(R.layout.item_settings_member, list, false);
-            Ui.bindAvatar(row.findViewById(R.id.tvAvatar), m.name, m.color);
+            Ui.bindAvatar(row.findViewById(R.id.tvAvatar), m);   // 팀장이면 👑 (v1.5)
             String name = m.uid.equals(me) ? m.name + " " + getString(R.string.settings_me) : m.name;
             ((TextView) row.findViewById(R.id.tvName)).setText(name);
             row.findViewById(R.id.tvLeaderTag).setVisibility(m.uid.equals(team.leaderUid) ? View.VISIBLE : View.GONE);

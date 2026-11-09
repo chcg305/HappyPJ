@@ -18,10 +18,14 @@ import com.kookmin.happyproject.data.CurrentProject;
 import com.kookmin.happyproject.data.FirestoreRepo;
 import com.kookmin.happyproject.data.RepoCallback;
 import com.kookmin.happyproject.model.Team;
-import com.kookmin.happyproject.ui.Ui;
 
 // 담당: 아이게림 — 세그 4개: 나누기(S-08) · 업무량(S-09) · 진행(S-09b) · 팀장(S-05). 연결(H04)은 안 만든다 (v1.3)
 public class RoleFragment extends Fragment {
+
+    /** 세그 화면 하나. 열 때 · 탭으로 돌아올 때 다시 읽는다 (E-8) */
+    interface Tab {
+        void load();
+    }
 
     private static final int SEG_SPLIT = 0;
     private static final int SEG_WORKLOAD = 1;
@@ -33,7 +37,7 @@ public class RoleFragment extends Fragment {
     private FrameLayout flRoleContent;
 
     private int current = SEG_SPLIT;
-    private SplitTabView split;
+    private Tab tab;
     // onViewCreated 바로 뒤의 첫 onResume 에서 또 읽지 않게 한다
     private boolean firstResume = true;
 
@@ -69,7 +73,7 @@ public class RoleFragment extends Fragment {
         super.onResume();
         if (firstResume) { firstResume = false; return; }
         // 다른 화면에서 바뀐 것이 보이도록 다시 읽는다 (E-8)
-        if (current == SEG_SPLIT && split != null) split.load();
+        if (tab != null) tab.load();
     }
 
     private void loadProjectName() {
@@ -99,18 +103,10 @@ public class RoleFragment extends Fragment {
 
         // 세그를 바꾸면 새로 그린다. 나누기의 NEW 표시도 함께 지워진다 (F-05)
         flRoleContent.removeAllViews();
-        split = null;
-        if (seg == SEG_SPLIT) {
-            split = new SplitTabView(this, flRoleContent);
-            split.load();
-        } else {
-            // TODO(아이게림) S3 — 업무량(S-09) · 진행(S-09b) · 팀장(S-05)
-            TextView wip = new TextView(requireContext(), null, 0, R.style.Text_Body);
-            wip.setText(R.string.placeholder_wip);
-            wip.setTextColor(ContextCompat.getColor(requireContext(), R.color.sub));
-            int pad = Ui.dp(requireContext(), 16);
-            wip.setPadding(pad, pad, pad, pad);
-            flRoleContent.addView(wip);
-        }
+        if (seg == SEG_WORKLOAD) tab = new WorkloadTabView(this, flRoleContent);
+        else if (seg == SEG_PROGRESS) tab = new ProgressTabView(this, flRoleContent);
+        else if (seg == SEG_LEADER) tab = new LeaderTabView(this, flRoleContent);
+        else tab = new SplitTabView(this, flRoleContent);
+        tab.load();
     }
 }

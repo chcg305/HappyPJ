@@ -30,7 +30,7 @@ import java.util.List;
  * 주인 없는 업무 [가져가기] · 내 업무 [놓기] · 완료 체크 · [업무 생성하기] (S-08b 시트).
  * 끌기(F-07, F-08)는 2차라 만들지 않는다.
  */
-class SplitTabView {
+class SplitTabView implements RoleFragment.Tab {
 
     private final Fragment fragment;
     private final View root;
@@ -98,7 +98,8 @@ class SplitTabView {
     }
 
     /** 세그를 열 때 · 탭으로 돌아올 때 · 바꾼 뒤 다시 읽는다 (E-8) */
-    void load() {
+    @Override
+    public void load() {
         if (!fragment.isAdded()) return;
         teamId = CurrentProject.get(fragment.requireContext());
         if (teamId.isEmpty()) {          // E-19 — 저장소를 부르지 않는다

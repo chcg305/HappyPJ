@@ -1,0 +1,156 @@
+package com.kookmin.happyproject.doc;
+
+import android.content.Context;
+import android.view.LayoutInflater;
+import android.view.View;
+import android.view.WindowManager;
+import android.view.inputmethod.EditorInfo;
+import android.widget.EditText;
+import android.widget.TextView;
+
+import com.google.android.material.bottomsheet.BottomSheetBehavior;
+import com.google.android.material.bottomsheet.BottomSheetDialog;
+import com.kookmin.happyproject.R;
+import com.kookmin.happyproject.data.FirestoreRepo;
+import com.kookmin.happyproject.data.RepoCallback;
+import com.kookmin.happyproject.model.Slot;
+
+/**
+ * 칸 채우기 시트 (S-11, v2 목업 3쪽).  담당 : 이슬롬벡
+ *
+ * 빈 칸 · 미배치 칸 → [링크 붙여넣기] → 입력 → [이 칸에 올리기] (F-15 ~ F-19)
+ * 채운 칸 → 저장된 링크와 [열기] [바꾸기] (F-20 ~ F-22)
+ * 대화 탭 소식은 saveSlotLink 가 남기므로 여기서 부르지 않는다 (스펙 1.1)
+ *
+ * 저장 뒤 다시 읽기 · 알림 · 화면이 살아 있는지 확인은 DocFragment 가 한다.
+ * 시트는 입력과 시트 안의 오류만 맡는다 — 다른 창(새 단계 등)과 같은 규칙을 한곳에 두려고.
+ */
+public class SlotFillSheet {
+
+    public interface Listener {
+        /** 저장 · 비우기가 끝났다. cleared 면 칸을 비운 것 */
+        void onDone(boolean cleared);
+        /** 저장이 실패했다. 시트에 띄울 글을 돌려준다 (E-9) */
+        String errorText(Exception e);
+        /** [열기] — 브라우저로 연다 */
+        void onOpen(String url);
+    }
+
+    private final Context context;
+    private final String teamId;
+    private final Slot slot;
+    private final Listener listener;
+    private final BottomSheetDialog dialog;
+
+    private View llInput, llLinkOption;
+    private TextView tvError, tvInputNote, btnSave;
+    private EditText etLink;
+
+    public SlotFillSheet(Context context, String teamId, Slot slot, Listener listener) {
+        this.context = context;
+        this.teamId = teamId;
+        this.slot = slot;
+        this.listener = listener;
+        this.dialog = new BottomSheetDialog(context);
+        build();
+    }
+
+    /** DocFragment 가 onStop 에서 닫을 수 있게 창을 내준다 */
+    public BottomSheetDialog dialog() { return dialog; }
+
+    static boolean isFilled(Slot s) {
+        // linkUrl 이 빈 문자열이면 빈 칸이다 — 이 모듈의 핵심 판정 (스펙 7.2)
+        return s.linkUrl != null && !s.linkUrl.isEmpty();
+    }
+
+    private void build() {
+        View v = LayoutInflater.from(context).inflate(R.layout.sheet_slot_fill, null, false);
+        dialog.setContentView(v);
+
+        // 화면 키보드가 올라오면 [이 칸에 올리기] 를 덮는다. 시트를 다 펴고 키보드 위로 밀어 올려
+        // 링크를 붙여 넣은 채로 버튼을 누를 수 있게 한다 (에뮬레이터 화면 키보드에서 확인)
+        dialog.getBehavior().setState(BottomSheetBehavior.STATE_EXPANDED);
+        dialog.getBehavior().setSkipCollapsed(true);
+        if (dialog.getWindow() != null) {
+            dialog.getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
+        }
+
+        ((TextView) v.findViewById(R.id.tvSheetTitle))
+                .setText(context.getString(R.string.doc_sheet_title_format, slot.title));
+
+        llLinkOption = v.findViewById(R.id.llLinkOption);
+        llInput = v.findViewById(R.id.llInput);
+        tvError = v.findViewById(R.id.tvSheetError);
+        tvInputNote = v.findViewById(R.id.tvInputNote);
+        etLink = v.findViewById(R.id.etLink);
+        btnSave = v.findViewById(R.id.btnSave);
+
+        if (isFilled(slot)) {
+            // 채운 칸 — 고르기 줄 대신 저장된 링크와 [열기] [바꾸기] (F-20)
+            v.findViewById(R.id.tvSheetDesc).setVisibility(View.GONE);
+            llLinkOption.setVisibility(View.GONE);
+            v.findViewById(R.id.llSaved).setVisibility(View.VISIBLE);
+            ((TextView) v.findViewById(R.id.tvSavedLink)).setText(slot.linkUrl);
+            v.findViewById(R.id.btnOpen).setOnClickListener(x -> listener.onOpen(slot.linkUrl));
+            v.findViewById(R.id.btnChange).setOnClickListener(x -> {
+                // 지금 링크를 넣어 둔 채로 연다. 다 지우고 올리면 칸을 비운다 (F-21, F-22)
+                tvInputNote.setVisibility(View.VISIBLE);
+                openInput(slot.linkUrl);
+            });
+        } else {
+            llLinkOption.setOnClickListener(x -> openInput(""));
+        }
+        btnSave.setOnClickListener(x -> submit());
+        // 키보드의 ✓(완료) 로도 올린다 — 키보드를 닫지 않고 바로 저장할 수 있게
+        etLink.setOnEditorActionListener((tv, actionId, event) -> {
+            if (actionId != EditorInfo.IME_ACTION_DONE) return false;
+            submit();
+            return true;
+        });
+    }
+
+    private void openInput(String prefill) {
+        llInput.setVisibility(View.VISIBLE);
+        etLink.setText(prefill);
+        etLink.setSelection(etLink.getText().length());
+        etLink.requestFocus();
+    }
+
+    private void submit() {
+        String link = etLink.getText().toString().trim();
+        boolean clear = link.isEmpty() && isFilled(slot);
+
+        // http(s) 로 시작하지 않으면 저장하지 않는다. 열리는 주소인지까지는 보지 않는다 (F-18)
+        if (!clear && !link.startsWith("http://") && !link.startsWith("https://")) {
+            showError(context.getString(R.string.doc_bad_link));
+            return;
+        }
+        // 두 번 눌러 두 번 저장되지 않게 막는다
+        setBusy(true);
+        RepoCallback<Void> cb = new RepoCallback<Void>() {
+            @Override public void onResult(Void unused) {
+                if (dialog.isShowing()) dialog.dismiss();
+                listener.onDone(clear);
+            }
+            @Override public void onError(Exception e) {
+                // 칸은 그대로, 시트도 열어 둔 채 다시 쓸 수 있게 한다 (E-9)
+                if (!dialog.isShowing()) return;
+                setBusy(false);
+                showError(listener.errorText(e));
+            }
+        };
+        if (clear) FirestoreRepo.get().clearSlotLink(teamId, slot.slotId, cb);
+        else FirestoreRepo.get().saveSlotLink(teamId, slot.slotId, link, cb);
+    }
+
+    private void setBusy(boolean busy) {
+        btnSave.setEnabled(!busy);
+        btnSave.setAlpha(busy ? 0.5f : 1f);
+        if (busy) tvError.setVisibility(View.GONE);
+    }
+
+    private void showError(String text) {
+        tvError.setText(text);
+        tvError.setVisibility(View.VISIBLE);
+    }
+}

@@ -241,7 +241,7 @@ public class DocFragment extends Fragment {
                 loadAll();
             }
             @Override public String errorText(Exception e) { return Ui.errorText(requireContext(), e); }
-            @Override public void onOpen(String url) { openLink(url); }
+            @Override public void onOpen(String url) { openFile(s.title, url); }
             @Override public boolean canUploadFile() { return uploader != null; }
             @Override public void onPickFile(Slot slot) {
                 pendingUploadSlot = slot;
@@ -349,6 +349,14 @@ public class DocFragment extends Fragment {
         box.setPadding(pad, Ui.dp(requireContext(), 8), pad, 0);
         box.addView(child);
         return box;
+    }
+
+    /** [실험] 앱으로 올린 파일은 앱 안에서 보고, 노션 · 구글 같은 바깥 링크는 하던 대로 브라우저로 연다 */
+    private void openFile(String title, String url) {
+        if (uploader == null || !uploader.isUploaded(url)) { openLink(url); return; }
+        // 시트를 닫아 두어야 뒤로 가기 한 번에 제출판으로 돌아오고, onStop 에서 창 하나만 닫으면 된다
+        if (activeDialog != null) activeDialog.dismiss();
+        showDialog(new FileViewerDialog(requireContext(), title, url, this::openLink).dialog());
     }
 
     private void openLink(String url) {

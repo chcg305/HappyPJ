@@ -13,7 +13,6 @@ import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
-import java.net.URLEncoder;
 
 /**
  * [실험] 칸에 파일 올리기 — Supabase Storage.  담당 : 이슬롬벡
@@ -52,6 +51,11 @@ public class SupabaseUploader {
         String bucket = str(c, "supabase_bucket");
         if (url.isEmpty() || key.isEmpty() || bucket.isEmpty()) return null;
         return new SupabaseUploader(url, key, bucket);
+    }
+
+    /** 이 앱이 올린 파일의 주소인가 — 앱 안에서 볼지 브라우저로 보낼지 가른다 */
+    public boolean isUploaded(String url) {
+        return url != null && url.startsWith(baseUrl + "/storage/v1/object/public/" + bucket + "/");
     }
 
     private static String str(Context c, String name) {
@@ -94,9 +98,8 @@ public class SupabaseUploader {
                     return;
                 }
                 con.disconnect();
-                // 저장 경로에는 한글을 못 쓰지만, download 값으로 원래 이름을 주면 받을 때 그 이름으로 저장된다
-                String publicUrl = baseUrl + "/storage/v1/object/public/" + bucket + "/" + path
-                        + "?download=" + URLEncoder.encode(original, "UTF-8").replace("+", "%20");
+                // ?download= 를 붙이면 Supabase 가 내려받기로 응답한다. 내려받지 않고 바로 보게 하려고 붙이지 않는다
+                String publicUrl = baseUrl + "/storage/v1/object/public/" + bucket + "/" + path;
                 main.post(() -> cb.onUploaded(publicUrl));
             } catch (Exception e) {
                 main.post(() -> cb.onFailed(e.getClass().getSimpleName() + ": " + e.getMessage()));

@@ -40,6 +40,10 @@ public class SlotFillSheet {
         default void onPickFile(Slot slot) { }
         /** [실험] 앱으로 올린 파일의 주소면 true — 시트에 주소를 보이지 않는다 */
         default boolean isUploadedFile(String url) { return false; }
+        /** [실험] 올린 파일을 바꾸고 지울 수 있는 사람인가 — 팀장과 올린 사람 */
+        default boolean canManageFile(Slot slot) { return false; }
+        /** [실험] [지우기] — 확인 창과 지우는 일은 화면(Fragment)이 맡는다 */
+        default void onDeleteFile(Slot slot) { }
     }
 
     private final Context context;
@@ -106,11 +110,29 @@ public class SlotFillSheet {
                 tvSavedLink.setText(slot.linkUrl);
             }
             v.findViewById(R.id.btnOpen).setOnClickListener(x -> listener.onOpen(slot.linkUrl));
-            v.findViewById(R.id.btnChange).setOnClickListener(x -> {
-                // 지금 링크를 넣어 둔 채로 연다. 다 지우고 올리면 칸을 비운다 (F-21, F-22)
-                tvInputNote.setVisibility(View.VISIBLE);
-                openInput(uploaded ? "" : slot.linkUrl);
-            });
+            View btnChange = v.findViewById(R.id.btnChange);
+            if (uploaded) {
+                // Supabase 는 누가 누구인지 모른다. 팀장과 올린 사람만 버튼을 보게 하는 것은 앱에서 가른다
+                boolean canManage = listener.canManageFile(slot);
+                View btnDelete = v.findViewById(R.id.btnDelete);
+                btnChange.setVisibility(canManage ? View.VISIBLE : View.GONE);
+                btnDelete.setVisibility(canManage ? View.VISIBLE : View.GONE);
+                // 파일 고르기 화면으로 가면 Fragment 의 onStop 이 시트를 닫으므로 먼저 닫고 넘긴다
+                btnChange.setOnClickListener(x -> {
+                    dialog.dismiss();
+                    listener.onPickFile(slot);
+                });
+                btnDelete.setOnClickListener(x -> {
+                    dialog.dismiss();
+                    listener.onDeleteFile(slot);
+                });
+            } else {
+                btnChange.setOnClickListener(x -> {
+                    // 지금 링크를 넣어 둔 채로 연다. 다 지우고 올리면 칸을 비운다 (F-21, F-22)
+                    tvInputNote.setVisibility(View.VISIBLE);
+                    openInput(slot.linkUrl);
+                });
+            }
         } else {
             llLinkOption.setOnClickListener(x -> openInput(""));
             if (listener.canUploadFile()) {

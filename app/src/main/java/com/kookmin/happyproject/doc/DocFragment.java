@@ -248,6 +248,8 @@ public class DocFragment extends Fragment {
             @Override public void onOpen(String url) { openFile(s.title, url); }
             @Override public boolean canUploadFile() { return uploader != null; }
             @Override public boolean isUploadedFile(String url) { return uploader != null && uploader.isUploaded(url); }
+            @Override public boolean canManageFile(Slot slot) { return mayManageFile(slot); }
+            @Override public void onDeleteFile(Slot slot) { askDeleteFile(slot); }
             @Override public void onPickFile(Slot slot) {
                 pendingUploadSlot = slot;
                 pickFile.launch(new String[]{"*/*"});
@@ -262,12 +264,16 @@ public class DocFragment extends Fragment {
         pendingUploadSlot = null;
         if (uri == null || slot == null || uploader == null || getContext() == null) return;
         final String team = teamId;
+        // [바꾸기] 로 온 경우 새 파일이 칸에 들어간 뒤에 옛 파일을 지운다
+        final String oldUrl = slot.linkUrl;
+        final SupabaseUploader up = uploader;
         toast(getString(R.string.doc_uploading));
         uploader.upload(requireContext(), uri, team, slot.slotId, new SupabaseUploader.Callback() {
             @Override public void onUploaded(String publicUrl) {
                 // 화면이 사라져도 칸에는 넣는다 — 이미 올린 파일이 어느 칸에도 안 붙는 일을 막으려고
                 FirestoreRepo.get().saveSlotLink(team, slot.slotId, publicUrl, new RepoCallback<Void>() {
                     @Override public void onResult(Void unused) {
+                        up.delete(oldUrl);
                         if (!isAdded() || getView() == null) return;
                         toast(getString(R.string.doc_saved));
                         loadAll();
@@ -378,6 +384,35 @@ public class DocFragment extends Fragment {
         // 시트를 닫아 두어야 뒤로 가기 한 번에 제출판으로 돌아오고, onStop 에서 창 하나만 닫으면 된다
         if (activeDialog != null) activeDialog.dismiss();
         showDialog(new FileViewerDialog(requireContext(), title, url, this::askDownload).dialog());
+    }
+
+    /** [실험] 올린 파일을 바꾸고 지울 수 있는 사람 — 팀장과 그 파일을 올린 사람 */
+    private boolean mayManageFile(Slot s) {
+        String me = FirestoreRepo.get().currentUid();
+        if (me == null || me.isEmpty()) return false;
+        return me.equals(s.assigneeUid) || (team != null && me.equals(team.leaderUid));
+    }
+
+    /** [실험] 칸부터 비운다 — 파일을 먼저 지웠다가 칸 비우기가 실패하면 열리지 않는 칸이 남기 때문 */
+    private void askDeleteFile(Slot s) {
+        final int gen = generation;
+        showDialog(new AlertDialog.Builder(requireContext())
+                .setTitle(R.string.doc_delete_title)
+                .setMessage(R.string.doc_delete_desc)
+                .setPositiveButton(R.string.doc_btn_delete, (d, w) ->
+                        FirestoreRepo.get().clearSlotLink(teamId, s.slotId, new RepoCallback<Void>() {
+                            @Override public void onResult(Void unused) {
+                                if (uploader != null) uploader.delete(s.linkUrl);
+                                if (!alive(gen)) return;
+                                toast(getString(R.string.doc_file_deleted));
+                                loadAll();
+                            }
+                            @Override public void onError(Exception e) {
+                                if (alive(gen)) toast(Ui.errorText(requireContext(), e));
+                            }
+                        }))
+                .setNegativeButton(R.string.doc_btn_cancel, null)
+                .create());
     }
 
     /** [실험] 저장 창으로 가면 onStop 이 보기 창을 닫는다. 그래서 받는 일은 창이 아니라 Fragment 가 맡는다 */

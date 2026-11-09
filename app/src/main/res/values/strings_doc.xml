@@ -46,6 +46,10 @@
     <string name="doc_download_fail">내려받지 못했어요. 잠시 뒤 다시 해 주세요</string>
     <string name="doc_sheet_saved_file">올린 파일</string>
     <string name="doc_sheet_saved_file_sub">앱에서 바로 볼 수 있어요</string>
+    <string name="doc_btn_delete">지우기</string>
+    <string name="doc_delete_title">이 파일을 지울까요?</string>
+    <string name="doc_delete_desc">팀 모두에게서 사라지고 되돌릴 수 없어요</string>
+    <string name="doc_file_deleted">파일을 지웠어요</string>
 
     <string name="doc_place_new">+ 새 폴더 만들기</string>
     <string name="doc_moved">폴더로 옮겼어요</string>

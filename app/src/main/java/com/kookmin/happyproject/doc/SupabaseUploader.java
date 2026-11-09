@@ -63,6 +63,34 @@ public class SupabaseUploader {
         return id == 0 ? "" : c.getString(id).trim();
     }
 
+    /**
+     * 저장소에서 파일을 지운다. 결과를 기다리지 않는다 — 칸은 이미 비워졌고, 실패해도 사용자가 할 수 있는 일이 없다.
+     * Supabase 에 지우기 권한(select + delete)이 없으면 파일은 남고 앱에서만 사라진다.
+     */
+    public void delete(String url) {
+        if (!isUploaded(url)) return;
+        String prefix = baseUrl + "/storage/v1/object/public/" + bucket + "/";
+        String path = FileViewerDialog.viewUrl(url).substring(prefix.length());
+        new Thread(() -> {
+            HttpURLConnection con = null;
+            try {
+                con = (HttpURLConnection) new URL(
+                        baseUrl + "/storage/v1/object/" + bucket + "/" + path).openConnection();
+                con.setRequestMethod("DELETE");
+                con.setConnectTimeout(15000);
+                con.setReadTimeout(15000);
+                con.setRequestProperty("apikey", anonKey);
+                con.setRequestProperty("Authorization", "Bearer " + anonKey);
+                int code = con.getResponseCode();
+                if (code / 100 != 2) android.util.Log.w("DocDelete", "file not deleted: HTTP " + code);
+            } catch (Exception e) {
+                android.util.Log.w("DocDelete", "file not deleted: " + e.getClass().getSimpleName());
+            } finally {
+                if (con != null) con.disconnect();
+            }
+        }).start();
+    }
+
     /** 사용자가 고른 곳(target)에 파일을 받는다. 실패하면 빈 파일이 남지 않게 지운다. 결과는 메인 스레드로 */
     public void download(Context context, String url, Uri target, java.util.function.Consumer<Boolean> done) {
         Context app = context.getApplicationContext();

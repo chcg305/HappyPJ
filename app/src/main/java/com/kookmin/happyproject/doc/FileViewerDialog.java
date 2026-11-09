@@ -49,8 +49,8 @@ import java.util.Set;
 public class FileViewerDialog {
 
     public interface Listener {
-        /** 앱에서 볼 수 없는 형식이거나 열지 못했을 때 [다른 앱으로 열기] */
-        void onOpenOutside(String url);
+        /** [내려받기] — 앱 밖으로 나누려면 주소가 아니라 파일을 받아서 나눈다 */
+        void onDownload(String fileName, String url);
     }
 
     private static final Set<String> IMAGE = new HashSet<>(
@@ -89,7 +89,9 @@ public class FileViewerDialog {
         dialog.setContentView(v);
         ((TextView) v.findViewById(R.id.tvViewerTitle)).setText(title);
         v.findViewById(R.id.tvViewerClose).setOnClickListener(x -> dialog.dismiss());
-        v.findViewById(R.id.btnViewerOutside).setOnClickListener(x -> listener.onOpenOutside(url));
+        String fileName = fileName(title, url);
+        v.findViewById(R.id.tvViewerDownload).setOnClickListener(x -> listener.onDownload(fileName, url));
+        v.findViewById(R.id.btnViewerDownload).setOnClickListener(x -> listener.onDownload(fileName, url));
         rvPages = v.findViewById(R.id.rvViewerPages);
         wvFile = v.findViewById(R.id.wvViewerFile);
         pbLoading = v.findViewById(R.id.pbViewerLoading);
@@ -105,6 +107,14 @@ public class FileViewerDialog {
     static String viewUrl(String link) {
         int q = link.indexOf('?');
         return q < 0 ? link : link.substring(0, q);
+    }
+
+    /** 저장 경로의 이름은 시각과 밑줄뿐이라, 내려받을 때는 칸 이름을 파일 이름으로 쓴다 */
+    private static String fileName(String title, String url) {
+        String ext = extension(url);
+        String name = title == null ? "" : title.replaceAll("[\\\\/:*?\"<>|]", "_").trim();
+        if (name.isEmpty()) name = "file";
+        return ext.isEmpty() ? name : name + "." + ext;
     }
 
     private static String extension(String path) {

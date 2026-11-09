@@ -73,6 +73,10 @@ public class DocFragment extends Fragment {
     // 고르기 결과를 받는 창구는 화면이 시작되기 전에 등록해야 한다 (Fragment 규칙)
     private final ActivityResultLauncher<String[]> pickFile =
             registerForActivityResult(new ActivityResultContracts.OpenDocument(), this::onFilePicked);
+    private String pendingDownloadUrl;
+    // 저장소 권한도 매니페스트 수정도 필요 없는 시스템 저장 창을 쓴다
+    private final ActivityResultLauncher<String> saveFile = registerForActivityResult(
+            new ActivityResultContracts.CreateDocument("application/octet-stream"), this::onSaveTargetPicked);
 
     @Nullable
     @Override
@@ -243,6 +247,7 @@ public class DocFragment extends Fragment {
             @Override public String errorText(Exception e) { return Ui.errorText(requireContext(), e); }
             @Override public void onOpen(String url) { openFile(s.title, url); }
             @Override public boolean canUploadFile() { return uploader != null; }
+            @Override public boolean isUploadedFile(String url) { return uploader != null && uploader.isUploaded(url); }
             @Override public void onPickFile(Slot slot) {
                 pendingUploadSlot = slot;
                 pickFile.launch(new String[]{"*/*"});
@@ -356,7 +361,23 @@ public class DocFragment extends Fragment {
         if (uploader == null || !uploader.isUploaded(url)) { openLink(url); return; }
         // 시트를 닫아 두어야 뒤로 가기 한 번에 제출판으로 돌아오고, onStop 에서 창 하나만 닫으면 된다
         if (activeDialog != null) activeDialog.dismiss();
-        showDialog(new FileViewerDialog(requireContext(), title, url, this::openLink).dialog());
+        showDialog(new FileViewerDialog(requireContext(), title, url, this::askDownload).dialog());
+    }
+
+    /** [실험] 저장 창으로 가면 onStop 이 보기 창을 닫는다. 그래서 받는 일은 창이 아니라 Fragment 가 맡는다 */
+    private void askDownload(String fileName, String url) {
+        pendingDownloadUrl = url;
+        saveFile.launch(fileName);
+    }
+
+    private void onSaveTargetPicked(@Nullable Uri target) {
+        String url = pendingDownloadUrl;
+        pendingDownloadUrl = null;
+        if (target == null || url == null || uploader == null || getContext() == null) return;
+        toast(getString(R.string.doc_downloading));
+        uploader.download(requireContext(), url, target, ok -> {
+            if (isAdded()) toast(getString(ok ? R.string.doc_downloaded : R.string.doc_download_fail));
+        });
     }
 
     private void openLink(String url) {

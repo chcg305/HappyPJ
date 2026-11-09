@@ -25,6 +25,15 @@
             android:maxLines="1" />
 
         <TextView
+            android:id="@+id/tvViewerDownload"
+            style="@style/Text.Body"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginEnd="@dimen/screen_margin"
+            android:text="@string/doc_viewer_download"
+            android:textColor="@color/primary" />
+
+        <TextView
             android:id="@+id/tvViewerClose"
             style="@style/Text.Body"
             android:layout_width="wrap_content"
@@ -75,11 +84,11 @@
                 android:gravity="center" />
 
             <androidx.appcompat.widget.AppCompatButton
-                android:id="@+id/btnViewerOutside"
+                android:id="@+id/btnViewerDownload"
                 style="@style/Button.Outline"
                 android:layout_width="match_parent"
                 android:layout_height="@dimen/button_height"
-                android:text="@string/doc_viewer_open_outside" />
+                android:text="@string/doc_viewer_download" />
         </LinearLayout>
     </FrameLayout>
 </LinearLayout>

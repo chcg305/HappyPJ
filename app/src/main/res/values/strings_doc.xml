@@ -39,8 +39,13 @@
     <string name="doc_upload_too_big">10MB보다 큰 파일은 올릴 수 없어요. 링크로 넣어 주세요</string>
     <string name="doc_upload_fail">파일을 올리지 못했어요. 잠시 뒤 다시 해 주세요</string>
     <string name="doc_viewer_fail">파일을 열지 못했어요. 잠시 뒤 다시 해 주세요</string>
-    <string name="doc_viewer_unsupported">이 형식은 앱에서 바로 볼 수 없어요</string>
-    <string name="doc_viewer_open_outside">다른 앱으로 열기</string>
+    <string name="doc_viewer_unsupported">이 형식은 앱에서 바로 볼 수 없어요. 내려받아 열어 주세요</string>
+    <string name="doc_viewer_download">내려받기</string>
+    <string name="doc_downloading">내려받고 있어요…</string>
+    <string name="doc_downloaded">내려받았어요</string>
+    <string name="doc_download_fail">내려받지 못했어요. 잠시 뒤 다시 해 주세요</string>
+    <string name="doc_sheet_saved_file">올린 파일</string>
+    <string name="doc_sheet_saved_file_sub">앱에서 바로 볼 수 있어요</string>
 
     <string name="doc_place_title">어느 단계로 옮길까요?</string>
     <string name="doc_new_phase_title">새 단계 만들기</string>

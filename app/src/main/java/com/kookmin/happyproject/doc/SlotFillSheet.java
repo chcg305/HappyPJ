@@ -38,6 +38,8 @@ public class SlotFillSheet {
         default boolean canUploadFile() { return false; }
         /** [실험] [내 파일 올리기] — 파일 고르기는 화면(Fragment)이 연다 */
         default void onPickFile(Slot slot) { }
+        /** [실험] 앱으로 올린 파일의 주소면 true — 시트에 주소를 보이지 않는다 */
+        default boolean isUploadedFile(String url) { return false; }
     }
 
     private final Context context;
@@ -94,12 +96,20 @@ public class SlotFillSheet {
             v.findViewById(R.id.tvSheetDesc).setVisibility(View.GONE);
             llLinkOption.setVisibility(View.GONE);
             v.findViewById(R.id.llSaved).setVisibility(View.VISIBLE);
-            ((TextView) v.findViewById(R.id.tvSavedLink)).setText(slot.linkUrl);
+            // 올린 파일의 주소는 로그인 없이 열리는 공개 주소라, 앱 밖으로 새지 않게 화면에 보이지 않는다
+            boolean uploaded = listener.isUploadedFile(slot.linkUrl);
+            TextView tvSavedLink = v.findViewById(R.id.tvSavedLink);
+            if (uploaded) {
+                ((TextView) v.findViewById(R.id.tvSavedLabel)).setText(R.string.doc_sheet_saved_file);
+                tvSavedLink.setText(R.string.doc_sheet_saved_file_sub);
+            } else {
+                tvSavedLink.setText(slot.linkUrl);
+            }
             v.findViewById(R.id.btnOpen).setOnClickListener(x -> listener.onOpen(slot.linkUrl));
             v.findViewById(R.id.btnChange).setOnClickListener(x -> {
                 // 지금 링크를 넣어 둔 채로 연다. 다 지우고 올리면 칸을 비운다 (F-21, F-22)
                 tvInputNote.setVisibility(View.VISIBLE);
-                openInput(slot.linkUrl);
+                openInput(uploaded ? "" : slot.linkUrl);
             });
         } else {
             llLinkOption.setOnClickListener(x -> openInput(""));

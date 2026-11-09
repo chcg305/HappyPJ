@@ -63,6 +63,38 @@ public class SupabaseUploader {
         return id == 0 ? "" : c.getString(id).trim();
     }
 
+    /** 사용자가 고른 곳(target)에 파일을 받는다. 실패하면 빈 파일이 남지 않게 지운다. 결과는 메인 스레드로 */
+    public void download(Context context, String url, Uri target, java.util.function.Consumer<Boolean> done) {
+        Context app = context.getApplicationContext();
+        Handler main = new Handler(Looper.getMainLooper());
+        new Thread(() -> {
+            boolean ok = false;
+            HttpURLConnection con = null;
+            try {
+                con = (HttpURLConnection) new URL(url).openConnection();
+                con.setConnectTimeout(15000);
+                con.setReadTimeout(60000);
+                try (InputStream in = con.getInputStream();
+                     OutputStream out = app.getContentResolver().openOutputStream(target)) {
+                    if (out == null) throw new java.io.IOException("no output");
+                    byte[] buf = new byte[8192];
+                    int n;
+                    while ((n = in.read(buf)) != -1) out.write(buf, 0, n);
+                    ok = true;
+                }
+            } catch (Exception e) {
+                android.util.Log.w("DocDownload", "download failed: " + e.getClass().getSimpleName());
+                try {
+                    android.provider.DocumentsContract.deleteDocument(app.getContentResolver(), target);
+                } catch (Exception ignored) { }
+            } finally {
+                if (con != null) con.disconnect();
+            }
+            final boolean result = ok;
+            main.post(() -> done.accept(result));
+        }).start();
+    }
+
     /** 다른 스레드에서 올리고, 결과는 메인 스레드로 돌려준다 (화면이 멈추지 않게) */
     public void upload(Context context, Uri uri, String teamId, String slotId, Callback cb) {
         ContentResolver cr = context.getApplicationContext().getContentResolver();

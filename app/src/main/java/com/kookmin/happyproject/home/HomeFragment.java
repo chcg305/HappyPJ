@@ -1,103 +1,112 @@
 package com.kookmin.happyproject.home;
 
+import android.content.Intent;
 import android.os.Bundle;
-import android.text.format.DateFormat;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
-import android.widget.Button;
-import android.widget.ProgressBar;
 import android.widget.TextView;
 
+import androidx.activity.result.ActivityResultLauncher;
+import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
+import androidx.appcompat.app.AlertDialog;
 import androidx.fragment.app.Fragment;
 import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 
 import com.kookmin.happyproject.R;
+import com.kookmin.happyproject.auth.TeamCreateActivity;
+import com.kookmin.happyproject.auth.TeamJoinActivity;
 import com.kookmin.happyproject.data.CurrentProject;
 import com.kookmin.happyproject.data.FirestoreRepo;
 import com.kookmin.happyproject.data.RepoCallback;
 import com.kookmin.happyproject.delay.DelayRequestActivity;
-import com.kookmin.happyproject.model.DelayRequest;
-import com.kookmin.happyproject.model.Member;
+import com.google.android.material.bottomnavigation.BottomNavigationView;
+import com.kookmin.happyproject.model.Notice;
 import com.kookmin.happyproject.model.Task;
 import com.kookmin.happyproject.model.Team;
 import com.kookmin.happyproject.ui.Ui;
 
-import java.util.HashMap;
+import java.util.ArrayList;
 import java.util.List;
-import java.util.Map;
+import java.util.function.Consumer;
 
-/**
- * 다른 탭 담당자가 참고할 본보기 화면이다.
- * 패턴: FirestoreRepo에 요청 → 콜백 onResult에서 화면 갱신, onError에서 오류 상태 표시.
- * 지금은 FirestoreRepo가 더미 데이터를 돌려주지만, 호출하는 이 코드는 실제 연동 후에도 그대로다.
- *
- * TODO(홈 담당) v1.1·v1.3 — 이 화면은 아직 예전 H01(팀 하나의 D-day)이다. 홈 스펙 v1.1대로
- * "내 프로젝트 목록"(loadMyTeams)으로 다시 만들고, 카드를 누르면 CurrentProject.set() 한다.
- */
+/** S-04 내 프로젝트 목록. 화면을 떠난 뒤 오는 응답은 세대 번호로 버린다 (F-01, F-02). */
 public class HomeFragment extends Fragment {
-
     private int generation;
-    private String teamId;
-    private String leaderUid = "";
-    private final Map<String, String> names = new HashMap<>();
+    private View progress, empty, error, content, guide;
+    private TextView errorText, count;
+    private RecyclerView projects;
+    private ProjectCardAdapter adapter, doneAdapter;
+    private RecyclerView doneList;
+    private TextView doneToggle;
+    private boolean doneExpanded;
+    private AlertDialog tasksDialog;
+    private TextView bellBadge;
 
-    private ProgressBar progressHome;
-    private TextView tvErrorHome;
-    private Button btnRetryHome;
+    // [대화로] 로 돌아오면 그 팀이 이미 "보는 중"이므로 대화 탭만 연다 (F-38)
+    private final ActivityResultLauncher<Intent> noticeLauncher = registerForActivityResult(
+            new ActivityResultContracts.StartActivityForResult(), result -> {
+                Intent data = result.getData();
+                if (data == null || !data.getBooleanExtra(NoticeActivity.RESULT_OPEN_CHAT, false)) return;
+                BottomNavigationView nav = requireActivity().findViewById(R.id.bottomNav);
+                if (nav != null) nav.setSelectedItemId(R.id.nav_chat);
+            });
 
-    private TextView tvDday;
-    private TextView tvProgress;
-
-    private TextView tvEmptyDelay;
-    private RecyclerView rvDelayRequests;
-
-    private TextView tvEmptyTasks;
-    private RecyclerView rvTasks;
-
-    @Nullable
-    @Override
+    @Nullable @Override
     public View onCreateView(@NonNull LayoutInflater inflater, @Nullable ViewGroup container,
-                              @Nullable Bundle savedInstanceState) {
+                             @Nullable Bundle savedInstanceState) {
         return inflater.inflate(R.layout.fragment_home, container, false);
     }
 
-    @Override
-    public void onViewCreated(@NonNull View view, @Nullable Bundle savedInstanceState) {
-        super.onViewCreated(view, savedInstanceState);
-
-        progressHome = view.findViewById(R.id.progressHome);
-        tvErrorHome = view.findViewById(R.id.tvErrorHome);
-        btnRetryHome = view.findViewById(R.id.btnRetryHome);
-
-        tvDday = view.findViewById(R.id.tvDday);
-        tvProgress = view.findViewById(R.id.tvProgress);
-
-        tvEmptyDelay = view.findViewById(R.id.tvEmptyDelay);
-        rvDelayRequests = view.findViewById(R.id.rvDelayRequests);
-        rvDelayRequests.setLayoutManager(new LinearLayoutManager(getContext()));
-
-        tvEmptyTasks = view.findViewById(R.id.tvEmptyTasks);
-        rvTasks = view.findViewById(R.id.rvTasks);
-        rvTasks.setLayoutManager(new LinearLayoutManager(getContext()));
-
-        teamId = CurrentProject.get(requireContext());
-        btnRetryHome.setOnClickListener(v -> loadAll());
+    @Override public void onViewCreated(@NonNull View view, @Nullable Bundle savedInstanceState) {
+        progress = view.findViewById(R.id.progressHome);
+        empty = view.findViewById(R.id.llHomeEmpty);
+        error = view.findViewById(R.id.llHomeError);
+        content = view.findViewById(R.id.llHomeContent);
+        errorText = view.findViewById(R.id.tvErrorHome);
+        count = view.findViewById(R.id.tvProjectCount);
+        guide = view.findViewById(R.id.tvHomeGuide);
+        projects = view.findViewById(R.id.rvProjects);
+        projects.setLayoutManager(new LinearLayoutManager(requireContext()));
+        doneList = view.findViewById(R.id.rvDone);
+        doneList.setLayoutManager(new LinearLayoutManager(requireContext()));
+        doneToggle = view.findViewById(R.id.tvDoneToggle);
+        doneToggle.setOnClickListener(v -> { doneExpanded = !doneExpanded; refreshDoneVisibility(); });
+        bellBadge = view.findViewById(R.id.tvBellBadge);
+        view.findViewById(R.id.flBell).setOnClickListener(v ->
+                noticeLauncher.launch(new Intent(requireContext(), NoticeActivity.class)));
+        view.findViewById(R.id.btnRetryHome).setOnClickListener(v -> loadAll());
+        view.findViewById(R.id.btnCreateProject).setOnClickListener(v ->
+                startActivity(new Intent(requireContext(), TeamCreateActivity.class)));
+        view.findViewById(R.id.btnJoinProject).setOnClickListener(v ->
+                startActivity(new Intent(requireContext(), TeamJoinActivity.class)));
     }
 
-    @Override public void onStart() {
-        super.onStart();
-        // 기한 조정 화면에서 돌아오면 바뀐 마감으로 다시 그린다 (기한 조정 F-14, F-16).
-        teamId = CurrentProject.get(requireContext());
+    @Override public void onResume() {
+        super.onResume();
         loadAll();
     }
 
     @Override public void onStop() {
         generation++;
+        if (tasksDialog != null) { tasksDialog.dismiss(); tasksDialog = null; }
         super.onStop();
+    }
+
+    @Override public void onDestroyView() {
+        generation++;
+        projects.setAdapter(null);
+        doneList.setAdapter(null);
+        adapter = doneAdapter = null;
+        doneList = null;
+        doneToggle = null;
+        progress = empty = error = content = guide = null;
+        errorText = count = bellBadge = null;
+        projects = null;
+        super.onDestroyView();
     }
 
     private boolean alive(int gen) {
@@ -105,137 +114,141 @@ public class HomeFragment extends Fragment {
     }
 
     private void loadAll() {
-        final int gen = ++generation;
-        showLoading();
-
-        FirestoreRepo.get().loadTeam(teamId, new RepoCallback<Team>() {
-            @Override
-            public void onResult(Team team) {
+        int gen = ++generation;
+        showState(true, false, false);
+        FirestoreRepo.get().loadMyTeams(new RepoCallback<List<Team>>() {
+            @Override public void onResult(List<Team> teams) {
                 if (!alive(gen)) return;
-                bindTeam(team);
-                loadNamesThenRest(gen);
+                // 내 팀 목록을 읽은 뒤에야 저장소가 내 teamIds 를 알아 소식을 모을 수 있다
+                loadBadge(gen);
+                List<ProjectCardAdapter.Card> cards = new ArrayList<>();
+                for (Team team : teams) cards.add(new ProjectCardAdapter.Card(team));
+                if (cards.isEmpty()) { bind(cards, teams); return; }
+                // 모든 팀의 세 콜백이 끝나야 부분 숫자를 완성값처럼 보여 주지 않는다 (F-02).
+                int[] remaining = {cards.size() * 3};
+                Runnable finished = () -> {
+                    if (--remaining[0] == 0) bind(cards, teams);
+                };
+                for (ProjectCardAdapter.Card card : cards) {
+                    FirestoreRepo.get().loadMembers(card.team.teamId,
+                            callback(gen, members -> card.members = members, finished));
+                    FirestoreRepo.get().loadTasks(card.team.teamId,
+                            callback(gen, tasks -> card.tasks = tasks, finished));
+                    FirestoreRepo.get().loadSlots(card.team.teamId,
+                            callback(gen, slots -> card.slots = slots, finished));
+                }
             }
-
-            @Override
-            public void onError(Exception e) {
-                if (alive(gen)) showError();
-            }
+            @Override public void onError(Exception e) { fail(gen, e); }
         });
     }
 
-    // 기한 조정 요청에 요청한 사람 이름을 보여 주려면 uid → 이름이 필요하다 (Member.name, v1.4)
-    private void loadNamesThenRest(int gen) {
-        FirestoreRepo.get().loadMembers(teamId, new RepoCallback<List<Member>>() {
-            @Override
-            public void onResult(List<Member> members) {
-                if (!alive(gen)) return;
-                names.clear();
-                for (Member m : members) names.put(m.uid, m.name);
-                loadTasksAndDelays(gen);
+    /** F-23: 안 읽은 소식 수를 종 배지에 보여 준다. 실패해도 카드 목록을 막지 않으려고 조용히 둔다 */
+    private void loadBadge(int gen) {
+        FirestoreRepo.get().loadMyNotices(new RepoCallback<List<Notice>>() {
+            @Override public void onResult(List<Notice> notices) {
+                if (!alive(gen) || bellBadge == null) return;
+                String uid = FirestoreRepo.get().currentUid();
+                int unread = 0;
+                for (Notice n : notices) {
+                    if (!n.readBy.contains(uid) && HomePrefs.noticeOn(requireContext(), n.teamId)) unread++;
+                }
+                bellBadge.setVisibility(unread > 0 ? View.VISIBLE : View.GONE);
+                bellBadge.setText(unread > 9 ? "9+" : String.valueOf(unread));
             }
-
-            @Override
-            public void onError(Exception e) {
-                if (alive(gen)) showError();
-            }
+            @Override public void onError(Exception e) { }
         });
     }
 
-    private void loadTasksAndDelays(int gen) {
+    private <T> RepoCallback<T> callback(int gen, Consumer<T> receive, Runnable finished) {
+        return new RepoCallback<T>() {
+            @Override public void onResult(T value) {
+                if (!alive(gen)) return;
+                receive.accept(value);
+                finished.run();
+            }
+            @Override public void onError(Exception e) { fail(gen, e); }
+        };
+    }
+
+    private void fail(int gen, Exception e) {
+        if (!alive(gen)) return;
+        // 한 요청이 실패하면 나머지 성공 응답이 오류를 덮지 못하게 한다 (F-19).
+        generation++;
+        errorText.setText(Ui.errorText(requireContext(), e));
+        showState(false, true, false);
+    }
+
+    private void bind(List<ProjectCardAdapter.Card> cards, List<Team> teams) {
+        String current = CurrentProject.get(requireContext());
+        boolean found = false;
+        for (Team team : teams) if (team.teamId.equals(current)) found = true;
+        // 기본 선택은 정렬 전 저장소의 첫 팀으로 몸통과 맞춘다 (E-7).
+        if (!found) {
+            current = teams.isEmpty() ? "" : teams.get(0).teamId;
+            CurrentProject.set(requireContext(), current);
+        }
         String uid = FirestoreRepo.get().currentUid();
-        FirestoreRepo.get().loadMyTasks(teamId, uid, new RepoCallback<List<Task>>() {
-            @Override
-            public void onResult(List<Task> tasks) {
-                if (!alive(gen)) return;
-                bindTasks(tasks);
-
-                FirestoreRepo.get().loadDelayRequests(teamId, new RepoCallback<List<DelayRequest>>() {
-                    @Override
-                    public void onResult(List<DelayRequest> requests) {
-                        if (!alive(gen)) return;
-                        bindDelayRequests(visibleTo(requests, uid));
-                        showContent();
-                    }
-
-                    @Override
-                    public void onError(Exception e) {
-                        if (alive(gen)) showError();
-                    }
-                });
+        for (ProjectCardAdapter.Card card : cards) card.summarize(uid);
+        java.util.Comparator<Team> order = ProjectDisplay.teamOrder();
+        cards.sort((a, b) -> order.compare(a.team, b.team));
+        // F-18: 이 기기에서 완료로 표시한 프로젝트는 "끝난 프로젝트"로 접는다 (팀원의 홈은 그대로다)
+        List<ProjectCardAdapter.Card> active = new ArrayList<>(), finished = new ArrayList<>();
+        for (ProjectCardAdapter.Card card : cards) {
+            (HomePrefs.isDone(requireContext(), card.team.teamId) ? finished : active).add(card);
+        }
+        ProjectCardAdapter.Actions actions = new ProjectCardAdapter.Actions() {
+            @Override public void select(ProjectCardAdapter.Card card) {
+                CurrentProject.set(requireContext(), card.team.teamId);
+                if (adapter != null) adapter.select(card.team.teamId);
+                if (doneAdapter != null) doneAdapter.select(card.team.teamId);
             }
-
-            @Override
-            public void onError(Exception e) {
-                if (alive(gen)) showError();
-            }
-        });
+            @Override public void openTasks(ProjectCardAdapter.Card card) { showTasks(card); }
+        };
+        adapter = new ProjectCardAdapter(active, current, actions);
+        doneAdapter = new ProjectCardAdapter(finished, current, actions);
+        projects.setAdapter(adapter);
+        doneList.setAdapter(doneAdapter);
+        doneToggle.setText(getString(R.string.home_done_toggle, finished.size()));
+        doneToggle.setVisibility(finished.isEmpty() ? View.GONE : View.VISIBLE);
+        if (finished.isEmpty()) doneExpanded = false;
+        refreshDoneVisibility();
+        count.setText(getString(R.string.home_project_count, active.size()));
+        showState(false, false, cards.isEmpty());
     }
 
-    private void bindTeam(Team team) {
-        leaderUid = team.leaderUid;
-        // 마감일 없이 만든 팀도 있다 (계약: dueDate 는 null 이면 마감일 미정)
-        if (team.dueDate == null) {
-            tvDday.setText(R.string.home_dday_unset);
-            tvProgress.setText(getString(R.string.home_team_due_format, team.name, getString(R.string.join_due_unset)));
-            return;
+    private void refreshDoneVisibility() {
+        if (doneList == null || doneToggle == null) return;
+        boolean any = doneToggle.getVisibility() == View.VISIBLE;
+        doneList.setVisibility(any && doneExpanded ? View.VISIBLE : View.GONE);
+        doneToggle.setText(getString(R.string.home_done_toggle, doneAdapter == null ? 0 : doneAdapter.getItemCount())
+                + (doneExpanded ? " ▴" : " ▾"));
+    }
+
+    private void showTasks(ProjectCardAdapter.Card card) {
+        if (card.myTasks.isEmpty() || (tasksDialog != null && tasksDialog.isShowing())) return;
+        String[] labels = new String[card.myTasks.size()];
+        for (int i = 0; i < labels.length; i++) {
+            Task task = card.myTasks.get(i);
+            labels[i] = getString(R.string.home_task_choice, task.title,
+                    ProjectDisplay.date(requireContext(), task.dueDate, R.string.home_task_due_unset));
         }
-        // 홈·문서·기한 조정이 시각 없이 같은 날짜 차이를 쓴다 (F-05, 역할 F-36).
-        long daysLeft = Ui.daysUntil(team.dueDate.toDate());
-        // 마감이 지나면 "D-−3" 이 아니라 "D+3", 당일은 "D-day" (홈 스펙 F-05)
-        if (daysLeft > 0) tvDday.setText(getString(R.string.home_dday_format, daysLeft));
-        else if (daysLeft == 0) tvDday.setText(R.string.home_dday_today);
-        else tvDday.setText(getString(R.string.home_dday_over, -daysLeft));
-        tvProgress.setText(getString(R.string.home_team_due_format, team.name,
-                DateFormat.format(getString(R.string.date_format_md), team.dueDate.toDate())));
+        // 카드 선택과 분리해 다른 팀의 업무를 열어도 현재 프로젝트는 유지한다 (F-14).
+        tasksDialog = new AlertDialog.Builder(requireContext())
+                .setTitle(R.string.home_my_tasks_title)
+                .setItems(labels, (dialog, which) -> startActivity(DelayRequestActivity.intent(
+                        requireContext(), card.team.teamId, card.myTasks.get(which).taskId)))
+                .create();
+        tasksDialog.show();
     }
 
-    /** "팀장에게만" 요청은 팀장과 보낸 사람만 본다 (계약 5절, 대화 탭과 같은 규칙) */
-    private List<DelayRequest> visibleTo(List<DelayRequest> all, String uid) {
-        List<DelayRequest> out = new java.util.ArrayList<>();
-        for (DelayRequest d : all) {
-            if (!"팀장에게만".equals(d.scope) || uid.equals(d.requesterUid) || uid.equals(leaderUid)) out.add(d);
-        }
-        return out;
-    }
-
-    private void bindTasks(List<Task> tasks) {
-        if (tasks.isEmpty()) {
-            tvEmptyTasks.setVisibility(View.VISIBLE);
-            rvTasks.setVisibility(View.GONE);
-        } else {
-            tvEmptyTasks.setVisibility(View.GONE);
-            rvTasks.setVisibility(View.VISIBLE);
-            rvTasks.setAdapter(new TaskRowAdapter(tasks).setOnTaskClick(t ->
-                    startActivity(DelayRequestActivity.intent(requireContext(), teamId, t.taskId))));
-        }
-    }
-
-    private void bindDelayRequests(List<DelayRequest> requests) {
-        if (requests.isEmpty()) {
-            tvEmptyDelay.setVisibility(View.VISIBLE);
-            rvDelayRequests.setVisibility(View.GONE);
-        } else {
-            tvEmptyDelay.setVisibility(View.GONE);
-            rvDelayRequests.setVisibility(View.VISIBLE);
-            rvDelayRequests.setAdapter(new DelayRequestRowAdapter(requests, names));
-        }
-    }
-
-    private void showLoading() {
-        progressHome.setVisibility(View.VISIBLE);
-        tvErrorHome.setVisibility(View.GONE);
-        btnRetryHome.setVisibility(View.GONE);
-    }
-
-    private void showContent() {
-        progressHome.setVisibility(View.GONE);
-        tvErrorHome.setVisibility(View.GONE);
-        btnRetryHome.setVisibility(View.GONE);
-    }
-
-    private void showError() {
-        progressHome.setVisibility(View.GONE);
-        tvErrorHome.setVisibility(View.VISIBLE);
-        btnRetryHome.setVisibility(View.VISIBLE);
+    private void showState(boolean loading, boolean failed, boolean isEmpty) {
+        progress.setVisibility(loading ? View.VISIBLE : View.GONE);
+        error.setVisibility(failed ? View.VISIBLE : View.GONE);
+        content.setVisibility(!loading && !failed ? View.VISIBLE : View.GONE);
+        empty.setVisibility(isEmpty ? View.VISIBLE : View.GONE);
+        projects.setVisibility(isEmpty ? View.GONE : View.VISIBLE);
+        // 빈 상태에는 카드가 없으니 "참여 중 0" 과 카드 안내를 숨긴다 (3.2)
+        count.setVisibility(isEmpty ? View.GONE : View.VISIBLE);
+        guide.setVisibility(isEmpty ? View.GONE : View.VISIBLE);
     }
 }

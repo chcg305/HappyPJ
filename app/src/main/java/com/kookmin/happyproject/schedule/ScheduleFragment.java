@@ -28,7 +28,6 @@ import com.kookmin.happyproject.model.Team;
 import com.kookmin.happyproject.ui.Ui;
 
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.Calendar;
 import java.util.Collections;
 import java.util.List;
@@ -50,6 +49,9 @@ public class ScheduleFragment extends Fragment {
     private RecyclerView rvWeek;
     private Button btnPoll;
     private ScheduleRowAdapter adapter;
+    // 프로젝트 일정 카드 · 날짜 줄 · 다음 마감 (11/04 보강, F-39~F-45)
+    private ScheduleOverview overview;
+    private List<Task> lastTasks = new ArrayList<>();
 
     private String teamId = "";
     private MeetingPoll poll;
@@ -85,6 +87,7 @@ public class ScheduleFragment extends Fragment {
         rvWeek.setLayoutManager(new LinearLayoutManager(getContext()));
         adapter = new ScheduleRowAdapter();
         rvWeek.setAdapter(adapter);
+        overview = new ScheduleOverview(view);
 
         btnPoll.setOnClickListener(v -> openPoll());
         view.findViewById(R.id.btnRetry).setOnClickListener(v -> start());
@@ -154,6 +157,8 @@ public class ScheduleFragment extends Fragment {
                             @Override
                             public void onResult(List<Task> tasks) {
                                 if (!alive(gen)) return;
+                                lastTasks = tasks;
+                                overview.bindProject(team, tasks);
                                 renderWeek(tasks, members);
                                 loadMeeting(gen, members);
                             }
@@ -222,6 +227,8 @@ public class ScheduleFragment extends Fragment {
         btnPoll.setText(poll == null ? R.string.schedule_btn_poll_start : R.string.schedule_card_title);
 
         String slot = poll == null || poll.confirmedSlot == null ? "" : poll.confirmedSlot;
+        // 날짜 줄의 회의 점은 확정 칸이 있어야 찍히므로 회의를 읽은 뒤에 그린다 (F-43)
+        overview.bindDays(lastTasks, slot);
         if (slot.isEmpty()) {
             tvNextSlot.setText(R.string.schedule_next_none);
             tvNextSlot.setTextAppearance(R.style.Text_Body);
@@ -244,12 +251,12 @@ public class ScheduleFragment extends Fragment {
 
     /** 오늘부터 7일 안에 오는 그 요일의 날짜. 오늘이 그 요일이면 오늘. 시각이 지났는지는 보지 않는다 (F-03, Q-10) */
     private String nextDateOf(String slotKey) {
-        int dayIndex = Arrays.asList(TimeGridAdapter.DAYS).indexOf(slotKey.split("-")[0]);
+        int diff = ScheduleOverview.daysUntilSlot(slotKey);
         Calendar c = Calendar.getInstance();
-        int target = Calendar.MONDAY + dayIndex;   // 월~금은 Calendar 에서 연달아 있다
-        int diff = (target - c.get(Calendar.DAY_OF_WEEK) + 7) % 7;
         c.add(Calendar.DAY_OF_MONTH, diff);
-        return DateFormat.format(getString(R.string.date_format_md), c.getTime()).toString();
+        String date = DateFormat.format(getString(R.string.date_format_md), c.getTime()).toString();
+        // 날짜만 보고 남은 날을 세지 않아도 되게 오늘 · 내일 · 모레 · n일 뒤를 붙인다 (F-42)
+        return getString(R.string.schedule_date_rel, date, ScheduleOverview.relativeDay(requireContext(), diff));
     }
 
     // ── 이번 주 마감 (F-06 ~ F-10) ──
@@ -275,6 +282,7 @@ public class ScheduleFragment extends Fragment {
         adapter.setData(rows, members, today);
         rvWeek.setVisibility(rows.isEmpty() ? View.GONE : View.VISIBLE);
         tvWeekEmpty.setVisibility(rows.isEmpty() ? View.VISIBLE : View.GONE);
+        overview.bindLater(tasks, members, today, limit, rows.isEmpty());
     }
 
     private static long startOfToday() {
@@ -348,6 +356,7 @@ public class ScheduleFragment extends Fragment {
         tvWeekEmpty.setVisibility(View.GONE);
         progressWeek.setVisibility(View.VISIBLE);
         btnPoll.setEnabled(false);
+        overview.hide();
     }
 
     private void showNoProject() {

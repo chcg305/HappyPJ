@@ -1,0 +1,64 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="wrap_content"
+    android:fitsSystemWindows="true" android:background="@color/bg"
+    android:padding="@dimen/screen_margin">
+    <LinearLayout style="@style/Card"
+        android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:orientation="vertical">
+        <TextView style="@style/Text.Caption"
+            android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:text="@string/home_menu_title" android:textColor="@color/muted" />
+        <FrameLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:minHeight="@dimen/button_height" android:layout_marginTop="@dimen/card_gap">
+            <ProgressBar android:id="@+id/progressProjectMenu"
+                android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:layout_gravity="center" />
+            <TextView android:id="@+id/tvProjectMenuEmpty" style="@style/Text.Body"
+                android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:layout_gravity="center" android:text="@string/home_empty_title"
+                android:visibility="gone" />
+            <LinearLayout android:id="@+id/llProjectMenuError"
+                android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:orientation="vertical" android:gravity="center" android:visibility="gone">
+                <TextView android:id="@+id/tvProjectMenuError" style="@style/Text.Body"
+                    android:layout_width="match_parent" android:layout_height="wrap_content" />
+                <androidx.appcompat.widget.AppCompatButton android:id="@+id/btnRetryProjectMenu"
+                    style="@style/Button.Outline"
+                    android:layout_width="wrap_content" android:layout_height="wrap_content"
+                    android:layout_marginTop="@dimen/card_gap" android:text="@string/btn_retry" />
+            </LinearLayout>
+            <LinearLayout android:id="@+id/llProjectMenuContent"
+                android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:orientation="vertical" android:visibility="gone">
+                <LinearLayout android:id="@+id/llProjectMenuRows"
+                    android:layout_width="match_parent" android:layout_height="wrap_content"
+                    android:orientation="vertical" />
+                <LinearLayout android:id="@+id/llProjectMenuInvite"
+                    android:layout_width="match_parent" android:layout_height="wrap_content"
+                    android:orientation="vertical">
+                    <View android:layout_width="match_parent" android:layout_height="@dimen/card_stroke"
+                        android:layout_marginTop="@dimen/card_gap" android:background="@color/border" />
+                    <androidx.appcompat.widget.AppCompatButton android:id="@+id/btnProjectMenuInvite"
+                        style="@style/Button.Tonal"
+                        android:layout_width="match_parent" android:layout_height="wrap_content"
+                        android:layout_marginTop="@dimen/card_gap" android:text="@string/home_invite_members" />
+                    <TextView android:id="@+id/tvProjectMenuInviteCode" style="@style/Text.Caption"
+                        android:layout_width="match_parent" android:layout_height="wrap_content"
+                        android:layout_marginTop="@dimen/card_gap" android:textColor="@color/primary" />
+                    <LinearLayout android:id="@+id/llProjectMenuSettings"
+                        android:layout_width="match_parent" android:layout_height="wrap_content"
+                        android:layout_marginTop="@dimen/gap_inline" android:orientation="vertical">
+                        <TextView style="@style/Text.Body"
+                            android:layout_width="match_parent" android:layout_height="wrap_content"
+                            android:textStyle="bold" android:text="@string/home_menu_settings" />
+                        <TextView style="@style/Text.Caption"
+                            android:layout_width="match_parent" android:layout_height="wrap_content"
+                            android:layout_marginTop="2dp" android:textColor="@color/muted"
+                            android:text="@string/home_menu_settings_body" />
+                    </LinearLayout>
+                </LinearLayout>
+            </LinearLayout>
+        </FrameLayout>
+    </LinearLayout>
+</ScrollView>

@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="wrap_content"
+    android:minHeight="@dimen/button_height" android:padding="@dimen/card_gap"
+    android:orientation="horizontal" android:gravity="center_vertical"
+    android:foreground="?attr/selectableItemBackground" android:clickable="true" android:focusable="true">
+    <View android:layout_width="@dimen/card_gap" android:layout_height="@dimen/card_gap"
+        android:background="@drawable/dot_primary" />
+    <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content"
+        android:layout_weight="1" android:layout_marginStart="@dimen/gap_inline"
+        android:orientation="vertical">
+        <TextView android:id="@+id/tvMenuProjectName" style="@style/Text.Body"
+            android:layout_width="match_parent" android:layout_height="wrap_content" />
+        <TextView android:id="@+id/tvMenuProjectMeta" style="@style/Text.Caption"
+            android:layout_width="match_parent" android:layout_height="wrap_content" />
+    </LinearLayout>
+    <TextView android:id="@+id/tvMenuProjectCheck" style="@style/Text.Section"
+        android:layout_width="wrap_content" android:layout_height="wrap_content"
+        android:layout_marginStart="@dimen/card_gap" android:text="@string/home_selected_mark"
+        android:textColor="@color/primary" android:contentDescription="@string/home_current_project" />
+</LinearLayout>

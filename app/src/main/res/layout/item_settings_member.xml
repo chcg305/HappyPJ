@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="wrap_content"
+    android:gravity="center_vertical" android:orientation="horizontal"
+    android:paddingTop="4dp" android:paddingBottom="4dp">
+    <TextView android:id="@+id/tvAvatar"
+        android:layout_width="@dimen/avatar_size" android:layout_height="@dimen/avatar_size"
+        android:gravity="center" android:textColor="@color/on_primary"
+        android:textSize="@dimen/text_body" android:textStyle="bold" />
+    <TextView android:id="@+id/tvName" style="@style/Text.Body"
+        android:layout_width="wrap_content" android:layout_height="wrap_content"
+        android:layout_marginStart="@dimen/gap_inline" />
+    <TextView android:id="@+id/tvLeaderTag" style="@style/Tag.Primary"
+        android:layout_width="wrap_content" android:layout_height="wrap_content"
+        android:layout_marginStart="@dimen/card_gap" android:text="@string/settings_leader_tag"
+        android:visibility="gone" />
+    <View android:layout_width="0dp" android:layout_height="1dp" android:layout_weight="1" />
+    <TextView android:id="@+id/tvRoleName" style="@style/Text.Caption"
+        android:layout_width="wrap_content" android:layout_height="wrap_content"
+        android:textColor="@color/muted" />
+</LinearLayout>

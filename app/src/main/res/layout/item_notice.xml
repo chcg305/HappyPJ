@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 알림 한 건. 안 읽은 카드는 selected 로 테두리를 primary 로 그린다 (bg_card_select) -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/llNoticeCard"
+    android:layout_width="match_parent" android:layout_height="wrap_content"
+    android:layout_marginBottom="@dimen/card_gap"
+    android:background="@drawable/bg_card_select"
+    android:orientation="vertical" android:padding="@dimen/card_padding">
+
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:orientation="horizontal">
+        <View android:id="@+id/vUnread"
+            android:layout_width="8dp" android:layout_height="8dp"
+            android:layout_gravity="center_vertical" android:layout_marginEnd="8dp"
+            android:background="@drawable/dot_primary" />
+        <TextView android:id="@+id/tvAvatar"
+            android:layout_width="@dimen/avatar_size" android:layout_height="@dimen/avatar_size"
+            android:gravity="center" android:textColor="@color/on_primary"
+            android:textSize="@dimen/text_body" android:textStyle="bold" />
+        <View android:id="@+id/vTypeDot"
+            android:layout_width="@dimen/avatar_size" android:layout_height="@dimen/avatar_size"
+            android:visibility="gone" android:background="@drawable/bg_dot_notice" />
+        <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content"
+            android:layout_weight="1" android:layout_marginStart="@dimen/gap_inline"
+            android:orientation="vertical">
+            <TextView android:id="@+id/tvBody" style="@style/Text.Body"
+                android:layout_width="match_parent" android:layout_height="wrap_content" />
+            <TextView android:id="@+id/tvTeam" style="@style/Tag.Primary"
+                android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:layout_marginTop="@dimen/card_gap" />
+        </LinearLayout>
+        <TextView android:id="@+id/tvAgo" style="@style/Text.Label"
+            android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:layout_marginStart="@dimen/card_gap" />
+    </LinearLayout>
+
+    <LinearLayout android:id="@+id/llNoticeButtons"
+        android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:layout_marginTop="@dimen/gap_inline" android:orientation="horizontal"
+        android:visibility="gone">
+        <androidx.appcompat.widget.AppCompatButton
+            android:id="@+id/btnAck" style="@style/Button.Primary"
+            android:layout_width="0dp" android:layout_height="wrap_content"
+            android:layout_weight="1" android:text="@string/notice_ack" />
+        <androidx.appcompat.widget.AppCompatButton
+            android:id="@+id/btnToChat" style="@style/Button.Tonal"
+            android:layout_width="0dp" android:layout_height="wrap_content"
+            android:layout_weight="1" android:layout_marginStart="@dimen/card_gap"
+            android:text="@string/notice_to_chat" />
+    </LinearLayout>
+</LinearLayout>

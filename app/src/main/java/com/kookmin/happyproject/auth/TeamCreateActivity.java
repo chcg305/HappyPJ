@@ -26,7 +26,6 @@ import com.kookmin.happyproject.model.Team;
 import com.kookmin.happyproject.ui.Ui;
 
 import java.util.Calendar;
-import java.util.List;
 
 /** S-02 (G02) 팀 만들기 — 템플릿을 고르면 업무와 제출 칸이 함께 생긴다.  담당 : 몸통(박재현) */
 public class TeamCreateActivity extends AppCompatActivity {
@@ -89,23 +88,9 @@ public class TeamCreateActivity extends AppCompatActivity {
         etDue.setText(due == null ? "" : Ui.formatKo(getString(R.string.date_format_md_e), due.toDate()));
     }
 
-    /** 프로젝트가 하나도 없는 사람에게는 돌아갈 홈이 없다. 그때는 로그인 화면으로 돌린다 */
+    // 프로젝트가 없어도 홈의 빈 상태로 돌아갈 수 있다 (F-15, F-16).
     private void back() {
-        FirestoreRepo.get().loadMyTeams(new RepoCallback<List<Team>>() {
-            @Override public void onResult(List<Team> teams) {
-                // 사라진 화면의 응답으로 로그아웃하거나 이동하지 않는다 (홈 F-15, S-02).
-                if (isFinishing() || isDestroyed()) return;
-                if (teams.isEmpty()) {
-                    FirestoreRepo.get().signOut();
-                    Intent i = new Intent(TeamCreateActivity.this, LoginActivity.class);
-                    i.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);
-                    startActivity(i);
-                } else {
-                    finish();
-                }
-            }
-            @Override public void onError(Exception e) { if (!isFinishing() && !isDestroyed()) finish(); }
-        });
+        finish();
     }
 
     private void pick(int idx) {

@@ -9,7 +9,7 @@
     android:background="@color/bg"
     android:fitsSystemWindows="true">
 
-<ScrollView
+<androidx.core.widget.NestedScrollView
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:descendantFocusability="blocksDescendants"
@@ -70,6 +70,9 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:orientation="vertical">
+
+                <!-- 프로젝트 일정 카드 (11/04 보강) -->
+                <include layout="@layout/view_schedule_overview" />
 
                 <!-- 다음 회의 카드 -->
                 <FrameLayout
@@ -143,6 +146,9 @@
                     android:layout_marginTop="24dp"
                     android:text="@string/schedule_week_title" />
 
+                <!-- 7칸 날짜 줄 (11/04 보강) -->
+                <include layout="@layout/view_schedule_days" />
+
                 <FrameLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
@@ -173,6 +179,9 @@
                         android:layout_gravity="center_horizontal"
                         android:visibility="gone" />
                 </FrameLayout>
+
+                <!-- 다음 마감 · 기한 없는 업무 수 (11/04 보강) -->
+                <include layout="@layout/view_schedule_later" />
             </LinearLayout>
 
             <LinearLayout
@@ -200,7 +209,7 @@
             </LinearLayout>
         </LinearLayout>
     </FrameLayout>
-</ScrollView>
+</androidx.core.widget.NestedScrollView>
 
     <FrameLayout
         android:id="@+id/pollContainer"

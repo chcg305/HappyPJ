@@ -231,8 +231,16 @@ public class DocFragment extends Fragment {
             }
             @Override public String errorText(Exception e) { return Ui.errorText(requireContext(), e); }
             @Override public void onOpen(String url) { openLink(url); }
+            @Override public boolean canChange(Slot slot) { return mayChange(slot); }
         });
         showDialog(sheet.dialog());
+    }
+
+    /** 팀장과 그 칸을 채운 사람. 채운 사람은 saveSlotLink 가 Slot.assigneeUid 에 남긴다 */
+    private boolean mayChange(Slot s) {
+        String me = FirestoreRepo.get().currentUid();
+        if (me == null || me.isEmpty()) return false;
+        return me.equals(s.assigneeUid) || (team != null && me.equals(team.leaderUid));
     }
 
     /** F-13: 접힌 줄을 누르면 펴고, 펴 둔 단계의 라벨을 누르면 다시 접는다. 다시 읽지 않고 그리기만 한다 */

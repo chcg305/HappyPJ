@@ -22,6 +22,7 @@ public class UnassignedTaskAdapter extends RecyclerView.Adapter<UnassignedTaskAd
 
     public interface Listener {
         void onTake(Task task);
+        void onEdit(Task task);     // 잘못 만든 업무 고치기 (v1.6)
     }
 
     private final List<Task> items = new ArrayList<>();
@@ -72,6 +73,8 @@ public class UnassignedTaskAdapter extends RecyclerView.Adapter<UnassignedTaskAd
 
         h.btnTake.setEnabled(!busy);
         h.btnTake.setOnClickListener(v -> listener.onTake(task));
+        h.tvEdit.setEnabled(!busy);
+        h.tvEdit.setOnClickListener(v -> listener.onEdit(task));
     }
 
     @Override
@@ -81,7 +84,7 @@ public class UnassignedTaskAdapter extends RecyclerView.Adapter<UnassignedTaskAd
 
     static class ViewHolder extends RecyclerView.ViewHolder {
         final LinearLayout llCard;
-        final TextView tvNew, tvTitle, tvPriority, tvSub;
+        final TextView tvNew, tvTitle, tvPriority, tvSub, tvEdit;
         final Button btnTake;
 
         ViewHolder(@NonNull View itemView) {
@@ -92,6 +95,7 @@ public class UnassignedTaskAdapter extends RecyclerView.Adapter<UnassignedTaskAd
             tvPriority = itemView.findViewById(R.id.tvPriority);
             tvSub = itemView.findViewById(R.id.tvSub);
             btnTake = itemView.findViewById(R.id.btnTake);
+            tvEdit = itemView.findViewById(R.id.tvEdit);
         }
     }
 }

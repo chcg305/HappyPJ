@@ -27,6 +27,7 @@
             style="@style/Text.Section"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
+            android:id="@+id/tvSheetTitle"
             android:layout_marginTop="16dp"
             android:text="@string/role_sheet_title" />
 
@@ -156,6 +157,7 @@
 
         <!-- 담당자 -->
         <TextView
+            android:id="@+id/tvAssigneeLabel"
             style="@style/Text.Label"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
@@ -163,6 +165,7 @@
             android:text="@string/role_label_assignee" />
 
         <HorizontalScrollView
+            android:id="@+id/hsvAssignee"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="6dp"
@@ -185,6 +188,7 @@
             android:text="@string/role_btn_create" />
 
         <TextView
+            android:id="@+id/tvCreateHelp"
             style="@style/Text.Caption"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"

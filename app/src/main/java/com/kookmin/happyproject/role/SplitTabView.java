@@ -1,10 +1,12 @@
 package com.kookmin.happyproject.role;
 
 import android.content.Context;
+import android.text.format.DateFormat;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.Button;
+import android.widget.LinearLayout;
 import android.widget.ProgressBar;
 import android.widget.TextView;
 import android.widget.Toast;
@@ -19,15 +21,22 @@ import com.kookmin.happyproject.R;
 import com.kookmin.happyproject.data.CurrentProject;
 import com.kookmin.happyproject.data.FirestoreRepo;
 import com.kookmin.happyproject.data.RepoCallback;
+import com.kookmin.happyproject.model.Member;
 import com.kookmin.happyproject.model.Task;
+import com.kookmin.happyproject.model.TaskEdit;
 import com.kookmin.happyproject.ui.Ui;
 
 import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 
 /**
  * S-08 나누기 세그.  담당 : 아이게림
- * 주인 없는 업무 [가져가기] · 내 업무 [놓기] · 완료 체크 · [업무 생성하기] (S-08b 시트).
+ * 주인 없는 업무 [가져가기] · 내 업무 [되돌리기] · 완료 체크 · [업무 생성하기] (S-08b 시트).
+ * v1.6 (11/09 회의) — 업무 [수정]. 주인 없는 업무는 바로, 가져간 업무는 팀장이 승인해야 바뀐다. 팀장은 맨 위에서 [승인] · [거절].
  * 끌기(F-07, F-08)는 2차라 만들지 않는다.
  */
 class SplitTabView implements RoleFragment.Tab {
@@ -45,6 +54,12 @@ class SplitTabView implements RoleFragment.Tab {
     private final RecyclerView rvUnassigned, rvMine;
     private final UnassignedTaskAdapter unassignedAdapter;
     private final MyTaskAdapter mineAdapter;
+
+    // 수정 요청 (v1.6)
+    private final TextView tvEditsHeader;
+    private final LinearLayout llEdits;
+    private boolean iAmLeader;
+    private boolean busy;
 
     private String teamId = "";
     // 이 화면에서 방금 만든 주인 없는 업무. 세그나 탭을 떠나면 이 객체가 새로 만들어져 저절로 지워진다 (F-05, Q-11)
@@ -70,11 +85,17 @@ class SplitTabView implements RoleFragment.Tab {
         tvMineEmpty = root.findViewById(R.id.tvMineEmpty);
         rvUnassigned = root.findViewById(R.id.rvUnassigned);
         rvMine = root.findViewById(R.id.rvMine);
+        tvEditsHeader = root.findViewById(R.id.tvEditsHeader);
+        llEdits = root.findViewById(R.id.llEdits);
 
-        unassignedAdapter = new UnassignedTaskAdapter(this::take);
+        unassignedAdapter = new UnassignedTaskAdapter(new UnassignedTaskAdapter.Listener() {
+            @Override public void onTake(Task task) { take(task); }
+            @Override public void onEdit(Task task) { edit(task, false); }
+        });
         mineAdapter = new MyTaskAdapter(new MyTaskAdapter.Listener() {
             @Override public void onToggleDone(Task task) { toggleDone(task); }
             @Override public void onRelease(Task task)    { release(task); }
+            @Override public void onEdit(Task task)       { edit(task, true); }
         });
         // 두 목록은 바깥 NestedScrollView 하나가 스크롤한다. 목록이 세로 끌기를 먼저 가져가면 화면이 안 움직여서 막는다
         rvUnassigned.setLayoutManager(noScrollLayout(c));
@@ -112,9 +133,7 @@ class SplitTabView implements RoleFragment.Tab {
             @Override
             public void onResult(List<Task> tasks) {
                 if (!fragment.isAdded()) return;
-                loadedOnce = true;
-                bind(tasks);
-                showContent();
+                loadExtras(tasks);
             }
 
             @Override
@@ -124,8 +143,110 @@ class SplitTabView implements RoleFragment.Tab {
         });
     }
 
+    // 팀원(이름 · 팀장 여부)과 수정 요청을 이어서 읽는다. 둘은 못 읽어도 업무 목록은 보여 준다 —
+    // 그때는 팀장 여부를 몰라 [수정]이 요청으로 가고, 저장소가 한 번 더 확인한다 (v1.6)
+    private void loadExtras(List<Task> tasks) {
+        FirestoreRepo.get().loadMembers(teamId, new RepoCallback<List<Member>>() {
+            @Override public void onResult(List<Member> members) { loadEdits(tasks, members); }
+            @Override public void onError(Exception e)           { loadEdits(tasks, new ArrayList<>()); }
+        });
+    }
+
+    private void loadEdits(List<Task> tasks, List<Member> members) {
+        if (!fragment.isAdded()) return;
+        FirestoreRepo.get().loadTaskEdits(teamId, new RepoCallback<List<TaskEdit>>() {
+            @Override public void onResult(List<TaskEdit> edits) { show(tasks, members, edits); }
+            @Override public void onError(Exception e)           { show(tasks, members, new ArrayList<>()); }
+        });
+    }
+
+    private void show(List<Task> tasks, List<Member> members, List<TaskEdit> edits) {
+        if (!fragment.isAdded()) return;
+        loadedOnce = true;
+        String uid = FirestoreRepo.get().currentUid();
+        iAmLeader = false;
+        Map<String, String> names = new HashMap<>();
+        for (Member m : members) {
+            names.put(m.uid, m.name);
+            if (Ui.isLeader(m) && m.uid.equals(uid)) iAmLeader = true;
+        }
+        Set<String> pending = new HashSet<>();
+        for (TaskEdit e : edits) pending.add(e.taskId);
+        bind(tasks, pending);
+        bindEdits(tasks, edits, names);
+        showContent();
+    }
+
+    // 팀장에게만 보인다. 요청마다 지금 값과 달라지는 칸만 적는다
+    private void bindEdits(List<Task> tasks, List<TaskEdit> edits, Map<String, String> names) {
+        llEdits.removeAllViews();
+        Context c = fragment.requireContext();
+        Map<String, Task> byId = new HashMap<>();
+        for (Task t : tasks) byId.put(t.taskId, t);
+        int shown = 0;
+        if (iAmLeader) {
+            LayoutInflater inf = LayoutInflater.from(c);
+            for (TaskEdit e : edits) {
+                Task t = byId.get(e.taskId);
+                if (t == null) continue;     // 업무가 없어진 요청은 보이지 않는다
+                View row = inf.inflate(R.layout.item_task_edit, llEdits, false);
+                String name = names.get(e.requesterUid);
+                ((TextView) row.findViewById(R.id.tvEditTitle)).setText(
+                        c.getString(R.string.role_edit_card_title, name == null ? "" : name, t.title));
+                ((TextView) row.findViewById(R.id.tvEditChanges)).setText(changes(c, t, e));
+                Button btnApprove = row.findViewById(R.id.btnApprove);
+                Button btnReject = row.findViewById(R.id.btnReject);
+                btnApprove.setEnabled(!busy);
+                btnReject.setEnabled(!busy);
+                btnApprove.setOnClickListener(v -> {
+                    setBusy(true);
+                    FirestoreRepo.get().approveTaskEdit(teamId, e.taskId, afterChange());
+                });
+                btnReject.setOnClickListener(v -> {
+                    setBusy(true);
+                    FirestoreRepo.get().rejectTaskEdit(teamId, e.taskId, afterChange());
+                });
+                llEdits.addView(row);
+                shown++;
+            }
+        }
+        tvEditsHeader.setText(c.getString(R.string.role_edits_header, shown));
+        tvEditsHeader.setVisibility(shown > 0 ? View.VISIBLE : View.GONE);
+        llEdits.setVisibility(shown > 0 ? View.VISIBLE : View.GONE);
+    }
+
+    private static String changes(Context c, Task t, TaskEdit e) {
+        List<String> lines = new ArrayList<>();
+        if (!same(t.title, e.title)) lines.add(c.getString(R.string.role_edit_change_title, nz(t.title), nz(e.title)));
+        if (!same(t.phase, e.phase)) lines.add(c.getString(R.string.role_edit_change_phase, nz(t.phase), nz(e.phase)));
+        if (t.estHours != e.estHours) lines.add(c.getString(R.string.role_edit_change_hours, t.estHours, e.estHours));
+        if (!same(t.priority, e.priority)) lines.add(c.getString(R.string.role_edit_change_priority, nz(t.priority), nz(e.priority)));
+        String oldDue = due(c, t.dueDate), newDue = due(c, e.dueDate);
+        if (!oldDue.equals(newDue)) lines.add(c.getString(R.string.role_edit_change_due, oldDue, newDue));
+        if (lines.isEmpty()) return c.getString(R.string.role_edit_no_change);
+        StringBuilder sb = new StringBuilder();
+        for (String l : lines) {
+            if (sb.length() > 0) sb.append('\n');
+            sb.append(l);
+        }
+        return sb.toString();
+    }
+
+    private static String due(Context c, com.google.firebase.Timestamp ts) {
+        if (ts == null) return c.getString(R.string.role_due_none);
+        return DateFormat.format(c.getString(R.string.date_format_md), ts.toDate()).toString();
+    }
+
+    private static boolean same(String a, String b) {
+        return nz(a).equals(nz(b));
+    }
+
+    private static String nz(String s) {
+        return s == null ? "" : s;
+    }
+
     // loadMyTasks 는 완료한 업무를 빼고 준다. 완료한 내 업무도 체크된 채로 보여야 해서 loadTasks 한 번으로 읽고 여기서 거른다 (스펙 7.1)
-    private void bind(List<Task> tasks) {
+    private void bind(List<Task> tasks, Set<String> pending) {
         String uid = FirestoreRepo.get().currentUid();
         List<Task> unassigned = new ArrayList<>();
         List<Task> mine = new ArrayList<>();
@@ -148,7 +269,7 @@ class SplitTabView implements RoleFragment.Tab {
         tvMineHeader.setText(c.getString(R.string.role_mine_header, mine.size()));
 
         unassignedAdapter.setItems(unassigned, newTaskId);
-        mineAdapter.setItems(mine);
+        mineAdapter.setItems(mine, pending);
 
         // F-04 빈 상태
         tvUnassignedEmpty.setVisibility(unassigned.isEmpty() ? View.VISIBLE : View.GONE);
@@ -169,6 +290,17 @@ class SplitTabView implements RoleFragment.Tab {
         setBusy(true);
         String uid = FirestoreRepo.get().currentUid();
         FirestoreRepo.get().releaseTask(teamId, task.taskId, uid, afterChange());
+    }
+
+    // 주인 없는 업무는 누구나 바로 고친다. 내가 가져간 업무는 팀장이면 바로, 아니면 팀장에게 수정 요청 (v1.6)
+    private void edit(Task task, boolean mine) {
+        if (teamId.isEmpty()) return;
+        boolean needsApproval = mine && !iAmLeader;
+        int help = !mine ? R.string.role_edit_help_direct
+                : iAmLeader ? R.string.role_edit_help_leader : R.string.role_edit_help_request;
+        new CreateTaskSheet(fragment.requireContext(), teamId, task, needsApproval, help, () -> {
+            if (fragment.isAdded()) load();
+        }).show();
     }
 
     // F-13 — 이 모듈에서 updateTaskStatus 를 부르는 유일한 곳. 체크를 풀면 "진행" 으로 (Q-8 ①)
@@ -212,8 +344,15 @@ class SplitTabView implements RoleFragment.Tab {
     }
 
     private void setBusy(boolean busy) {
+        this.busy = busy;
         unassignedAdapter.setBusy(busy);
         mineAdapter.setBusy(busy);
+        // 승인 · 거절도 응답이 오기 전에 또 누르지 못하게
+        for (int i = 0; i < llEdits.getChildCount(); i++) {
+            View row = llEdits.getChildAt(i);
+            row.findViewById(R.id.btnApprove).setEnabled(!busy);
+            row.findViewById(R.id.btnReject).setEnabled(!busy);
+        }
     }
 
     private void showLoading() {

@@ -15,6 +15,7 @@ import com.kookmin.happyproject.model.Message;
 import com.kookmin.happyproject.model.Notice;
 import com.kookmin.happyproject.model.Slot;
 import com.kookmin.happyproject.model.Task;
+import com.kookmin.happyproject.model.TaskEdit;
 import com.kookmin.happyproject.model.Team;
 import com.kookmin.happyproject.model.User;
 
@@ -69,6 +70,7 @@ public class FirestoreRepo {
         final Map<String, Task> tasks = new LinkedHashMap<>();
         final Map<String, Slot> slots = new LinkedHashMap<>();
         final Map<String, DelayRequest> delays = new LinkedHashMap<>();
+        final Map<String, TaskEdit> taskEdits = new LinkedHashMap<>();   // taskId → 기다리는 수정 요청 (v1.6)
         final Map<String, Notice> notices = new LinkedHashMap<>();
         final List<Message> messages = new ArrayList<>();
         final Map<String, String> leaderVotes = new HashMap<>();
@@ -322,6 +324,87 @@ public class FirestoreRepo {
         ok(cb, null);
     }
 
+    // ───────────────────────── 업무 고치기 · 수정 요청 (v1.6) ─────────────────────────
+
+    /**
+     * 업무를 바로 고친다. 주인 없는 업무는 팀원 누구나, 주인 있는 업무는 팀장만 고칠 수 있다.
+     * 주인 있는 업무를 팀원이 고치려면 requestTaskEdit 으로 팀장 승인을 받는다 (v1.6)
+     */
+    public void updateTask(String teamId, Task edited, RepoCallback<Void> cb) {
+        if (real != null) { real.updateTask(teamId, edited, currentUid(), cb); return; }
+        TeamBox box = teams.get(teamId);
+        Task t = box == null ? null : box.tasks.get(edited.taskId);
+        if (t == null) { fail(cb, R.string.err_task_missing); return; }
+        if (!t.assigneeUid.isEmpty() && !currentUid.equals(box.team.leaderUid)) { fail(cb, R.string.err_edit_needs_leader); return; }
+        applyEdit(box, t, edited.title, edited.phase, edited.estHours, edited.priority, edited.dueDate);
+        box.taskEdits.remove(t.taskId);   // 팀장이 직접 고쳤으면 기다리던 요청은 뜻이 없다
+        ok(cb, null);
+    }
+
+    /** 내가 맡은 업무를 고쳐 달라고 팀장에게 요청한다. 승인 전에는 업무가 그대로다 (v1.6) */
+    public void requestTaskEdit(String teamId, TaskEdit edit, RepoCallback<Void> cb) {
+        if (real != null) { real.requestTaskEdit(teamId, edit, currentUid(), cb); return; }
+        TeamBox box = teams.get(teamId);
+        Task t = box == null ? null : box.tasks.get(edit.taskId);
+        if (t == null) { fail(cb, R.string.err_task_missing); return; }
+        if (!currentUid.equals(t.assigneeUid)) { fail(cb, R.string.err_edit_not_mine); return; }
+        String leader = box.team.leaderUid == null ? "" : box.team.leaderUid;
+        if (leader.isEmpty()) { fail(cb, R.string.err_edit_no_leader); return; }
+        edit.requesterUid = currentUid;
+        edit.createdAt = Timestamp.now();
+        box.taskEdits.put(edit.taskId, edit);
+        notice(box, "수정요청", leader, nameOf(box, currentUid) + "님이 " + t.title + " 수정을 요청했어요").refId = edit.taskId;
+        ok(cb, null);
+    }
+
+    public void loadTaskEdits(String teamId, RepoCallback<List<TaskEdit>> cb) {
+        if (real != null) { real.loadTaskEdits(teamId, cb); return; }
+        TeamBox box = teams.get(teamId);
+        ok(cb, box == null ? new ArrayList<>() : new ArrayList<>(box.taskEdits.values()));
+    }
+
+    /** 팀장이 승인한다. 요청한 값이 업무에 들어가고 요청은 사라진다 (v1.6) */
+    public void approveTaskEdit(String teamId, String taskId, RepoCallback<Void> cb) {
+        if (real != null) { real.approveTaskEdit(teamId, taskId, currentUid(), cb); return; }
+        TeamBox box = teams.get(teamId);
+        TaskEdit e = box == null ? null : box.taskEdits.get(taskId);
+        if (e == null) { fail(cb, R.string.err_edit_missing); return; }
+        if (!currentUid.equals(box.team.leaderUid)) { fail(cb, R.string.err_edit_needs_leader); return; }
+        Task t = box.tasks.get(taskId);
+        box.taskEdits.remove(taskId);
+        if (t == null) { fail(cb, R.string.err_task_missing); return; }
+        applyEdit(box, t, e.title, e.phase, e.estHours, e.priority, e.dueDate);
+        notice(box, "수정승인", e.requesterUid, t.title + " 수정이 승인됐어요").refId = taskId;
+        ok(cb, null);
+    }
+
+    /** 팀장이 거절하거나 요청한 사람이 거둔다. 업무는 그대로다 (v1.6) */
+    public void rejectTaskEdit(String teamId, String taskId, RepoCallback<Void> cb) {
+        if (real != null) { real.rejectTaskEdit(teamId, taskId, currentUid(), cb); return; }
+        TeamBox box = teams.get(teamId);
+        TaskEdit e = box == null ? null : box.taskEdits.get(taskId);
+        if (e == null) { fail(cb, R.string.err_edit_missing); return; }
+        boolean leader = currentUid.equals(box.team.leaderUid);
+        if (!leader && !currentUid.equals(e.requesterUid)) { fail(cb, R.string.err_edit_needs_leader); return; }
+        box.taskEdits.remove(taskId);
+        Task t = box.tasks.get(taskId);
+        // 내가 거둔 것은 나에게 알릴 필요가 없다
+        if (leader && !currentUid.equals(e.requesterUid)) {
+            notice(box, "수정거절", e.requesterUid, (t == null ? "업무" : t.title) + " 수정 요청이 거절됐어요").refId = taskId;
+        }
+        ok(cb, null);
+    }
+
+    // 업무 이름이 바뀌면 문서 탭의 칸 이름도 따라 바꾼다. 안 그러면 같은 업무가 두 이름으로 보인다
+    private void applyEdit(TeamBox box, Task t, String title, String phase, int estHours, String priority, Timestamp dueDate) {
+        t.title = title;
+        t.phase = phase;
+        t.estHours = estHours;
+        t.priority = priority == null ? "보통" : priority;
+        t.dueDate = dueDate;
+        for (Slot s : box.slots.values()) if (t.taskId.equals(s.taskId)) s.title = title;
+    }
+
     public void voteLeader(String teamId, String candidateUid, RepoCallback<Void> cb) {
         if (real != null) {
             if (candidateUid.equals(currentUid())) { fail(cb, R.string.err_vote_self); return; }
@@ -357,6 +440,19 @@ public class FirestoreRepo {
         TeamBox box = teams.get(teamId);
         Member m = box == null ? null : box.members.get(uid);
         if (m == null) { fail(cb, R.string.err_member_missing); return; }
+        m.roleName = roleName;
+        m.roleDetail = roleDetail;
+        ok(cb, null);
+    }
+
+    /** 팀원의 역할을 고친다. 내 것은 누구나, 다른 사람 것은 팀장만 고칠 수 있다 (v1.6 — 11/09 회의) */
+    public void updateMemberRole(String teamId, String uid, String roleName, String roleDetail, RepoCallback<Void> cb) {
+        String me = currentUid();
+        if (real != null) { real.updateMemberRole(teamId, uid, me, roleName, roleDetail, cb); return; }
+        TeamBox box = teams.get(teamId);
+        Member m = box == null ? null : box.members.get(uid);
+        if (m == null) { fail(cb, R.string.err_member_missing); return; }
+        if (!uid.equals(me) && !me.equals(box.team.leaderUid)) { fail(cb, R.string.err_role_needs_leader); return; }
         m.roleName = roleName;
         m.roleDetail = roleDetail;
         ok(cb, null);

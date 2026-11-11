@@ -75,6 +75,9 @@ class RolesTabView extends RoleTabView {
         for (Member m : members) if (Ui.isLeader(m)) ordered.add(m);
         for (Member m : members) if (!Ui.isLeader(m)) ordered.add(m);
 
+        ((TextView) root.findViewById(R.id.tvRolesHint)).setText(
+                iAmLeader ? R.string.role_roles_hint_leader : R.string.role_roles_hint);
+
         llMembers.removeAllViews();
         LayoutInflater inf = LayoutInflater.from(ctx());
         for (Member m : ordered) {
@@ -105,16 +108,16 @@ class RolesTabView extends RoleTabView {
             etSummary.setText(summary);
             btnSave.setVisibility(View.VISIBLE);
             btnSave.setEnabled(!busy);
-            btnSave.setOnClickListener(v -> save(etSummary.getText().toString().trim(), nz(m.roleDetail), null));
+            btnSave.setOnClickListener(v -> save(m.uid, etSummary.getText().toString().trim(), nz(m.roleDetail), null));
         } else {
-            // 다른 사람 줄 — 읽기만. 팀장이어도 고칠 수 없다
+            // 다른 사람 줄 — 줄에서는 읽기만. 팀장은 [자세히] 시트에서 고친다 (v1.6 — 11/09 회의)
             etSummary.setVisibility(View.GONE);
             tvSummary.setVisibility(View.VISIBLE);
             tvSummary.setText(summary.isEmpty() ? ctx().getString(R.string.role_summary_empty) : summary);
             tvSummary.setTextColor(ContextCompat.getColor(ctx(), summary.isEmpty() ? R.color.muted : R.color.ink));
             btnSave.setVisibility(View.GONE);
         }
-        btnDetail.setOnClickListener(v -> openDetail(m, isMe, isMe ? etSummary.getText().toString() : summary));
+        btnDetail.setOnClickListener(v -> openDetail(m, isMe || iAmLeader, isMe ? etSummary.getText().toString() : summary));
 
         // 팀장은 다른 사람 줄에서 [팀장 넘기기]. 팀장이 없는 팀(예전에 만든 팀 · 팀장이 나간 팀)은 내 줄에 [팀장 맡기]
         if (iAmLeader && !isMe) {
@@ -133,7 +136,7 @@ class RolesTabView extends RoleTabView {
 
     // ───────────────────────── [자세히] 시트 ─────────────────────────
 
-    private void openDetail(Member m, boolean isMe, String currentSummary) {
+    private void openDetail(Member m, boolean canEdit, String currentSummary) {
         BottomSheetDialog dialog = new BottomSheetDialog(ctx());
         View v = LayoutInflater.from(ctx()).inflate(R.layout.sheet_role_detail, null);
         dialog.setContentView(v);
@@ -150,10 +153,10 @@ class RolesTabView extends RoleTabView {
         etSummary.setText(currentSummary);
         etDetail.setText(nz(m.roleDetail));
 
-        if (isMe) {
+        if (canEdit) {
             btnSave.setOnClickListener(x -> {
                 btnSave.setEnabled(false);
-                save(etSummary.getText().toString().trim(), etDetail.getText().toString().trim(), dialog);
+                save(m.uid, etSummary.getText().toString().trim(), etDetail.getText().toString().trim(), dialog);
             });
         } else {
             // 다른 사람 것은 읽기만 — 입력칸을 글처럼 보이게 잠근다
@@ -174,10 +177,10 @@ class RolesTabView extends RoleTabView {
 
     // ───────────────────────── 저장 · 팀장 ─────────────────────────
 
-    /** 내 역할만 저장한다. 저장소도 currentUid() 의 것만 고친다 */
-    private void save(String summary, String detail, BottomSheetDialog sheet) {
+    /** 내 역할 또는 (팀장이면) 다른 사람 역할을 저장한다. 누가 고쳐도 되는지는 저장소가 한 번 더 확인한다 (v1.6) */
+    private void save(String uid, String summary, String detail, BottomSheetDialog sheet) {
         setBusy(true);
-        FirestoreRepo.get().updateMyRole(teamId, summary, detail, new RepoCallback<Void>() {
+        FirestoreRepo.get().updateMemberRole(teamId, uid, summary, detail, new RepoCallback<Void>() {
             @Override
             public void onResult(Void data) {
                 if (!alive()) return;
@@ -191,7 +194,7 @@ class RolesTabView extends RoleTabView {
             public void onError(Exception e) {
                 if (!alive()) return;
                 busy = false;
-                Toast.makeText(ctx(), R.string.role_err_save, Toast.LENGTH_SHORT).show();
+                toastError(e);
                 if (sheet != null) sheet.findViewById(R.id.btnDetailSave).setEnabled(true);   // 입력은 그대로 둔다
                 render();
             }

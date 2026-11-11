@@ -27,6 +27,23 @@
                 android:layout_height="wrap_content"
                 android:text="@string/role_btn_create_task" />
 
+            <!-- 팀장에게만 보인다 — 승인을 기다리는 수정 요청 (v1.6) -->
+            <TextView
+                android:id="@+id/tvEditsHeader"
+                style="@style/Text.Caption"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="20dp"
+                android:layout_marginBottom="@dimen/card_gap"
+                android:visibility="gone" />
+
+            <LinearLayout
+                android:id="@+id/llEdits"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:visibility="gone" />
+
             <TextView
                 android:id="@+id/tvUnassignedHeader"
                 style="@style/Text.Caption"

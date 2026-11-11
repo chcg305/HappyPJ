@@ -21,6 +21,7 @@
             android:paddingBottom="@dimen/screen_margin">
 
             <TextView
+                android:id="@+id/tvRolesHint"
                 style="@style/Text.Caption"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"

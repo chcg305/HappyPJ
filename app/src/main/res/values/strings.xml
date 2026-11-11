@@ -364,7 +364,7 @@
     <string name="role_priority_high_mark">● 높음</string>
     <string name="role_tag_new">NEW</string>
     <string name="role_btn_take">가져가기</string>
-    <string name="role_btn_release">놓기</string>
+    <string name="role_btn_release">되돌리기</string>
     <string name="role_err_load_tasks">업무를 불러오지 못했어요</string>
     <string name="role_sheet_title">업무 만들기</string>
     <string name="role_label_name">업무 이름</string>
@@ -444,4 +444,34 @@
     <string name="role_detail_hint">내가 맡은 일을 자세히 적어요</string>
     <string name="role_detail_empty">아직 자세한 설명이 없어요</string>
     <string name="role_err_load_roles">역할을 불러오지 못했어요</string>
+
+    <!-- 할당 탭 업무 고치기 · 팀장 승인 · 팀장의 역할 수정 (v1.6 — 11/09 회의).  담당 : 아이게림 · 저장소 박재현 -->
+    <string name="role_btn_edit">수정</string>
+    <string name="role_edit_sheet_title">업무 고치기</string>
+    <string name="role_edit_request_title">업무 수정 요청</string>
+    <string name="role_btn_edit_save">저장</string>
+    <string name="role_btn_edit_request">팀장에게 수정 요청</string>
+    <string name="role_btn_edit_saving">보내는 중…</string>
+    <string name="role_edit_help_direct">주인 없는 업무는 바로 고쳐져요</string>
+    <string name="role_edit_help_leader">팀장은 바로 고칠 수 있어요</string>
+    <string name="role_edit_help_request">팀장이 승인하면 바뀌어요. 그때까지 업무는 그대로예요</string>
+    <string name="role_edit_saved">고쳤어요</string>
+    <string name="role_edit_requested">팀장에게 수정을 요청했어요</string>
+    <string name="role_tag_edit_pending">수정 요청 중</string>
+    <string name="role_edits_header">승인을 기다리는 수정 요청 %1$d</string>
+    <string name="role_edit_card_title">%1$s님 · %2$s</string>
+    <string name="role_btn_approve">승인</string>
+    <string name="role_btn_reject">거절</string>
+    <string name="role_edit_change_title">이름: %1$s → %2$s</string>
+    <string name="role_edit_change_phase">단계: %1$s → %2$s</string>
+    <string name="role_edit_change_hours">예상 시간: %1$d시간 → %2$d시간</string>
+    <string name="role_edit_change_priority">우선순위: %1$s → %2$s</string>
+    <string name="role_edit_change_due">마감: %1$s → %2$s</string>
+    <string name="role_edit_no_change">바뀐 내용이 없어요</string>
+    <string name="role_roles_hint_leader">내 역할은 바로 고쳐요 · 팀장은 [자세히]에서 다른 사람 역할도 고칠 수 있어요</string>
+    <string name="err_edit_needs_leader">가져간 업무는 팀장만 바로 고칠 수 있어요</string>
+    <string name="err_edit_not_mine">내가 맡은 업무만 수정을 요청할 수 있어요</string>
+    <string name="err_edit_no_leader">아직 팀장이 없어요. 역할에서 팀장을 먼저 정해 주세요</string>
+    <string name="err_edit_missing">수정 요청을 찾지 못했어요</string>
+    <string name="err_role_needs_leader">다른 사람 역할은 팀장만 고칠 수 있어요</string>
 </resources>

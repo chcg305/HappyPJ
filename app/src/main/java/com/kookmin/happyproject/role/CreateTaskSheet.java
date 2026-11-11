@@ -30,6 +30,7 @@ import com.kookmin.happyproject.data.FirestoreRepo;
 import com.kookmin.happyproject.data.RepoCallback;
 import com.kookmin.happyproject.model.Member;
 import com.kookmin.happyproject.model.Task;
+import com.kookmin.happyproject.model.TaskEdit;
 import com.kookmin.happyproject.model.Team;
 import com.kookmin.happyproject.ui.Ui;
 
@@ -42,6 +43,7 @@ import java.util.Map;
 /**
  * S-08b 업무 만들기 시트 (목업 PDF 6쪽).  담당 : 아이게림
  * 아래에서 올라오는 BottomSheetDialog. 새 라이브러리 없이 이미 쓰는 Material Components 안의 것을 쓴다 (스펙 9절).
+ * 같은 시트를 업무 고치기에도 쓴다 (v1.6) — 입력 칸이 같아서 화면을 하나 더 만들지 않았다.
  */
 class CreateTaskSheet {
 
@@ -63,6 +65,13 @@ class CreateTaskSheet {
     private final String teamId;
     private final Listener listener;
     private final BottomSheetDialog dialog;
+
+    // 고치기 모드 (v1.6). editing 이 null 이면 만들기
+    private final Task editing;
+    // true 면 바로 고치지 않고 팀장에게 수정 요청을 보낸다 (가져간 업무를 팀원이 고칠 때)
+    private final boolean needsApproval;
+    private final int editHelp;
+    private final Runnable onSaved;
 
     private EditText etTaskTitle;
     private LinearLayout llPhases, llPriority, llAssignee;
@@ -87,6 +96,22 @@ class CreateTaskSheet {
         this.teamId = teamId;
         this.listener = listener;
         this.dialog = new BottomSheetDialog(c);
+        this.editing = null;
+        this.needsApproval = false;
+        this.editHelp = 0;
+        this.onSaved = null;
+    }
+
+    /** 고치기 모드. 담당자는 여기서 바꾸지 않는다 — [가져가기] · [되돌리기] 로 바꾼다 */
+    CreateTaskSheet(Context c, String teamId, Task editing, boolean needsApproval, int editHelp, Runnable onSaved) {
+        this.c = c;
+        this.teamId = teamId;
+        this.listener = null;
+        this.dialog = new BottomSheetDialog(c);
+        this.editing = editing;
+        this.needsApproval = needsApproval;
+        this.editHelp = editHelp;
+        this.onSaved = onSaved;
     }
 
     void show() {
@@ -114,13 +139,28 @@ class CreateTaskSheet {
         v.findViewById(R.id.btnHoursPlus).setOnClickListener(x -> setHours(hours + 1));
         setHours(MIN_HOURS);
 
+        if (editing != null) {
+            // 지금 값을 채워 넣는다. 템플릿 업무는 시간이 범위 밖일 수 있어 1~20 안으로 맞춘다
+            ((TextView) v.findViewById(R.id.tvSheetTitle)).setText(
+                    needsApproval ? R.string.role_edit_request_title : R.string.role_edit_sheet_title);
+            ((TextView) v.findViewById(R.id.tvCreateHelp)).setText(editHelp);
+            etTaskTitle.setText(editing.title);
+            setHours(Math.max(MIN_HOURS, Math.min(MAX_HOURS, editing.estHours)));
+            if (editing.priority != null) priority = editing.priority;
+            dueDate = editing.dueDate;
+            if (dueDate != null) tvDue.setText(DateFormat.format(c.getString(R.string.date_format_md), dueDate.toDate()));
+            v.findViewById(R.id.tvAssigneeLabel).setVisibility(View.GONE);
+            v.findViewById(R.id.hsvAssignee).setVisibility(View.GONE);
+            btnCreate.setText(saveLabel());
+        }
+
         buildPriorityChips();
         tvDue.setOnClickListener(x -> pickDueDate());
-        btnCreate.setOnClickListener(x -> create());
+        btnCreate.setOnClickListener(x -> { if (editing != null) save(); else create(); });
         updateCreateEnabled();
 
         loadPhases();
-        loadMembers();
+        if (editing == null) loadMembers();
         dialog.show();
     }
 
@@ -134,6 +174,11 @@ class CreateTaskSheet {
                 phases.clear();
                 if (team.phases != null) phases.addAll(team.phases);
                 selectedPhase = phases.isEmpty() ? "" : phases.get(0);   // 처음 값 = 첫째 단계
+                if (editing != null && editing.phase != null && !editing.phase.isEmpty()) {
+                    // 업무의 단계가 팀 목록에서 빠졌어도 고르던 값을 잃지 않게 칩으로 보여 준다
+                    if (!phases.contains(editing.phase)) phases.add(editing.phase);
+                    selectedPhase = editing.phase;
+                }
                 renderPhases();
                 updateCreateEnabled();
             }
@@ -365,6 +410,61 @@ class CreateTaskSheet {
                 toast(c.getString(R.string.role_err_create));
             }
         });
+    }
+
+    // ───────────────────────── 고치기 (v1.6) ─────────────────────────
+
+    private int saveLabel() {
+        return needsApproval ? R.string.role_btn_edit_request : R.string.role_btn_edit_save;
+    }
+
+    private void save() {
+        String title = etTaskTitle.getText().toString().trim();
+        creating = true;
+        btnCreate.setText(R.string.role_btn_edit_saving);
+        updateCreateEnabled();
+
+        RepoCallback<Void> done = new RepoCallback<Void>() {
+            @Override
+            public void onResult(Void data) {
+                if (!dialog.isShowing()) return;
+                dialog.dismiss();
+                toast(c.getString(needsApproval ? R.string.role_edit_requested : R.string.role_edit_saved));
+                onSaved.run();
+            }
+
+            @Override
+            public void onError(Exception e) {
+                if (!dialog.isShowing()) return;
+                // 입력은 그대로 둔다
+                creating = false;
+                btnCreate.setText(saveLabel());
+                updateCreateEnabled();
+                toast(Ui.errorText(c, e));
+            }
+        };
+
+        if (needsApproval) {
+            TaskEdit e = new TaskEdit();
+            e.taskId = editing.taskId;
+            e.title = title;
+            e.phase = selectedPhase;
+            e.estHours = hours;
+            e.priority = priority;
+            e.dueDate = dueDate;
+            // requesterUid · createdAt 은 저장소가 채운다
+            FirestoreRepo.get().requestTaskEdit(teamId, e, done);
+        } else {
+            Task t = new Task();
+            t.taskId = editing.taskId;
+            t.title = title;
+            t.phase = selectedPhase;
+            t.estHours = hours;
+            t.priority = priority;
+            t.dueDate = dueDate;
+            // 담당 · 상태 · 연결은 저장소가 건드리지 않는다
+            FirestoreRepo.get().updateTask(teamId, t, done);
+        }
     }
 
     // ───────────────────────── 부품 ─────────────────────────

@@ -43,7 +43,7 @@ import java.util.Set;
  * [실험] 올린 파일을 앱 안에서 바로 보는 창.  담당 : 이슬롬벡
  *
  * 화면(Activity)이 아니라 전체 화면 Dialog 인 이유 : AndroidManifest 는 공통 파일이라
- * 팀이 Supabase 를 정하기 전에는 고치지 않으려고.
+ * 팀이 파일 올리기를 정하기 전에는 고치지 않으려고.
  * 새 라이브러리 없이 안드로이드 기본 부품만 쓴다 — PDF 는 PdfRenderer, 그림 · 글은 WebView.
  */
 public class FileViewerDialog {
@@ -66,6 +66,7 @@ public class FileViewerDialog {
     private final Dialog dialog;
     private final Handler main = new Handler(Looper.getMainLooper());
     private final String url;
+    private final String ext;
 
     private final RecyclerView rvPages;
     private final WebView wvFile;
@@ -81,7 +82,10 @@ public class FileViewerDialog {
     public FileViewerDialog(Context context, String title, String link, Listener listener) {
         this.context = context;
         this.listener = listener;
-        this.url = viewUrl(link);
+        // 보기 · 받기는 파일 자체(raw=1)로 하고, 확장자는 원래 링크의 경로에서 얻는다 (주소 뒤 ?rlkey= 때문에)
+        this.url = DropboxUploader.directUrl(link);
+        String path = Uri.parse(link).getPath();
+        this.ext = extension(path == null ? "" : path);
         // AppTheme 은 떠 있는 창이 아니라서 전체 화면으로 열린다
         this.dialog = new Dialog(context, R.style.AppTheme);
 
@@ -89,7 +93,7 @@ public class FileViewerDialog {
         dialog.setContentView(v);
         ((TextView) v.findViewById(R.id.tvViewerTitle)).setText(title);
         v.findViewById(R.id.tvViewerClose).setOnClickListener(x -> dialog.dismiss());
-        String fileName = fileName(title, url);
+        String fileName = fileName(title, ext);
         v.findViewById(R.id.tvViewerDownload).setOnClickListener(x -> listener.onDownload(fileName, url));
         v.findViewById(R.id.btnViewerDownload).setOnClickListener(x -> listener.onDownload(fileName, url));
         rvPages = v.findViewById(R.id.rvViewerPages);
@@ -103,15 +107,8 @@ public class FileViewerDialog {
 
     public Dialog dialog() { return dialog; }
 
-    /** ?download= 가 붙어 있으면 Supabase 가 "내려받기"로 응답한다. 예전에 올린 칸의 주소도 볼 수 있게 뗀다 */
-    static String viewUrl(String link) {
-        int q = link.indexOf('?');
-        return q < 0 ? link : link.substring(0, q);
-    }
-
     /** 저장 경로의 이름은 시각과 밑줄뿐이라, 내려받을 때는 칸 이름을 파일 이름으로 쓴다 */
-    private static String fileName(String title, String url) {
-        String ext = extension(url);
+    private static String fileName(String title, String ext) {
         String name = title == null ? "" : title.replaceAll("[\\\\/:*?\"<>|]", "_").trim();
         if (name.isEmpty()) name = "file";
         return ext.isEmpty() ? name : name + "." + ext;
@@ -124,7 +121,6 @@ public class FileViewerDialog {
     }
 
     private void load() {
-        String ext = extension(url);
         if ("pdf".equals(ext)) loadPdf();
         else if (IMAGE.contains(ext)) loadWeb(url, true, false);
         else if (TEXT.contains(ext)) loadWeb(url, false, false);
@@ -144,7 +140,7 @@ public class FileViewerDialog {
         // 그림은 화면 폭에 맞추고, 글은 그대로 두어야 글자가 작아지지 않는다
         s.setUseWideViewPort(fitWidth);
         s.setLoadWithOverviewMode(fitWidth);
-        // Supabase 가 글자 인코딩을 안 알려 줘서 한글 txt 가 깨지지 않게 정해 둔다
+        // 저장소가 글자 인코딩을 안 알려 줄 수 있어서 한글 txt 가 깨지지 않게 정해 둔다
         s.setDefaultTextEncodingName("UTF-8");
         wvFile.setWebViewClient(new WebViewClient() {
             @Override public void onPageFinished(WebView view, String u) {
@@ -183,7 +179,7 @@ public class FileViewerDialog {
             int n, total = 0;
             while ((n = in.read(buf)) != -1) {
                 total += n;
-                if (total > SupabaseUploader.MAX_BYTES) throw new IOException("too big");
+                if (total > DropboxUploader.MAX_BYTES) throw new IOException("too big");
                 out.write(buf, 0, n);
             }
             return f;

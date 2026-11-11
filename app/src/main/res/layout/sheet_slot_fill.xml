@@ -87,7 +87,7 @@
         </LinearLayout>
     </LinearLayout>
 
-    <!-- [실험] Supabase 설정이 있을 때만 보인다 (SupabaseUploader). 누르면 파일 고르기 -->
+    <!-- [실험] Dropbox 설정이 있을 때만 보인다 (DropboxUploader). 누르면 파일 고르기 -->
     <LinearLayout
         android:id="@+id/llFileOption"
         style="@style/Card"

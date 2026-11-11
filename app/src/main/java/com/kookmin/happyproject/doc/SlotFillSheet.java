@@ -36,7 +36,7 @@ public class SlotFillSheet {
         void onOpen(String url);
         /** 채운 칸을 바꾸고 비울 수 있는 사람인가 — 팀장과 그 칸을 채운 사람. 올린 파일의 [지우기] 도 같다 */
         boolean canChange(Slot slot);
-        /** [실험] Supabase 설정이 있을 때만 true — [내 파일 올리기] 를 보인다 */
+        /** [실험] Dropbox 설정이 있을 때만 true — [내 파일 올리기] 를 보인다 */
         default boolean canUploadFile() { return false; }
         /** [실험] [내 파일 올리기] — 파일 고르기는 화면(Fragment)이 연다 */
         default void onPickFile(Slot slot) { }
@@ -112,7 +112,7 @@ public class SlotFillSheet {
             v.findViewById(R.id.btnOpen).setOnClickListener(x -> listener.onOpen(slot.linkUrl));
             View btnChange = v.findViewById(R.id.btnChange);
             // 남이 올린 제출물을 다른 팀원이 실수로 바꾸거나 비우지 않게 한다.
-            // Supabase 는 누가 누구인지 모르므로 올린 파일도 이 판단은 앱에서 한다
+            // Dropbox 에는 팀 계정 하나로 올려서 누가 올렸는지 모르므로, 올린 파일도 이 판단은 앱에서 한다
             boolean canManage = listener.canChange(slot);
             if (uploaded) {
                 View btnDelete = v.findViewById(R.id.btnDelete);

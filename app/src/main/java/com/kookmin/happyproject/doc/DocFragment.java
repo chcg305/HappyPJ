@@ -66,8 +66,8 @@ public class DocFragment extends Fragment {
     private RecyclerView rvBoard;
     private SlotBoardAdapter adapter;
 
-    // [실험] Supabase 파일 올리기. 설정이 없으면 null 이고 [내 파일 올리기] 가 안 보인다
-    private SupabaseUploader uploader;
+    // [실험] Dropbox 파일 올리기. 설정이 없으면 null 이고 [내 파일 올리기] 가 안 보인다
+    private DropboxUploader uploader;
     // 파일 고르기 화면에 다녀오는 동안 어느 칸에 넣을지 기억한다
     private Slot pendingUploadSlot;
     // 고르기 결과를 받는 창구는 화면이 시작되기 전에 등록해야 한다 (Fragment 규칙)
@@ -89,7 +89,7 @@ public class DocFragment extends Fragment {
     public void onViewCreated(@NonNull View v, @Nullable Bundle savedInstanceState) {
         super.onViewCreated(v, savedInstanceState);
         teamId = CurrentProject.get(requireContext());
-        uploader = SupabaseUploader.fromResources(requireContext());
+        uploader = DropboxUploader.fromResources(requireContext());
 
         tvProjectName = v.findViewById(R.id.tvProjectName);
         tvFill = v.findViewById(R.id.tvFill);
@@ -265,7 +265,7 @@ public class DocFragment extends Fragment {
         return me.equals(s.assigneeUid) || (team != null && me.equals(team.leaderUid));
     }
 
-    /** [실험] 고른 파일을 Supabase 에 올리고, 공개 주소를 기존 saveSlotLink 로 칸에 넣는다 */
+    /** [실험] 고른 파일을 Dropbox 에 올리고, 공유 링크를 기존 saveSlotLink 로 칸에 넣는다 */
     private void onFilePicked(@Nullable Uri uri) {
         Slot slot = pendingUploadSlot;
         pendingUploadSlot = null;
@@ -273,12 +273,12 @@ public class DocFragment extends Fragment {
         final String team = teamId;
         // [바꾸기] 로 온 경우 새 파일이 칸에 들어간 뒤에 옛 파일을 지운다
         final String oldUrl = slot.linkUrl;
-        final SupabaseUploader up = uploader;
+        final DropboxUploader up = uploader;
         toast(getString(R.string.doc_uploading));
-        uploader.upload(requireContext(), uri, team, slot.slotId, new SupabaseUploader.Callback() {
-            @Override public void onUploaded(String publicUrl) {
+        uploader.upload(requireContext(), uri, team, slot.slotId, new DropboxUploader.Callback() {
+            @Override public void onUploaded(String sharedUrl) {
                 // 화면이 사라져도 칸에는 넣는다 — 이미 올린 파일이 어느 칸에도 안 붙는 일을 막으려고
-                FirestoreRepo.get().saveSlotLink(team, slot.slotId, publicUrl, new RepoCallback<Void>() {
+                FirestoreRepo.get().saveSlotLink(team, slot.slotId, sharedUrl, new RepoCallback<Void>() {
                     @Override public void onResult(Void unused) {
                         up.delete(oldUrl);
                         if (!isAdded() || getView() == null) return;

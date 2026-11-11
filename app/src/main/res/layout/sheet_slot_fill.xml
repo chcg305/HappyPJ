@@ -35,6 +35,7 @@
         android:visibility="gone">
 
         <TextView
+            android:id="@+id/tvSavedLabel"
             style="@style/Text.Label"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
@@ -72,7 +73,42 @@
                 android:layout_height="@dimen/button_height"
                 android:layout_weight="1"
                 android:text="@string/doc_btn_change" />
+
+            <!-- [실험] 앱으로 올린 파일에서 팀장과 올린 사람에게만 보인다 -->
+            <androidx.appcompat.widget.AppCompatButton
+                android:id="@+id/btnDelete"
+                style="@style/Button.Outline"
+                android:layout_width="0dp"
+                android:layout_height="@dimen/button_height"
+                android:layout_marginStart="@dimen/card_gap"
+                android:layout_weight="1"
+                android:text="@string/doc_btn_delete"
+                android:visibility="gone" />
         </LinearLayout>
+    </LinearLayout>
+
+    <!-- [실험] Dropbox 설정이 있을 때만 보인다 (DropboxUploader). 누르면 파일 고르기 -->
+    <LinearLayout
+        android:id="@+id/llFileOption"
+        style="@style/Card"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="12dp"
+        android:orientation="vertical"
+        android:visibility="gone">
+
+        <TextView
+            style="@style/Text.CardTitle"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="@string/doc_sheet_file_option" />
+
+        <TextView
+            style="@style/Text.Caption"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="2dp"
+            android:text="@string/doc_sheet_file_option_sub" />
     </LinearLayout>
 
     <!-- 빈 칸 · 미배치 칸의 고르기 줄. 누르면 입력칸이 열린다 (F-16) -->

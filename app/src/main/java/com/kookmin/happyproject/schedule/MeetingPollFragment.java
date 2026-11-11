@@ -1,6 +1,8 @@
 package com.kookmin.happyproject.schedule;
 
 import android.content.Context;
+import android.graphics.drawable.GradientDrawable;
+import android.util.TypedValue;
 import android.os.Bundle;
 import android.text.TextUtils;
 import android.text.format.DateFormat;
@@ -22,6 +24,9 @@ import androidx.core.content.ContextCompat;
 import androidx.fragment.app.Fragment;
 import androidx.recyclerview.widget.GridLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
+
+import com.google.android.material.bottomsheet.BottomSheetBehavior;
+import com.google.android.material.bottomsheet.BottomSheetDialog;
 
 import com.kookmin.happyproject.R;
 import com.kookmin.happyproject.data.FirestoreRepo;
@@ -57,6 +62,7 @@ public class MeetingPollFragment extends Fragment {
     private static final String STATE_MINE = "pollMine";
     private static final String STATE_MINE_LOADED = "pollMineLoaded";
     private static final String STATE_CHOSEN = "pollChosen";
+    private static final String STATE_FOCUS = "pollFocus";
     // 후보가 많으면 고르기만 어려워져서 가장 많이 겹친 세 개까지만 보여 준다
     private static final int MAX_CANDIDATES = 3;
 
@@ -74,6 +80,11 @@ public class MeetingPollFragment extends Fragment {
     private boolean decideMode;
     private String chosenSlot;
     private LinearLayout llCandidates;
+    private View boxMemberFocus;
+    private TextView btnPainted;
+    private ImageView btnMembers;
+    // 얼굴 줄에서 고른 사람. null 이면 팀 전체의 겹침을 본다
+    private String focusUid;
     private View boxBest;
     private Team team;
     private List<Member> members = new ArrayList<>();
@@ -116,6 +127,7 @@ public class MeetingPollFragment extends Fragment {
             if (restored != null) mine.addAll(restored);
             mineLoaded = savedInstanceState.getBoolean(STATE_MINE_LOADED, false);
             chosenSlot = savedInstanceState.getString(STATE_CHOSEN);
+            focusUid = savedInstanceState.getString(STATE_FOCUS);
         }
     }
 
@@ -124,6 +136,7 @@ public class MeetingPollFragment extends Fragment {
         outState.putStringArrayList(STATE_MINE, new ArrayList<>(mine));
         outState.putBoolean(STATE_MINE_LOADED, mineLoaded);
         outState.putString(STATE_CHOSEN, chosenSlot);
+        outState.putString(STATE_FOCUS, focusUid);
         super.onSaveInstanceState(outState);
     }
 
@@ -155,6 +168,11 @@ public class MeetingPollFragment extends Fragment {
         boxError = view.findViewById(R.id.boxError);
         boxButtons = view.findViewById(R.id.boxButtons);
         llCandidates = view.findViewById(R.id.llCandidates);
+        btnMembers = view.findViewById(R.id.btnMembers);
+        btnMembers.setOnClickListener(this::showMemberMenu);
+        boxMemberFocus = view.findViewById(R.id.boxMemberFocus);
+        btnPainted = view.findViewById(R.id.btnPainted);
+        btnPainted.setOnClickListener(v -> showPaintedSheet());
         boxBest = view.findViewById(R.id.boxBest);
         progress = view.findViewById(R.id.progressPoll);
         btnSave = view.findViewById(R.id.btnSave);
@@ -469,13 +487,44 @@ public class MeetingPollFragment extends Fragment {
         List<String> candidates = deciding ? topSlots(counts) : new ArrayList<>();
         // 고른 칸이 다른 사람의 저장으로 후보에서 빠지면, 모르는 시간으로 확정되지 않게 추천으로 되돌린다
         if (!candidates.contains(chosenSlot)) chosenSlot = candidates.isEmpty() ? null : candidates.get(0);
-        adapter.setHighlight(chosenSlot);
         renderCandidates(candidates, counts);
+        renderMembers();
+        // 한 사람을 보는 동안에는 팀 후보를 숨긴다. 격자가 그 사람 시간이라 후보와 맞지 않는다
+        if (focusUid != null) llCandidates.setVisibility(View.GONE);
         boxBest.setVisibility(deciding && !confirmed && !candidates.isEmpty() ? View.GONE : View.VISIBLE);
         btnConfirm.setText(chosenSlot == null ? getString(R.string.schedule_btn_confirm)
                 : getString(R.string.schedule_btn_confirm_slot, slotLabel(c, chosenSlot)));
-        adapter.setData(counts, deciding ? new HashSet<>() : mine, savedMine, memberCount,
-                confirmed ? poll.confirmedSlot : "", editable);
+        // 한 사람을 볼 때는 그 사람의 칸만 1/1 진하기로 칠한다. 남의 칸은 누를 수 없다.
+        // 나를 고르면 내 선택(저장 전 포함)을 칠하고, 여기서 바로 칠해 [저장하기] 할 수 있다
+        boolean focusing = focusUid != null;
+        boolean focusMe = focusing && focusUid.equals(FirestoreRepo.get().currentUid());
+        Map<String, Integer> shown = counts;
+        Set<String> border = deciding ? new HashSet<>() : mine;
+        Set<String> dashed = savedMine;
+        boolean cellsEditable = editable;
+        int shownMembers = focusing ? 1 : memberCount;
+        if (focusMe) {
+            // 저장한 칸은 진하게(2/2), 저장 전에 새로 칠한 칸은 연하게(1/2) 칠해 [저장하기] 할 것이 보이게 한다.
+            // 저장했지만 지우려는 칸은 바탕 없이 점선 테두리만 남는다
+            Set<String> savedSet = saved == null ? new HashSet<>() : new HashSet<>(saved);
+            shown = new HashMap<>();
+            for (String k : mine) shown.put(k, savedSet.contains(k) ? 2 : 1);
+            shownMembers = 2;
+            border = mine;
+            dashed = savedSet;
+            cellsEditable = !(confirmed && !leader);
+        } else if (focusing) {
+            shown = new HashMap<>();
+            List<String> slots = votes.get(focusUid);
+            if (slots != null) for (String k : slots) shown.put(k, 1);
+            border = new HashSet<>();
+            dashed = new HashSet<>();
+            cellsEditable = false;
+        }
+        adapter.setHighlight(focusing ? null : chosenSlot);
+        adapter.setShowCounts(!focusing);
+        adapter.setData(shown, border, dashed, shownMembers,
+                confirmed ? poll.confirmedSlot : "", cellsEditable);
         ((TextView) requireView().findViewById(R.id.tvPollTitle))
                 .setText(deciding ? R.string.schedule_btn_decide : R.string.schedule_card_title);
 
@@ -485,6 +534,7 @@ public class MeetingPollFragment extends Fragment {
                 : painted >= memberCount && memberCount > 0
                 ? getString(R.string.schedule_hint_all, painted)
                 : getString(R.string.schedule_hint_some, painted);
+        if (focusMe && !(confirmed && !leader)) hint = getString(R.string.schedule_hint_mine);
         tvHint.setText(hint);
 
         tvPainted.setText(paintedText(painted, memberCount));
@@ -530,8 +580,11 @@ public class MeetingPollFragment extends Fragment {
             tvFooter.setVisibility(View.VISIBLE);
             tvFooter.setText(noLeader ? R.string.schedule_footer_no_leader
                     : deciding ? R.string.schedule_footer_leader : R.string.schedule_footer_member);
-            btnConfirm.setVisibility(deciding ? View.VISIBLE : View.GONE);
-            btnSave.setVisibility(deciding ? View.GONE : View.VISIBLE);
+            // 확정 화면에서도 나를 고르면 내 시간을 고치는 화면이 된다
+            boolean confirmMode = deciding && !focusMe;
+            if (deciding && focusMe) tvFooter.setText(R.string.schedule_footer_member);
+            btnConfirm.setVisibility(confirmMode ? View.VISIBLE : View.GONE);
+            btnSave.setVisibility(confirmMode ? View.GONE : View.VISIBLE);
         }
         updateButtons();
     }
@@ -558,6 +611,154 @@ public class MeetingPollFragment extends Fragment {
             });
             llCandidates.addView(row);
         }
+    }
+
+    /** 고른 사람 카드와 ☰ 색. 한 사람을 보는 중이면 ☰ 을 primary 로 칠해 알려 준다 */
+    private void renderMembers() {
+        Member focused = null;
+        for (Member m : members) if (m.uid.equals(focusUid)) focused = m;
+        // 고른 사람이 팀을 나가면 전체로 되돌린다
+        if (focused == null) focusUid = null;
+        btnMembers.setColorFilter(ContextCompat.getColor(requireContext(),
+                focused == null ? R.color.ink : R.color.primary));
+
+        boxMemberFocus.setVisibility(focused == null ? View.GONE : View.VISIBLE);
+        // 전체 보기에서만 "n / m명 입력했어요" 버튼을 보여 준다. 한 사람을 볼 때는 그 사람 카드가 대신한다
+        btnPainted.setVisibility(focused == null ? View.VISIBLE : View.GONE);
+        btnPainted.setText(getString(R.string.schedule_painted_button, paintedCount(), members.size()));
+        if (focused == null) return;
+        bindMemberRow(boxMemberFocus, focused, true);
+        if (focused.uid.equals(FirestoreRepo.get().currentUid())) {
+            // 나는 저장 전 선택까지 센다. 저장한 것과 다르면 알려 준다
+            List<String> saved = votes.get(focused.uid);
+            boolean dirty = !new HashSet<>(saved == null ? new ArrayList<>() : saved).equals(mine);
+            String sub = mine.isEmpty() ? getString(R.string.schedule_member_none)
+                    : getString(R.string.schedule_member_slots, mine.size());
+            if (dirty) sub += getString(R.string.schedule_member_sep) + getString(R.string.schedule_member_unsaved);
+            ((TextView) boxMemberFocus.findViewById(R.id.tvSub)).setText(sub);
+        }
+        boxMemberFocus.findViewById(R.id.ivRadio).setVisibility(View.GONE);
+        View close = boxMemberFocus.findViewById(R.id.btnClose);
+        close.setVisibility(View.VISIBLE);
+        close.setOnClickListener(v -> {
+            focusUid = null;
+            render();
+        });
+        // 카드 자체를 눌러도 목록을 다시 연다
+        boxMemberFocus.setOnClickListener(this::showMemberMenu);
+    }
+
+    /** 아래에서 올라오는 팀원 목록. 맨 위 [전체 보기], 그 아래 팀원. 안 칠한 사람도 고를 수 있다 */
+    private void showMemberMenu(View anchor) {
+        if (!ready || !isAdded()) return;
+        BottomSheetDialog sheet = new BottomSheetDialog(requireContext());
+        View v = getLayoutInflater().inflate(R.layout.sheet_schedule_members, null);
+        LinearLayout rows = v.findViewById(R.id.llMemberRows);
+
+        View all = getLayoutInflater().inflate(R.layout.item_schedule_member, rows, false);
+        bindMemberRow(all, null, focusUid == null);
+        all.setOnClickListener(x -> {
+            focusUid = null;
+            sheet.dismiss();
+            render();
+        });
+        rows.addView(all);
+
+        for (Member m : members) {
+            View row = getLayoutInflater().inflate(R.layout.item_schedule_member, rows, false);
+            bindMemberRow(row, m, m.uid.equals(focusUid));
+            row.setOnClickListener(x -> {
+                focusUid = m.uid;
+                sheet.dismiss();
+                render();
+            });
+            rows.addView(row);
+        }
+        sheet.setContentView(v);
+        sheet.getBehavior().setState(BottomSheetBehavior.STATE_EXPANDED);
+        sheet.getBehavior().setSkipCollapsed(true);
+        sheet.show();
+    }
+
+    /** [n / m명 입력했어요] 를 누르면: 시간을 저장한 사람, 그 아래 아직 안 한 사람. 보기만 한다 */
+    private void showPaintedSheet() {
+        if (!ready || !isAdded()) return;
+        Context c = requireContext();
+        BottomSheetDialog sheet = new BottomSheetDialog(c);
+        View v = getLayoutInflater().inflate(R.layout.sheet_schedule_members, null);
+        LinearLayout rows = v.findViewById(R.id.llMemberRows);
+
+        List<Member> painted = new ArrayList<>(), notYet = new ArrayList<>();
+        for (Member m : members) {
+            List<String> slots = votes.get(m.uid);
+            if (slots == null || slots.isEmpty()) notYet.add(m);
+            else painted.add(m);
+        }
+        ((TextView) v.findViewById(R.id.tvSheetTitle))
+                .setText(getString(R.string.schedule_painted_title, painted.size(), members.size()));
+        ((TextView) v.findViewById(R.id.tvSheetHint)).setText(painted.isEmpty()
+                ? R.string.schedule_painted_none_yet : R.string.schedule_painted_hint);
+
+        for (Member m : painted) rows.addView(readOnlyRow(rows, m));
+        if (!notYet.isEmpty()) {
+            TextView label = new TextView(c);
+            label.setTextAppearance(R.style.Text_Label);
+            label.setText(getString(R.string.schedule_unpainted_label, notYet.size()));
+            label.setPadding(0, Ui.dp(c, 20), 0, Ui.dp(c, 4));
+            rows.addView(label);
+            for (Member m : notYet) rows.addView(readOnlyRow(rows, m));
+        }
+        sheet.setContentView(v);
+        sheet.getBehavior().setState(BottomSheetBehavior.STATE_EXPANDED);
+        sheet.getBehavior().setSkipCollapsed(true);
+        sheet.show();
+    }
+
+    /** 고르는 동그라미 없이 얼굴 · 이름 · 역할 · 칠한 칸 수만 보이는 줄 */
+    private View readOnlyRow(LinearLayout parent, Member m) {
+        View row = getLayoutInflater().inflate(R.layout.item_schedule_member, parent, false);
+        bindMemberRow(row, m, false);
+        row.findViewById(R.id.ivRadio).setVisibility(View.GONE);
+        row.setClickable(false);
+        row.setFocusable(false);
+        return row;
+    }
+
+    /** 얼굴 · 이름(나) · "기획 · 팀장 · 되는 시간 4칸". m 이 null 이면 [전체 보기] 줄 */
+    private void bindMemberRow(View row, @Nullable Member m, boolean selected) {
+        Context c = requireContext();
+        TextView avatar = row.findViewById(R.id.tvAvatar);
+        TextView name = row.findViewById(R.id.tvName);
+        TextView sub = row.findViewById(R.id.tvSub);
+        row.setSelected(selected);
+        ((ImageView) row.findViewById(R.id.ivRadio))
+                .setImageResource(selected ? R.drawable.ic_radio_on : R.drawable.ic_radio_off);
+
+        if (m == null) {
+            avatar.setText(R.string.schedule_members_all_short);
+            avatar.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
+            GradientDrawable bg = new GradientDrawable();
+            bg.setShape(GradientDrawable.OVAL);
+            bg.setColor(ContextCompat.getColor(c, R.color.primary));
+            avatar.setBackground(bg);
+            name.setText(R.string.schedule_members_all);
+            sub.setText(getString(R.string.schedule_members_all_sub, members.size()));
+            row.setAlpha(1f);
+            return;
+        }
+        Ui.bindAvatar(avatar, m.name, m.color);
+        boolean isMe = m.uid.equals(FirestoreRepo.get().currentUid());
+        name.setText(isMe ? m.name + " (" + getString(R.string.schedule_me) + ")" : m.name);
+
+        List<String> slots = votes.get(m.uid);
+        int n = slots == null ? 0 : slots.size();
+        List<String> parts = new ArrayList<>();
+        if (m.roleName != null && !m.roleName.isEmpty()) parts.add(m.roleName);
+        if (team != null && m.uid.equals(team.leaderUid)) parts.add(getString(R.string.schedule_leader_badge));
+        parts.add(n == 0 ? getString(R.string.schedule_member_none) : getString(R.string.schedule_member_slots, n));
+        sub.setText(TextUtils.join(getString(R.string.schedule_member_sep), parts));
+        // 안 칠한 사람은 목록에서 흐리게. 고른 카드에서는 흐리게 하지 않는다
+        row.setAlpha(n == 0 && !selected ? 0.5f : 1f);
     }
 
     /** "칠한 사람 3 / 5 — 수아 · 지훈 · 나" (F-22). 나는 맨 뒤에 둔다 */

@@ -127,7 +127,9 @@ public class FirestoreRepo {
         if (me == null) { fail(cb, R.string.err_need_login); return; }
         TeamBox box = newTeam(name.trim(), template, dueDate);
         seedTemplate(box);
-        addMember(box, me, "팀원");
+        // 만든 사람이 임시 팀장이 된다. 나중에 할당 탭 역할 섹션에서 다른 팀원에게 넘긴다 (v1.5)
+        addMember(box, me, "팀장");
+        box.team.leaderUid = me.uid;
         if (real == null) { ok(cb, box.team); return; }
         // 서버 쓰기가 실패하면 가짜 쪽에 만든 팀도 되돌린다. 안 그러면 서버에 없는 팀이 이 폰에만 남는다
         real.saveNewTeam(box, me, new RepoCallback<Team>() {
@@ -346,6 +348,18 @@ public class FirestoreRepo {
         if (real != null) { real.loadLeaderVotes(teamId, cb); return; }
         TeamBox box = teams.get(teamId);
         ok(cb, box == null ? new HashMap<>() : new HashMap<>(box.leaderVotes));
+    }
+
+    /** 내 역할 한 줄과 자세히를 저장한다. 나만 내 것을 고칠 수 있어서 uid 를 받지 않고 currentUid() 를 쓴다 (v1.5) */
+    public void updateMyRole(String teamId, String roleName, String roleDetail, RepoCallback<Void> cb) {
+        String uid = currentUid();
+        if (real != null) { real.updateMyRole(teamId, uid, roleName, roleDetail, cb); return; }
+        TeamBox box = teams.get(teamId);
+        Member m = box == null ? null : box.members.get(uid);
+        if (m == null) { fail(cb, R.string.err_member_missing); return; }
+        m.roleName = roleName;
+        m.roleDetail = roleDetail;
+        ok(cb, null);
     }
 
     public void setLeader(String teamId, String uid, RepoCallback<Void> cb) {
@@ -654,6 +668,7 @@ public class FirestoreRepo {
         m.role = role;
         m.weeklyHours = 8;
         m.roleName = "";
+        m.roleDetail = "";
         m.name = u.name;
         m.color = u.color;
         box.members.put(u.uid, m);

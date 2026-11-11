@@ -32,7 +32,7 @@
     <string name="doc_sheet_change_note">비워 두고 올리면 이 칸이 빈 칸으로 돌아가요</string>
     <string name="doc_open_fail">링크를 열 수 있는 앱이 없어요</string>
 
-    <!-- [실험] Supabase 파일 올리기 -->
+    <!-- [실험] Supabase 파일 올리기 — supabase_config.xml 이 있을 때만 쓰인다 -->
     <string name="doc_sheet_file_option">내 파일 올리기</string>
     <string name="doc_sheet_file_option_sub">PDF · 문서 · 발표자료 (10MB까지)</string>
     <string name="doc_uploading">파일을 올리고 있어요…</string>

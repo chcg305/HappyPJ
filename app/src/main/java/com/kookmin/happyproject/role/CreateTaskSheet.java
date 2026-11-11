@@ -294,7 +294,7 @@ class CreateTaskSheet {
 
             FrameLayout ring = new FrameLayout(c);
             ring.setPadding(ringPad, ringPad, ringPad, ringPad);
-            TextView avatar = Ui.avatar(c, m.name, m.color, 36);
+            TextView avatar = Ui.avatar(c, m, 36);   // 팀장이면 👑
             ring.addView(avatar, new FrameLayout.LayoutParams(size, size));
             col.addView(ring);
 

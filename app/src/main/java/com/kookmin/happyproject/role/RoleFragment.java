@@ -19,7 +19,7 @@ import com.kookmin.happyproject.data.FirestoreRepo;
 import com.kookmin.happyproject.data.RepoCallback;
 import com.kookmin.happyproject.model.Team;
 
-// 담당: 아이게림 — 세그 4개: 나누기(S-08) · 업무량(S-09) · 진행(S-09b) · 팀장(S-05). 연결(H04)은 안 만든다 (v1.3)
+// 담당: 아이게림 — 할당 탭. 세그 4개: 업무(S-08) · 업무량(S-09) · 진행(S-09b) · 역할(S-05, v1.5 팀장 투표 대신)
 public class RoleFragment extends Fragment {
 
     /** 세그 화면 하나. 열 때 · 탭으로 돌아올 때 다시 읽는다 (E-8) */
@@ -30,7 +30,7 @@ public class RoleFragment extends Fragment {
     private static final int SEG_SPLIT = 0;
     private static final int SEG_WORKLOAD = 1;
     private static final int SEG_PROGRESS = 2;
-    private static final int SEG_LEADER = 3;
+    private static final int SEG_ROLES = 3;
 
     private TextView tvProjectName;
     private TextView[] segs;
@@ -105,7 +105,7 @@ public class RoleFragment extends Fragment {
         flRoleContent.removeAllViews();
         if (seg == SEG_WORKLOAD) tab = new WorkloadTabView(this, flRoleContent);
         else if (seg == SEG_PROGRESS) tab = new ProgressTabView(this, flRoleContent);
-        else if (seg == SEG_LEADER) tab = new LeaderTabView(this, flRoleContent);
+        else if (seg == SEG_ROLES) tab = new RolesTabView(this, flRoleContent);
         else tab = new SplitTabView(this, flRoleContent);
         tab.load();
     }

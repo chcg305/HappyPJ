@@ -99,7 +99,7 @@ class NoticeAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
             if (row.sender != null) {
                 avatar.setVisibility(View.VISIBLE);
                 typeDot.setVisibility(View.GONE);
-                Ui.bindAvatar(avatar, row.sender.name, row.sender.color);
+                Ui.bindAvatar(avatar, row.sender);   // 팀장이면 👑 (v1.5)
             } else {
                 avatar.setVisibility(View.GONE);
                 typeDot.setVisibility(View.VISIBLE);

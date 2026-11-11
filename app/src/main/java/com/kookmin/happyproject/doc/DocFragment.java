@@ -246,9 +246,9 @@ public class DocFragment extends Fragment {
             }
             @Override public String errorText(Exception e) { return Ui.errorText(requireContext(), e); }
             @Override public void onOpen(String url) { openFile(s.title, url); }
+            @Override public boolean canChange(Slot slot) { return mayChange(slot); }
             @Override public boolean canUploadFile() { return uploader != null; }
             @Override public boolean isUploadedFile(String url) { return uploader != null && uploader.isUploaded(url); }
-            @Override public boolean canManageFile(Slot slot) { return mayManageFile(slot); }
             @Override public void onDeleteFile(Slot slot) { askDeleteFile(slot); }
             @Override public void onPickFile(Slot slot) {
                 pendingUploadSlot = slot;
@@ -256,6 +256,13 @@ public class DocFragment extends Fragment {
             }
         });
         showDialog(sheet.dialog());
+    }
+
+    /** 팀장과 그 칸을 채운 사람. 채운 사람은 saveSlotLink 가 Slot.assigneeUid 에 남긴다. 링크와 올린 파일 모두 이 규칙 */
+    private boolean mayChange(Slot s) {
+        String me = FirestoreRepo.get().currentUid();
+        if (me == null || me.isEmpty()) return false;
+        return me.equals(s.assigneeUid) || (team != null && me.equals(team.leaderUid));
     }
 
     /** [실험] 고른 파일을 Supabase 에 올리고, 공개 주소를 기존 saveSlotLink 로 칸에 넣는다 */
@@ -384,13 +391,6 @@ public class DocFragment extends Fragment {
         // 시트를 닫아 두어야 뒤로 가기 한 번에 제출판으로 돌아오고, onStop 에서 창 하나만 닫으면 된다
         if (activeDialog != null) activeDialog.dismiss();
         showDialog(new FileViewerDialog(requireContext(), title, url, this::askDownload).dialog());
-    }
-
-    /** [실험] 올린 파일을 바꾸고 지울 수 있는 사람 — 팀장과 그 파일을 올린 사람 */
-    private boolean mayManageFile(Slot s) {
-        String me = FirestoreRepo.get().currentUid();
-        if (me == null || me.isEmpty()) return false;
-        return me.equals(s.assigneeUid) || (team != null && me.equals(team.leaderUid));
     }
 
     /** [실험] 칸부터 비운다 — 파일을 먼저 지웠다가 칸 비우기가 실패하면 열리지 않는 칸이 남기 때문 */

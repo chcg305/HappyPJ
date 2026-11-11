@@ -34,14 +34,14 @@ public class SlotFillSheet {
         String errorText(Exception e);
         /** [열기] — 브라우저로 연다 */
         void onOpen(String url);
+        /** 채운 칸을 바꾸고 비울 수 있는 사람인가 — 팀장과 그 칸을 채운 사람. 올린 파일의 [지우기] 도 같다 */
+        boolean canChange(Slot slot);
         /** [실험] Supabase 설정이 있을 때만 true — [내 파일 올리기] 를 보인다 */
         default boolean canUploadFile() { return false; }
         /** [실험] [내 파일 올리기] — 파일 고르기는 화면(Fragment)이 연다 */
         default void onPickFile(Slot slot) { }
         /** [실험] 앱으로 올린 파일의 주소면 true — 시트에 주소를 보이지 않는다 */
         default boolean isUploadedFile(String url) { return false; }
-        /** [실험] 올린 파일을 바꾸고 지울 수 있는 사람인가 — 팀장과 올린 사람 */
-        default boolean canManageFile(Slot slot) { return false; }
         /** [실험] [지우기] — 확인 창과 지우는 일은 화면(Fragment)이 맡는다 */
         default void onDeleteFile(Slot slot) { }
     }
@@ -111,9 +111,10 @@ public class SlotFillSheet {
             }
             v.findViewById(R.id.btnOpen).setOnClickListener(x -> listener.onOpen(slot.linkUrl));
             View btnChange = v.findViewById(R.id.btnChange);
+            // 남이 올린 제출물을 다른 팀원이 실수로 바꾸거나 비우지 않게 한다.
+            // Supabase 는 누가 누구인지 모르므로 올린 파일도 이 판단은 앱에서 한다
+            boolean canManage = listener.canChange(slot);
             if (uploaded) {
-                // Supabase 는 누가 누구인지 모른다. 팀장과 올린 사람만 버튼을 보게 하는 것은 앱에서 가른다
-                boolean canManage = listener.canManageFile(slot);
                 View btnDelete = v.findViewById(R.id.btnDelete);
                 btnChange.setVisibility(canManage ? View.VISIBLE : View.GONE);
                 btnDelete.setVisibility(canManage ? View.VISIBLE : View.GONE);
@@ -127,6 +128,7 @@ public class SlotFillSheet {
                     listener.onDeleteFile(slot);
                 });
             } else {
+                btnChange.setVisibility(canManage ? View.VISIBLE : View.GONE);
                 btnChange.setOnClickListener(x -> {
                     // 지금 링크를 넣어 둔 채로 연다. 다 지우고 올리면 칸을 비운다 (F-21, F-22)
                     tvInputNote.setVisibility(View.VISIBLE);

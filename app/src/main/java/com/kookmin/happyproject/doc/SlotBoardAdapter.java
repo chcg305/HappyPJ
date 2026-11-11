@@ -137,7 +137,7 @@ public class SlotBoardAdapter extends RecyclerView.Adapter<RecyclerView.ViewHold
         Member m = personUid == null ? null : members.get(personUid);
         if (m != null) {
             h.tvAvatar.setVisibility(View.VISIBLE);
-            Ui.bindAvatar(h.tvAvatar, m.name, m.color);
+            Ui.bindAvatar(h.tvAvatar, m);   // 팀장이면 👑 (v1.5)
         } else {
             h.tvAvatar.setVisibility(View.GONE);
         }
@@ -158,7 +158,7 @@ public class SlotBoardAdapter extends RecyclerView.Adapter<RecyclerView.ViewHold
         }
 
         h.root.setOnClickListener(v -> listener.onSlot(s));
-        // [실험] 단계를 폴더처럼 쓰려고, 스펙 F-14 와 달리 이미 놓인 칸 · 채운 칸도 옮길 수 있게 했다
+        // 단계를 폴더처럼 쓰려고 이미 놓인 칸 · 채운 칸도 옮길 수 있게 했다 (Q-13 · F-14 를 바꾸는 제안, PR 참고)
         h.root.setOnLongClickListener(v -> { listener.onSlotLong(s); return true; });
     }
 

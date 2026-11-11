@@ -1,13 +1,54 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- S-06 이번 주 마감의 업무 한 줄 — 제목 / "10월 14일 · 수아" / 상태 태그 -->
+<!-- S-06 이번 주 마감의 업무 한 줄 — 왼쪽 큰 마감 날짜 / 제목 · "오늘 · 수아" / 상태 태그.
+     누르면 업무 자세히 보기 시트가 올라온다 (ScheduleTaskSheet).  담당 : 망다흐바야르 -->
 <LinearLayout
     xmlns:android="http://schemas.android.com/apk/res/android"
     style="@style/Card"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
     android:layout_marginBottom="@dimen/card_gap"
+    android:background="@drawable/bg_card_select"
+    android:clickable="true"
+    android:focusable="true"
     android:gravity="center_vertical"
     android:orientation="horizontal">
+
+    <!-- 마감 날짜. 한눈에 보이게 크게 쓴다 -->
+    <LinearLayout
+        android:layout_width="56dp"
+        android:layout_height="wrap_content"
+        android:gravity="center_horizontal"
+        android:orientation="vertical">
+
+        <TextView
+            android:id="@+id/tvRowMonth"
+            style="@style/Text.Label"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content" />
+
+        <TextView
+            android:id="@+id/tvRowDay"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="2dp"
+            android:includeFontPadding="false"
+            android:textSize="@dimen/text_display"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/tvRowDow"
+            style="@style/Text.Label"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="2dp" />
+    </LinearLayout>
+
+    <View
+        android:layout_width="1dp"
+        android:layout_height="44dp"
+        android:layout_marginStart="8dp"
+        android:layout_marginEnd="12dp"
+        android:background="@color/border" />
 
     <LinearLayout
         android:layout_width="0dp"
@@ -19,14 +60,35 @@
             android:id="@+id/tvRowTitle"
             style="@style/Text.CardTitle"
             android:layout_width="match_parent"
-            android:layout_height="wrap_content" />
+            android:layout_height="wrap_content"
+            android:ellipsize="end"
+            android:maxLines="2" />
 
-        <TextView
-            android:id="@+id/tvRowSub"
-            style="@style/Text.Caption"
+        <!-- 남은 날을 크게, 담당은 작게 -->
+        <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="4dp" />
+            android:layout_marginTop="6dp"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <TextView
+                android:id="@+id/tvRowRel"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:textSize="@dimen/text_lead"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/tvRowSub"
+                style="@style/Text.Caption"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="8dp"
+                android:layout_weight="1"
+                android:ellipsize="end"
+                android:maxLines="1" />
+        </LinearLayout>
     </LinearLayout>
 
     <TextView

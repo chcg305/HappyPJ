@@ -17,6 +17,8 @@
     <string name="delay_reason_personal">개인 사정</string>
     <string name="delay_reason_wait">앞 업무를 기다려요</string>
     <string name="delay_reason_note">🔒 자세한 사정은 적지 않아도 돼요</string>
+    <string name="delay_note_hint">팀장에게 한 마디 남기기 (선택, 40자)</string>
+    <string name="delay_reason_with_note">%1$s — %2$s</string>
     <string name="delay_q_scope">누구에게 알릴까요?</string>
     <string name="delay_scope_team">팀 전체</string>
     <string name="delay_scope_leader">팀장에게만</string>

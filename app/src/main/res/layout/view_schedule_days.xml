@@ -1,9 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- "이번 주 마감" 위의 7칸 날짜 줄 (11/04 보강, F-43).  담당 : 망다흐바야르
-     보기만 하는 줄이라 눌리는 것이 없다. 칸(item_schedule_day)은 ScheduleOverview 가 채운다 -->
+<!-- "이번 주 마감" 위의 7칸 날짜 격자 (11/04 보강 F-43, 11/11 격자로 바꿈).  담당 : 망다흐바야르
+     칸(item_schedule_day)은 ScheduleOverview 가 채운다. 칸을 누르면 아래 목록이 그날로 걸러진다 -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/boxDays"
-    style="@style/Card"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
     android:layout_marginTop="12dp"
@@ -16,6 +15,16 @@
         android:layout_height="wrap_content"
         android:orientation="horizontal" />
 
+    <!-- 하루를 골랐을 때만 보이는 안내 -->
+    <TextView
+        android:id="@+id/tvDayFilter"
+        style="@style/Text.Caption"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="@dimen/card_gap"
+        android:textColor="@color/primary"
+        android:visibility="gone" />
+
     <LinearLayout
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
@@ -25,9 +34,9 @@
         android:orientation="horizontal">
 
         <View
-            android:layout_width="6dp"
-            android:layout_height="6dp"
-            android:background="@drawable/dot_primary" />
+            android:layout_width="10dp"
+            android:layout_height="10dp"
+            android:background="@drawable/bg_btn_primary" />
 
         <TextView
             style="@style/Text.Label"

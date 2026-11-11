@@ -1,0 +1,113 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 마감 달력 (11/11).  담당 : 망다흐바야르
+     한 달 격자. 칸마다 날짜 · 내 마감 개수(primary 알약) · 다른 사람 마감(회색 점) · 회의(done 점).
+     ‹ › 로 달을 옮기고, 칸을 누르면 아래 목록이 그날 마감으로 바뀐다. 칸은 ScheduleMonth 가 채운다 -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/boxMonth"
+    style="@style/Card"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:layout_marginTop="12dp"
+    android:orientation="vertical">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
+
+        <TextView
+            android:id="@+id/btnMonthPrev"
+            android:layout_width="40dp"
+            android:layout_height="40dp"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:contentDescription="@string/schedule_month_prev"
+            android:gravity="center"
+            android:text="‹"
+            android:textColor="@color/ink"
+            android:textSize="@dimen/text_heading_m" />
+
+        <TextView
+            android:id="@+id/tvMonthTitle"
+            style="@style/Text.CardTitle"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:gravity="center" />
+
+        <TextView
+            android:id="@+id/btnMonthNext"
+            android:layout_width="40dp"
+            android:layout_height="40dp"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:contentDescription="@string/schedule_month_next"
+            android:gravity="center"
+            android:text="›"
+            android:textColor="@color/ink"
+            android:textSize="@dimen/text_heading_m" />
+    </LinearLayout>
+
+    <!-- 요일 머리줄 (일 ~ 토) -->
+    <LinearLayout
+        android:id="@+id/llMonthDow"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="8dp"
+        android:orientation="horizontal" />
+
+    <!-- 주마다 한 줄 -->
+    <LinearLayout
+        android:id="@+id/llMonthWeeks"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="4dp"
+        android:orientation="vertical" />
+
+    <!-- 범례 -->
+    <LinearLayout
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="end"
+        android:layout_marginTop="@dimen/card_gap"
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
+
+        <View
+            android:id="@+id/viewLegendMine"
+            android:layout_width="8dp"
+            android:layout_height="8dp" />
+
+        <TextView
+            style="@style/Text.Label"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="4dp"
+            android:text="@string/schedule_legend_mine" />
+
+        <View
+            android:id="@+id/viewLegendOthers"
+            android:layout_width="8dp"
+            android:layout_height="8dp"
+            android:layout_marginStart="@dimen/gap_inline" />
+
+        <TextView
+            style="@style/Text.Label"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="4dp"
+            android:text="@string/schedule_legend_others" />
+
+        <View
+            android:id="@+id/viewLegendMeet"
+            android:layout_width="8dp"
+            android:layout_height="8dp"
+            android:layout_marginStart="@dimen/gap_inline" />
+
+        <TextView
+            style="@style/Text.Label"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="4dp"
+            android:text="@string/schedule_legend_meeting" />
+    </LinearLayout>
+</LinearLayout>

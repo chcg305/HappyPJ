@@ -39,7 +39,7 @@ final class ScheduleOverview {
 
     private final Context context;
     private final View boxOverview, scrollPhases, boxDays, boxLater;
-    private final TextView tvFinalDday, tvFinalDate, tvPhaseNow, tvNoDue;
+    private final TextView tvFinalDday, tvFinalDate, tvPhaseNow, tvNoDue, tvDayFilter;
     private final LinearLayout llPhases, llDays;
     private final ScheduleRowAdapter laterAdapter = new ScheduleRowAdapter();
 
@@ -53,6 +53,7 @@ final class ScheduleOverview {
         tvFinalDate = root.findViewById(R.id.tvFinalDate);
         tvPhaseNow = root.findViewById(R.id.tvPhaseNow);
         tvNoDue = root.findViewById(R.id.tvNoDue);
+        tvDayFilter = root.findViewById(R.id.tvDayFilter);
         llPhases = root.findViewById(R.id.llPhases);
         llDays = root.findViewById(R.id.llDays);
 
@@ -187,12 +188,19 @@ final class ScheduleOverview {
 
     // ── 7칸 날짜 줄 (F-43) ──
 
-    void bindDays(List<Task> tasks, String meetingSlot) {
+    interface OnDayPick {
+        /** dayStart 는 그날 0시(ms). 같은 날을 다시 누르면 -1 */
+        void onDayPick(long dayStart);
+    }
+
+    /** 오늘부터 7칸. 큰 날짜 아래 마감 개수(급한 날은 late), 회의 날은 done 점. selectedDay 칸은 primary 테두리 */
+    void bindDays(List<Task> tasks, String meetingSlot, long selectedDay, OnDayPick pick) {
         llDays.removeAllViews();
         int meetingDay = meetingSlot == null || meetingSlot.isEmpty() ? -1 : daysUntilSlot(meetingSlot);
         LayoutInflater inflater = LayoutInflater.from(context);
         Calendar c = Calendar.getInstance();
         c.setTimeInMillis(startOfToday());
+        String selectedLabel = null;
         for (int i = 0; i < DAYS_SHOWN; i++) {
             Date day = c.getTime();
             int dayOfMonth = c.get(Calendar.DAY_OF_MONTH);
@@ -210,26 +218,43 @@ final class ScheduleOverview {
             View cell = inflater.inflate(R.layout.item_schedule_day, llDays, false);
             TextView name = cell.findViewById(R.id.tvDayName);
             TextView num = cell.findViewById(R.id.tvDayNum);
-            name.setText(Ui.formatKo(context.getString(R.string.schedule_day_name_format), day));
+            TextView count = cell.findViewById(R.id.tvDayCount);
+            name.setText(i == 0 ? context.getString(R.string.schedule_day_today)
+                    : Ui.formatKo(context.getString(R.string.schedule_day_name_format), day));
             num.setText(String.valueOf(dayOfMonth));
             if (i == 0) {
-                num.setBackground(oval(R.color.primary));
-                num.setTextColor(color(R.color.on_primary));
-                num.setTypeface(null, Typeface.BOLD);
                 name.setTextColor(color(R.color.primary));
+                num.setTextColor(color(R.color.primary));
             }
-            cell.findViewById(R.id.viewDayDue).setVisibility(dueCount > 0 ? View.VISIBLE : View.GONE);
+            // 개수 알약: 오늘 · 내일은 late, 그 뒤는 primary. 없으면 자리만 남긴다
+            if (dueCount > 0) {
+                GradientDrawable pill = new GradientDrawable();
+                pill.setCornerRadius(Ui.dp(context, 10));
+                pill.setColor(color(i <= 1 ? R.color.late : R.color.primary));
+                count.setBackground(pill);
+                count.setText(String.valueOf(dueCount));
+            } else {
+                count.setBackground(null);
+                count.setText("");
+            }
             View meeting = cell.findViewById(R.id.viewDayMeeting);
             meeting.setBackground(oval(R.color.done));
-            meeting.setVisibility(i == meetingDay ? View.VISIBLE : View.GONE);
+            meeting.setVisibility(i == meetingDay ? View.VISIBLE : View.INVISIBLE);
 
-            // 점은 색으로만 구분되므로 읽어 주는 글에 마감 수와 회의를 적는다
+            boolean selected = start == selectedDay;
+            cell.setSelected(selected);
+            if (selected) selectedLabel = Ui.formatKo(context.getString(R.string.schedule_due_long), day);
+            cell.setOnClickListener(v -> pick.onDayPick(selected ? -1 : start));
+
+            // 점과 알약은 색으로만 구분되므로 읽어 주는 글에 마감 수와 회의를 적는다
             StringBuilder desc = new StringBuilder(Ui.formatKo(context.getString(R.string.schedule_day_desc_format), day));
             if (dueCount > 0) desc.append(context.getString(R.string.schedule_day_desc_due, dueCount));
             if (i == meetingDay) desc.append(context.getString(R.string.schedule_day_desc_meeting));
             cell.setContentDescription(desc);
             llDays.addView(cell);
         }
+        tvDayFilter.setVisibility(selectedLabel == null ? View.GONE : View.VISIBLE);
+        if (selectedLabel != null) tvDayFilter.setText(context.getString(R.string.schedule_day_filter, selectedLabel));
         boxDays.setVisibility(View.VISIBLE);
     }
 

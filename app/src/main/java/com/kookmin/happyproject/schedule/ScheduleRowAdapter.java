@@ -1,7 +1,7 @@
 package com.kookmin.happyproject.schedule;
 
 import android.content.Context;
-import android.text.format.DateFormat;
+import android.graphics.drawable.GradientDrawable;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
@@ -12,8 +12,10 @@ import androidx.core.content.ContextCompat;
 import androidx.recyclerview.widget.RecyclerView;
 
 import com.kookmin.happyproject.R;
+import com.kookmin.happyproject.delay.DelayRequestActivity;
 import com.kookmin.happyproject.model.Member;
 import com.kookmin.happyproject.model.Task;
+import com.kookmin.happyproject.ui.Ui;
 
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
@@ -33,6 +35,19 @@ public class ScheduleRowAdapter extends RecyclerView.Adapter<ScheduleRowAdapter.
     private List<Task> allTasks = new ArrayList<>();
     private final Map<String, String> names = new HashMap<>();
     private long startOfToday;
+    private boolean showDate = true;
+    private String myUid = "", teamId = "";
+
+    /** 내 일 표시와 [팀장에게 기한 조정 요청] 에 쓴다 */
+    public void setMine(String myUid, String teamId) {
+        this.myUid = myUid == null ? "" : myUid;
+        this.teamId = teamId == null ? "" : teamId;
+    }
+
+    /** 하루로 거른 목록은 모든 줄이 같은 날이라 날짜를 숨긴다 */
+    public void setShowDate(boolean show) {
+        showDate = show;
+    }
 
     /** allTasks 는 자세히 보기에서 "먼저 할 일" 의 제목을 찾는 데만 쓴다 */
     public void setData(List<Task> tasks, List<Task> allTasks, List<Member> members, long startOfToday) {
@@ -103,21 +118,44 @@ public class ScheduleRowAdapter extends RecyclerView.Adapter<ScheduleRowAdapter.
         Context c = holder.itemView.getContext();
         holder.tvTitle.setText(t.title);
 
-        // 마감 날짜를 왼쪽에 크게: "11월" / "9" / "월". 급한 일(늦어짐 · 오늘 · 내일)은 빨강, 나머지는 검정
-        int dateColor = ContextCompat.getColor(c, isUrgent(t, startOfToday) ? R.color.late : R.color.ink);
-        holder.tvMonth.setText(DateFormat.format(c.getString(R.string.schedule_row_month), t.dueDate.toDate()));
-        holder.tvDay.setText(DateFormat.format("d", t.dueDate.toDate()));
-        holder.tvDay.setTextColor(dateColor);
-        // 기기 언어가 영어여도 앱 글과 맞게 한국어 요일을 쓴다
-        holder.tvDow.setText(new SimpleDateFormat("E", Locale.KOREAN).format(t.dueDate.toDate()));
+        // 급한 일(늦어짐 · 오늘 · 내일)은 late, 아니면 primary. 색은 얇은 띠와 작은 알약에만 쓴다
+        boolean urgent = isUrgent(t, startOfToday);
+        int accent = ContextCompat.getColor(c, urgent ? R.color.late : R.color.primary);
+        // 맨 앞 D-day. 급한 일만 빨강, 나머지는 검정
+        long days = daysLeft(t, startOfToday);
+        holder.tvDday.setText(days > 0 ? c.getString(R.string.schedule_dday_left, days)
+                : days == 0 ? c.getString(R.string.schedule_dday_dday)
+                : c.getString(R.string.schedule_dday_over, -days));
+        holder.tvDday.setTextColor(urgent ? accent : ContextCompat.getColor(c, R.color.ink));
+
+        GradientDrawable pill = new GradientDrawable();
+        pill.setCornerRadius(Ui.dp(c, 8));
+        pill.setColor(ContextCompat.getColor(c, urgent ? R.color.late_tint : R.color.primary_tint));
+        holder.tvRel.setBackground(pill);
+        holder.tvRel.setText(relativeDue(c, t, startOfToday));
+        holder.tvRel.setTextColor(accent);
+
+        holder.tvDate.setText(dueLong(c, t));
+        holder.tvDate.setVisibility(showDate ? View.VISIBLE : View.GONE);
 
         String who = t.assigneeUid == null || t.assigneeUid.isEmpty() ? null : names.get(t.assigneeUid);
-        if (who == null) who = c.getString(R.string.schedule_no_assignee);
-        // 남은 날을 크게, 담당은 그 옆에 작게
-        holder.tvRel.setText(relativeDue(c, t, startOfToday));
-        holder.tvRel.setTextColor(dateColor);
-        holder.tvSub.setText(who);
+        if (who == null) {
+            holder.tvAvatar.setVisibility(View.GONE);
+            holder.tvSub.setText(R.string.schedule_no_assignee);
+        } else {
+            holder.tvAvatar.setVisibility(View.VISIBLE);
+            Ui.bindAvatar(holder.tvAvatar, who, null);
+            holder.tvSub.setText(who);
+        }
         bindTag(c, holder.tvTag, t, startOfToday);
+
+        // 내 일은 "내 일" 태그. 늦어졌거나 오늘 · 내일 마감이면 팀장에게 기한 조정 요청 버튼 (S-14 를 "팀장에게만" 으로 연다)
+        boolean mine = !myUid.isEmpty() && myUid.equals(t.assigneeUid);
+        holder.tvMine.setVisibility(mine ? View.VISIBLE : View.GONE);
+        boolean canDelay = mine && urgent && !teamId.isEmpty();
+        holder.btnDelay.setVisibility(canDelay ? View.VISIBLE : View.GONE);
+        holder.btnDelay.setOnClickListener(canDelay ? v -> c.startActivity(
+                DelayRequestActivity.intent(c, teamId, t.taskId, "팀장에게만")) : null);
 
         holder.itemView.setContentDescription(c.getString(R.string.schedule_row_desc, t.title,
                 dueLong(c, t)));
@@ -130,17 +168,21 @@ public class ScheduleRowAdapter extends RecyclerView.Adapter<ScheduleRowAdapter.
     }
 
     static class ViewHolder extends RecyclerView.ViewHolder {
-        final TextView tvTitle, tvSub, tvTag, tvMonth, tvDay, tvDow, tvRel;
+        final TextView tvTitle, tvSub, tvTag, tvRel, tvDate, tvAvatar, tvMine, btnDelay, tvDday;
+        final View accent;
 
         ViewHolder(@NonNull View itemView) {
             super(itemView);
             tvTitle = itemView.findViewById(R.id.tvRowTitle);
             tvSub = itemView.findViewById(R.id.tvRowSub);
             tvTag = itemView.findViewById(R.id.tvRowTag);
-            tvMonth = itemView.findViewById(R.id.tvRowMonth);
-            tvDay = itemView.findViewById(R.id.tvRowDay);
-            tvDow = itemView.findViewById(R.id.tvRowDow);
             tvRel = itemView.findViewById(R.id.tvRowRel);
+            tvDate = itemView.findViewById(R.id.tvRowDate);
+            tvAvatar = itemView.findViewById(R.id.tvRowAvatar);
+            accent = itemView.findViewById(R.id.viewRowAccent);
+            tvMine = itemView.findViewById(R.id.tvRowMine);
+            tvDday = itemView.findViewById(R.id.tvRowDday);
+            btnDelay = itemView.findViewById(R.id.btnRowDelay);
         }
     }
 }

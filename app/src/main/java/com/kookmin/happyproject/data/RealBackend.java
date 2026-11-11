@@ -744,6 +744,18 @@ final class RealBackend {
     private com.google.firebase.firestore.CollectionReference delays(String teamId) {
         return db.collection("teams").document(teamId).collection("delays");
     }
+    /** 이 프로젝트에서 쓸 내 이름(닉네임)만 고친다. 팀원 문서의 name 한 칸이라 다른 프로젝트 이름은 그대로다 */
+    void updateMyName(String teamId, String uid, String name, RepoCallback<Void> cb) {
+        db.collection("teams").document(teamId).collection("members").document(uid).update("name", name)
+                .addOnSuccessListener(v -> {
+                    FirestoreRepo.TeamBox box = repo.teams.get(teamId);
+                    Member m = box == null ? null : box.members.get(uid);
+                    if (m != null) m.name = name;
+                    cb.onResult(null);
+                })
+                .addOnFailureListener(e -> cb.onError(asRepo(e)));
+    }
+
 
     private static List<Message> toMessages(QuerySnapshot snap) {
         List<Message> out = new ArrayList<>();

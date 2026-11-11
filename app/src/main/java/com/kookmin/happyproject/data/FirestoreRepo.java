@@ -362,6 +362,21 @@ public class FirestoreRepo {
         ok(cb, null);
     }
 
+    /** 이 프로젝트에서 보일 내 이름(닉네임)을 바꾼다. 프로젝트마다 따로라 계정 이름(users)은 건드리지 않는다 */
+    public void updateMyName(String teamId, String name, RepoCallback<Void> cb) {
+        String clean = name == null ? "" : name.trim();
+        if (clean.isEmpty() || clean.length() > NICKNAME_MAX) { fail(cb, R.string.err_nickname); return; }
+        String uid = currentUid();
+        if (real != null) { real.updateMyName(teamId, uid, clean, cb); return; }
+        TeamBox box = teams.get(teamId);
+        Member m = box == null ? null : box.members.get(uid);
+        if (m == null) { fail(cb, R.string.err_member_missing); return; }
+        m.name = clean;
+        ok(cb, null);
+    }
+
+    public static final int NICKNAME_MAX = 12;
+
     public void setLeader(String teamId, String uid, RepoCallback<Void> cb) {
         if (real != null) { real.setLeader(teamId, uid, currentUid(), cb); return; }
         TeamBox box = teams.get(teamId);

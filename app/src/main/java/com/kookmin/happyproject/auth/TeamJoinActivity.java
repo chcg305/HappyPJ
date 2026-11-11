@@ -161,7 +161,7 @@ public class TeamJoinActivity extends AppCompatActivity {
     }
 
     private TextView avatar(Member m) {
-        TextView t = Ui.avatar(this, m.name, m.color, 34);
+        TextView t = Ui.avatar(this, m, 34);   // 팀장이면 👑 (v1.5)
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(Ui.dp(this, 34), Ui.dp(this, 34));
         lp.rightMargin = Ui.dp(this, 6);
         t.setLayoutParams(lp);

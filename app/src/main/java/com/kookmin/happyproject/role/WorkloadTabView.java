@@ -152,8 +152,9 @@ class WorkloadTabView extends RoleTabView {
         View vRest = card.findViewById(R.id.vBarRest);
         LinearLayout llTasks = card.findViewById(R.id.llTasks);
 
-        Ui.bindAvatar(tvAvatar, m.name, m.color);
-        tvName.setText(nameWithRole(m));
+        Ui.bindAvatar(tvAvatar, m);   // 팀장이면 👑
+        // 역할은 역할 섹션에만 보인다 (v1.5) — 여기서는 이름만
+        tvName.setText(m.name == null ? "" : m.name);
         tvCount.setText(ctx().getString(R.string.role_task_count, mine.size()));
         tvHours.setText(ctx().getString(R.string.role_hours, s));
 

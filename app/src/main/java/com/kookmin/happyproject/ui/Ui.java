@@ -1,7 +1,12 @@
 package com.kookmin.happyproject.ui;
 
 import android.content.Context;
+import android.graphics.Canvas;
 import android.graphics.Color;
+import android.graphics.ColorFilter;
+import android.graphics.Paint;
+import android.graphics.PixelFormat;
+import android.graphics.drawable.Drawable;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.util.TypedValue;
@@ -12,6 +17,7 @@ import androidx.core.content.ContextCompat;
 
 import com.kookmin.happyproject.R;
 import com.kookmin.happyproject.data.RepoException;
+import com.kookmin.happyproject.model.Member;
 
 /**
  * 여러 화면이 함께 쓰는 작은 UI 부품.  담당 : UI(강상준)
@@ -88,5 +94,49 @@ public final class Ui {
         }
         bg.setColor(parsed);
         t.setBackground(bg);
+    }
+
+    // ───────────────────────── 팀장 왕관 (v1.5) ─────────────────────────
+    // 팀장은 앱 어디서나 아바타에 👑 를 단다. 팀장인지는 Member.role 로 안다 — setLeader 가 모든 팀원의 role 을 함께 바꾼다
+
+    /** 팀원 아바타. 팀장이면 왕관을 단다. 목록 행에서 재사용될 때 왕관도 지워지도록 늘 다시 정한다 */
+    public static void bindAvatar(TextView t, Member m) {
+        bindAvatar(t, m == null ? null : m.name, m == null ? null : m.color);
+        setCrown(t, isLeader(m));
+    }
+
+    /** 코드로 만드는 팀원 아바타. 팀장이면 왕관을 단다 */
+    public static TextView avatar(Context c, Member m, int sizeDp) {
+        TextView t = avatar(c, m == null ? null : m.name, m == null ? null : m.color, sizeDp);
+        setCrown(t, isLeader(m));
+        return t;
+    }
+
+    public static boolean isLeader(Member m) {
+        return m != null && "팀장".equals(m.role);
+    }
+
+    public static void setCrown(TextView t, boolean on) {
+        t.setForeground(on ? new CrownBadge() : null);
+    }
+
+    /** 아바타 오른쪽 위에 얹는 작은 왕관. 아바타 크기에 맞춰 그려서 어느 화면에서도 같은 모양이 된다 */
+    private static final class CrownBadge extends Drawable {
+        private static final String CROWN = "\uD83D\uDC51";
+        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+
+        @Override
+        public void draw(Canvas canvas) {
+            float w = getBounds().width();
+            float size = w * 0.46f;
+            paint.setTextSize(size);
+            float x = getBounds().right - paint.measureText(CROWN) + size * 0.05f;
+            float y = getBounds().top + size * 0.85f;
+            canvas.drawText(CROWN, x, y, paint);
+        }
+
+        @Override public void setAlpha(int alpha) { paint.setAlpha(alpha); }
+        @Override public void setColorFilter(ColorFilter cf) { paint.setColorFilter(cf); }
+        @Override public int getOpacity() { return PixelFormat.TRANSLUCENT; }
     }
 }

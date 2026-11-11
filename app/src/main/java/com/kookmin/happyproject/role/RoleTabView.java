@@ -20,7 +20,7 @@ import com.kookmin.happyproject.model.Member;
 import com.kookmin.happyproject.ui.Ui;
 
 /**
- * 업무량 · 진행 · 팀장 세그가 함께 쓰는 틀.  담당 : 아이게림
+ * 업무량 · 진행 · 역할 세그가 함께 쓰는 틀.  담당 : 아이게림
  * 네 가지 상태(정상 · 빈 · 불러오는 중 · 오류, 스펙 3.2)와 "프로젝트 없음"(E-19)을 세 화면이 똑같이 다루도록 한곳에 모았다.
  * 레이아웃은 svTab · progressTab · llErrorTab · tvErrorTab · btnRetryTab 을 가져야 한다.
  */
@@ -103,13 +103,6 @@ abstract class RoleTabView implements RoleFragment.Tab {
     }
 
     // ───────────────────────── 부품 ─────────────────────────
-
-    /** "이름 · 역할 이름" — roleName 이 비면 이름만 (F-14, F-42) */
-    protected String nameWithRole(Member m) {
-        String name = m.name == null ? "" : m.name;
-        if (m.roleName == null || m.roleName.isEmpty()) return name;
-        return ctx().getString(R.string.role_name_with_role, name, m.roleName);
-    }
 
     /** 나면 뒤에 "(나)" (F-34, F-42) */
     protected String markMe(Member m, String text) {

@@ -92,7 +92,7 @@ final class ProjectCardAdapter extends RecyclerView.Adapter<ProjectCardAdapter.H
             h.avatars[i].setVisibility(i < card.members.size() ? View.VISIBLE : View.GONE);
             if (i < card.members.size()) {
                 Member member = card.members.get(i);
-                Ui.bindAvatar(h.avatars[i], member.name, member.color);
+                Ui.bindAvatar(h.avatars[i], member);   // 팀장이면 👑 (v1.5)
             }
         }
         // 수를 weight로 써서 반올림 손실과 0건 나눗셈을 피한다 (F-06, F-07).

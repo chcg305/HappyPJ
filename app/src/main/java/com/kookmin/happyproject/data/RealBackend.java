@@ -181,6 +181,7 @@ final class RealBackend {
             m.uid = me.uid;
             m.role = "팀원";
             m.roleName = "";
+            m.roleDetail = "";
             m.weeklyHours = 8;
             m.name = me.name;
             m.color = me.color;
@@ -700,6 +701,21 @@ final class RealBackend {
                     .addOnSuccessListener(v -> cb.onResult(null))
                     .addOnFailureListener(e -> cb.onError(asRepo(e)));
         }).addOnFailureListener(e -> cb.onError(asRepo(e)));
+    }
+
+    /** 내 팀원 문서의 역할 두 칸만 고친다. 다른 사람 것은 고치지 않는다 (v1.5) */
+    void updateMyRole(String teamId, String uid, String roleName, String roleDetail, RepoCallback<Void> cb) {
+        java.util.Map<String, Object> fields = new java.util.HashMap<>();
+        fields.put("roleName", roleName);
+        fields.put("roleDetail", roleDetail);
+        db.collection("teams").document(teamId).collection("members").document(uid).update(fields)
+                .addOnSuccessListener(v -> {
+                    FirestoreRepo.TeamBox box = repo.teams.get(teamId);
+                    Member m = box == null ? null : box.members.get(uid);
+                    if (m != null) { m.roleName = roleName; m.roleDetail = roleDetail; }
+                    cb.onResult(null);
+                })
+                .addOnFailureListener(e -> cb.onError(asRepo(e)));
     }
 
     /** 팀장 자리 · 모든 팀원의 역할 · "팀장확정" 소식을 한 묶음으로 바꾼다 (한 팀에 팀장은 한 명) */

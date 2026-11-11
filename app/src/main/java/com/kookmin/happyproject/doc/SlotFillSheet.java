@@ -34,6 +34,8 @@ public class SlotFillSheet {
         String errorText(Exception e);
         /** [열기] — 브라우저로 연다 */
         void onOpen(String url);
+        /** 채운 칸을 바꾸고 비울 수 있는 사람인가 — 팀장과 그 칸을 채운 사람 */
+        boolean canChange(Slot slot);
     }
 
     private final Context context;
@@ -92,7 +94,10 @@ public class SlotFillSheet {
             v.findViewById(R.id.llSaved).setVisibility(View.VISIBLE);
             ((TextView) v.findViewById(R.id.tvSavedLink)).setText(slot.linkUrl);
             v.findViewById(R.id.btnOpen).setOnClickListener(x -> listener.onOpen(slot.linkUrl));
-            v.findViewById(R.id.btnChange).setOnClickListener(x -> {
+            View btnChange = v.findViewById(R.id.btnChange);
+            // 남이 올린 제출물을 다른 팀원이 실수로 바꾸거나 비우지 않게 한다
+            btnChange.setVisibility(listener.canChange(slot) ? View.VISIBLE : View.GONE);
+            btnChange.setOnClickListener(x -> {
                 // 지금 링크를 넣어 둔 채로 연다. 다 지우고 올리면 칸을 비운다 (F-21, F-22)
                 tvInputNote.setVisibility(View.VISIBLE);
                 openInput(slot.linkUrl);

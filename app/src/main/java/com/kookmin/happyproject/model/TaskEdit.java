@@ -12,6 +12,7 @@ public class TaskEdit {
     public String title, phase, priority;   // 바꾸고 싶은 값. 안 바꾼 칸에는 지금 값이 그대로 들어 있다
     public int estHours;
     public String detail;                   // 바꾸고 싶은 업무 내용 (v1.7)
+    public Integer difficulty;              // 바꾸고 싶은 난이도 1 · 2 · 3. null 이면 난이도는 건드리지 않는다 (v1.8)
     public String kind;                     // "정보수정" | "되돌리기". 비어 있으면 정보수정 (v1.7)
     public Timestamp dueDate;               // null = 마감 없음
     public Timestamp createdAt;

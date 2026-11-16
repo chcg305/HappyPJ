@@ -1,32 +1,49 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- 크레딧 — 펼친 카드 안의 업무 한 줄: 상태 태그 · 이름 · 예상 시간 -->
+<!-- 크레딧 — 펼친 카드 안의 업무 한 줄: 상태 태그 · 이름 · 점수 식("3시간 × 상(3) = 9점").
+     빈 값 · 승인 대기처럼 식이 적힌 값과 달라지는 까닭은 아랫줄(tvCreditTaskNote)에 적는다 (v1.8) -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:gravity="center_vertical"
-    android:orientation="horizontal"
+    android:orientation="vertical"
     android:paddingTop="@dimen/card_gap">
 
-    <TextView
-        android:id="@+id/tvCreditTaskStatus"
-        style="@style/Tag.Muted"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content" />
-
-    <TextView
-        android:id="@+id/tvCreditTaskTitle"
-        style="@style/Text.Body"
-        android:layout_width="0dp"
+    <LinearLayout
+        android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginStart="@dimen/card_gap"
-        android:layout_weight="1"
-        android:ellipsize="end"
-        android:maxLines="1" />
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
+
+        <TextView
+            android:id="@+id/tvCreditTaskStatus"
+            style="@style/Tag.Muted"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content" />
+
+        <TextView
+            android:id="@+id/tvCreditTaskTitle"
+            style="@style/Text.Body"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="@dimen/card_gap"
+            android:layout_weight="1"
+            android:ellipsize="end"
+            android:maxLines="1" />
+
+        <TextView
+            android:id="@+id/tvCreditTaskHours"
+            style="@style/Text.Caption"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="@dimen/card_gap" />
+    </LinearLayout>
 
     <TextView
-        android:id="@+id/tvCreditTaskHours"
+        android:id="@+id/tvCreditTaskNote"
         style="@style/Text.Caption"
-        android:layout_width="wrap_content"
+        android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginStart="@dimen/card_gap" />
+        android:layout_marginTop="2dp"
+        android:gravity="end"
+        android:textColor="@color/request"
+        android:visibility="gone" />
 </LinearLayout>

@@ -358,7 +358,7 @@ final class RealBackend {
     }
 
     /** 업무와 "미배치" 빈 칸을 한 묶음으로 만든다 — 만들기와 제출이 한 흐름이다 (v1.3) */
-    void createTask(String teamId, Task task, RepoCallback<Task> cb) {
+    void createTask(String teamId, Task task, String uid, RepoCallback<Task> cb) {
         slots(teamId).get().addOnSuccessListener(snap -> {
             int unplaced = 0;
             for (DocumentSnapshot d : snap.getDocuments()) {
@@ -376,6 +376,9 @@ final class RealBackend {
             t.dueDate = task.dueDate;
             t.detail = task.detail;
             t.dependsOn = new ArrayList<>();
+            t.createdByUid = uid;
+            t.difficulty = FirestoreRepo.cleanDifficulty(task.difficulty);
+            if (t.difficulty != null) t.difficultyByUid = uid;
             Slot s = new Slot();
             s.slotId = slots(teamId).document().getId();
             s.title = t.title;
@@ -385,16 +388,31 @@ final class RealBackend {
             s.fileId = "";
             s.linkUrl = "";
             s.taskId = t.taskId;
-            WriteBatch b = db.batch();
-            b.set(tasks(teamId).document(t.taskId), t);
-            b.set(slots(teamId).document(s.slotId), s);
-            b.commit()
-                    .addOnSuccessListener(v -> cb.onResult(t))
-                    .addOnFailureListener(e -> cb.onError(asRepo(e)));
+            DocumentReference teamRef = team(teamId), noticeRef = notices(teamId).document();
+            // 난이도를 바로 확정할지는 만든 사람이 팀장인지에 달렸다 (v1.8). 팀장을 읽는 것과 업무를 쓰는 것을
+            // 트랜잭션 하나로 묶어, 그 사이 팀장이 바뀌어도 옛 팀장의 난이도가 승인 없이 확정되지 않게 한다
+            db.runTransaction((Transaction.Function<Integer>) tx -> {
+                DocumentSnapshot team = tx.get(teamRef);
+                if (!team.exists()) return TX_MISSING;
+                String leader = leaderOf(team);
+                t.difficultyApproved = t.difficulty != null && uid.equals(leader);
+                tx.set(tasks(teamId).document(t.taskId), t);
+                tx.set(slots(teamId).document(s.slotId), s);
+                if (t.difficulty != null && !t.difficultyApproved && !leader.isEmpty()) {
+                    // 팀장이 아닌 사람이 적은 난이도는 승인을 기다린다. 업무와 함께 팀장에게 알린다
+                    Notice n = newNotice(teamId, "수정요청", leader, FirestoreRepo.difficultyAskBody(t.title, t.difficulty), uid, t.taskId);
+                    n.noticeId = noticeRef.getId();
+                    tx.set(noticeRef, n);
+                }
+                return TX_OK;
+            }).addOnSuccessListener(code -> {
+                if (code == TX_OK) cb.onResult(t);
+                else cb.onError(new RepoException(R.string.err_project_missing));
+            }).addOnFailureListener(e -> cb.onError(asRepo(e)));
         }).addOnFailureListener(e -> cb.onError(asRepo(e)));
     }
 
-    private static final int TX_OK = 0, TX_MISSING = 1, TX_REFUSED = 2, TX_CONFIRMED = 3;
+    private static final int TX_OK = 0, TX_MISSING = 1, TX_REFUSED = 2, TX_CONFIRMED = 3, TX_STALE = 4, TX_SAME = 5;
 
     /**
      * 주인 없는 업무를 가져간다. 읽고 → 확인하고 → 쓰는 것을 트랜잭션 하나로 묶어,
@@ -459,7 +477,7 @@ final class RealBackend {
         l.deciderUid = deciderUid;
         l.result = result;
         l.changes = FirestoreRepo.editSummary(title, task.getString("phase"), hours == null ? 0 : hours.intValue(),
-                task.getString("priority"), task.getTimestamp("dueDate"), task.getString("detail"), e);
+                task.getString("priority"), task.getTimestamp("dueDate"), task.getString("detail"), difficultyOf(task), e);
         l.requestedAt = e.createdAt;
         l.decidedAt = Timestamp.now();
         return l;
@@ -552,17 +570,20 @@ final class RealBackend {
         return db.collection("teams").document(teamId);
     }
 
+    /** 업무 문서의 난이도. 없거나 1 · 2 · 3 이 아니면 null (v1.8) */
+    private static Integer difficultyOf(DocumentSnapshot task) {
+        Object raw = task.get("difficulty");
+        return raw instanceof Number ? FirestoreRepo.cleanDifficulty(((Number) raw).intValue()) : null;
+    }
+
     private static String leaderOf(DocumentSnapshot team) {
         String leader = team.getString("leaderUid");
         return leader == null ? "" : leader;
     }
 
-    /**
-     * 업무 값 · 이어진 문서 칸 이름 · 기다리던 요청 지우기를 한 묶음에 담는다.
-     * 업무 이름만 바뀌고 칸 이름이 옛 이름으로 남는 어긋남을 막는다.
-     */
-    private void putEdit(WriteBatch b, String teamId, String taskId, QuerySnapshot linkedSlots,
-                         String title, String phase, int estHours, String priority, Timestamp dueDate, String detail) {
+    /** 업무 문서에 덮어쓸 값. 난이도를 건드리지 않는 수정이면 difficultyFields 는 null */
+    private static Map<String, Object> editFields(String title, String phase, int estHours, String priority, Timestamp dueDate,
+                                                  String detail, Map<String, Object> difficultyFields) {
         Map<String, Object> f = new HashMap<>();
         f.put("title", title);
         f.put("detail", detail);
@@ -570,26 +591,53 @@ final class RealBackend {
         f.put("estHours", estHours);
         f.put("priority", priority == null ? "보통" : priority);
         f.put("dueDate", dueDate);
-        b.update(tasks(teamId).document(taskId), f);
-        for (DocumentSnapshot sl : linkedSlots.getDocuments()) b.update(sl.getReference(), "title", title);
-        b.delete(taskEdits(teamId).document(taskId));
+        if (difficultyFields != null) f.putAll(difficultyFields);
+        return f;
     }
 
-    /** 주인 없는 업무는 누구나, 주인 있는 업무는 팀장만 바로 고친다. 팀장 여부는 서버의 팀 문서에서 읽는다 */
+    private static Map<String, Object> difficultyFields(Integer difficulty, boolean approved, String byUid) {
+        Map<String, Object> f = new HashMap<>();
+        f.put("difficulty", difficulty);
+        f.put("difficultyApproved", approved);
+        f.put("difficultyByUid", byUid);
+        return f;
+    }
+
+    /**
+     * 주인 없는 업무는 누구나, 주인 있는 업무는 팀장만 바로 고친다.
+     * 팀장 · 담당 · 지금 난이도를 읽는 것과 쓰는 것을 트랜잭션 하나로 묶는다 (v1.8) — 난이도를 바로 확정할지가
+     * 팀장 여부에 달려 있어서, 읽고 나서 쓰기 전에 팀장이나 난이도가 바뀌면 낡은 판단으로 덮어쓰게 된다.
+     * 업무 값 · 이어진 문서 칸 이름 · 기다리던 요청 지우기도 함께 쓴다 (칸 이름만 옛 이름으로 남는 어긋남을 막는다).
+     */
     void updateTask(String teamId, Task edited, String uid, RepoCallback<Void> cb) {
-        tasks(teamId).document(edited.taskId).get().addOnSuccessListener(task -> {
-            if (!task.exists()) { cb.onError(new RepoException(R.string.err_task_missing)); return; }
-            String owner = task.getString("assigneeUid");
-            boolean owned = owner != null && !owner.isEmpty();
-            team(teamId).get().addOnSuccessListener(team -> {
-                if (owned && !uid.equals(leaderOf(team))) { cb.onError(new RepoException(R.string.err_edit_needs_leader)); return; }
-                slots(teamId).whereEqualTo("taskId", edited.taskId).get().addOnSuccessListener(linked -> {
-                    WriteBatch b = db.batch();
-                    putEdit(b, teamId, edited.taskId, linked, edited.title, edited.phase, edited.estHours, edited.priority, edited.dueDate, edited.detail);
-                    b.commit()
-                            .addOnSuccessListener(v -> cb.onResult(null))
-                            .addOnFailureListener(e -> cb.onError(asRepo(e)));
-                }).addOnFailureListener(e -> cb.onError(asRepo(e)));
+        // 트랜잭션 안에서는 쿼리를 못 하므로 이어진 칸은 먼저 찾는다. 칸은 이름만 맞추면 돼서 그 사이 생긴 칸은 다음 수정 때 따라온다
+        slots(teamId).whereEqualTo("taskId", edited.taskId).get().addOnSuccessListener(linked -> {
+            DocumentReference teamRef = team(teamId), taskRef = tasks(teamId).document(edited.taskId);
+            DocumentReference noticeRef = notices(teamId).document();
+            db.runTransaction((Transaction.Function<Integer>) tx -> {
+                DocumentSnapshot team = tx.get(teamRef);
+                DocumentSnapshot task = tx.get(taskRef);
+                if (!task.exists()) return TX_MISSING;
+                String owner = task.getString("assigneeUid");
+                String leader = leaderOf(team);
+                boolean byLeader = uid.equals(leader);
+                if (owner != null && !owner.isEmpty() && !byLeader) return TX_REFUSED;
+                // 난이도 — null 이면 건드리지 않는다. 팀장이 적으면 바로 확정, 팀원이 바꾸면 다시 승인을 기다린다
+                Integer d = FirestoreRepo.cleanDifficulty(edited.difficulty);
+                boolean ask = d != null && !byLeader && !d.equals(difficultyOf(task));
+                Map<String, Object> diff = d != null && (byLeader || ask) ? difficultyFields(d, byLeader, uid) : null;
+                tx.update(taskRef, editFields(edited.title, edited.phase, edited.estHours, edited.priority, edited.dueDate, edited.detail, diff));
+                for (DocumentSnapshot sl : linked.getDocuments()) tx.update(sl.getReference(), "title", edited.title);
+                tx.delete(taskEdits(teamId).document(edited.taskId));   // 직접 고쳤으면 기다리던 요청은 뜻이 없다
+                if (ask && !leader.isEmpty()) {
+                    Notice n = newNotice(teamId, "수정요청", leader, FirestoreRepo.difficultyAskBody(edited.title, d), uid, edited.taskId);
+                    n.noticeId = noticeRef.getId();
+                    tx.set(noticeRef, n);
+                }
+                return TX_OK;
+            }).addOnSuccessListener(code -> {
+                if (code == TX_OK) cb.onResult(null);
+                else cb.onError(new RepoException(code == TX_MISSING ? R.string.err_task_missing : R.string.err_edit_needs_leader));
             }).addOnFailureListener(e -> cb.onError(asRepo(e)));
         }).addOnFailureListener(e -> cb.onError(asRepo(e)));
     }
@@ -636,45 +684,51 @@ final class RealBackend {
                 .addOnFailureListener(e -> cb.onError(asRepo(e)));
     }
 
-    /** 팀장만 승인한다. 업무 반영 · 요청 지우기 · 요청한 사람에게 가는 "수정승인" 소식을 한 묶음으로 쓴다 */
+    /**
+     * 팀장만 승인한다. 업무 반영 · 요청 지우기 · 기록 · 요청한 사람에게 가는 "수정승인" 소식을 트랜잭션 하나로 쓴다.
+     * 요청 · 팀 · 업무를 트랜잭션 안에서 읽으므로(v1.8), 반영하는 요청과 지우는 요청이 늘 같은 것이고
+     * 그 사이 끝난 난이도 승인 · 거절을 낡은 값으로 덮지 않는다.
+     */
     void approveTaskEdit(String teamId, String taskId, String uid, RepoCallback<Void> cb) {
-        taskEdits(teamId).document(taskId).get().addOnSuccessListener(req -> {
-            TaskEdit e = req.exists() ? req.toObject(TaskEdit.class) : null;
-            if (e == null) { cb.onError(new RepoException(R.string.err_edit_missing)); return; }
-            team(teamId).get().addOnSuccessListener(team -> {
-                if (!uid.equals(leaderOf(team))) { cb.onError(new RepoException(R.string.err_edit_needs_leader)); return; }
-                tasks(teamId).document(taskId).get().addOnSuccessListener(task -> {
-                    if (!task.exists()) {
-                        // 그 사이 업무가 없어졌으면 요청만 치운다
-                        taskEdits(teamId).document(taskId).delete();
-                        cb.onError(new RepoException(R.string.err_task_missing));
-                        return;
-                    }
-                    if (e.isRelease()) {
-                        // 되돌리기 요청을 승인하면 업무가 주인 없는 업무로 돌아간다 (v1.7)
-                        WriteBatch b = db.batch();
-                        b.update(tasks(teamId).document(taskId), "assigneeUid", "", "status", "대기", "confirmed", false);
-                        b.delete(taskEdits(teamId).document(taskId));
-                        b.set(taskEditLogs(teamId).document(), logOf(task, e, taskId, uid, "승인"));
-                        String t0 = task.getString("title");
-                        Notice n = newNotice(teamId, "수정승인", e.requesterUid, (t0 == null ? "업무" : t0) + " 되돌리기가 승인됐어요", uid, taskId);
-                        b.set(notices(teamId).document(n.noticeId), n);
-                        b.commit()
-                                .addOnSuccessListener(v -> cb.onResult(null))
-                                .addOnFailureListener(x -> cb.onError(asRepo(x)));
-                        return;
-                    }
-                    slots(teamId).whereEqualTo("taskId", taskId).get().addOnSuccessListener(linked -> {
-                        WriteBatch b = db.batch();
-                        putEdit(b, teamId, taskId, linked, e.title, e.phase, e.estHours, e.priority, e.dueDate, e.detail);
-                        b.set(taskEditLogs(teamId).document(), logOf(task, e, taskId, uid, "승인"));
-                        Notice n = newNotice(teamId, "수정승인", e.requesterUid, e.title + " 수정이 승인됐어요", uid, taskId);
-                        b.set(notices(teamId).document(n.noticeId), n);
-                        b.commit()
-                                .addOnSuccessListener(v -> cb.onResult(null))
-                                .addOnFailureListener(x -> cb.onError(asRepo(x)));
-                    }).addOnFailureListener(x -> cb.onError(asRepo(x)));
-                }).addOnFailureListener(x -> cb.onError(asRepo(x)));
+        slots(teamId).whereEqualTo("taskId", taskId).get().addOnSuccessListener(linked -> {
+            DocumentReference reqRef = taskEdits(teamId).document(taskId), taskRef = tasks(teamId).document(taskId);
+            DocumentReference teamRef = team(teamId), logRef = taskEditLogs(teamId).document(), noticeRef = notices(teamId).document();
+            db.runTransaction((Transaction.Function<Integer>) tx -> {
+                DocumentSnapshot req = tx.get(reqRef);
+                DocumentSnapshot team = tx.get(teamRef);
+                DocumentSnapshot task = tx.get(taskRef);
+                TaskEdit e = req.exists() ? req.toObject(TaskEdit.class) : null;
+                if (e == null) return TX_STALE;
+                if (!uid.equals(leaderOf(team))) return TX_REFUSED;
+                if (!task.exists()) {
+                    tx.delete(reqRef);   // 그 사이 업무가 없어졌으면 요청만 치운다
+                    return TX_MISSING;
+                }
+                String body;
+                if (e.isRelease()) {
+                    // 되돌리기 요청을 승인하면 업무가 주인 없는 업무로 돌아간다 (v1.7)
+                    String t0 = task.getString("title");
+                    tx.update(taskRef, "assigneeUid", "", "status", "대기", "confirmed", false);
+                    body = (t0 == null ? "업무" : t0) + " 되돌리기가 승인됐어요";
+                } else {
+                    // 요청에 난이도가 담겨 있고 지금과 다르면, 팀장이 승인한 값이므로 바로 확정한다 (v1.8)
+                    Integer d = FirestoreRepo.cleanDifficulty(e.difficulty);
+                    Map<String, Object> diff = d != null && !d.equals(difficultyOf(task))
+                            ? difficultyFields(d, true, e.requesterUid) : null;
+                    tx.update(taskRef, editFields(e.title, e.phase, e.estHours, e.priority, e.dueDate, e.detail, diff));
+                    for (DocumentSnapshot sl : linked.getDocuments()) tx.update(sl.getReference(), "title", e.title);
+                    body = e.title + " 수정이 승인됐어요";
+                }
+                tx.delete(reqRef);
+                tx.set(logRef, logOf(task, e, taskId, uid, "승인"));
+                Notice n = newNotice(teamId, "수정승인", e.requesterUid, body, uid, taskId);
+                n.noticeId = noticeRef.getId();
+                tx.set(noticeRef, n);
+                return TX_OK;
+            }).addOnSuccessListener(code -> {
+                if (code == TX_OK) { cb.onResult(null); return; }
+                cb.onError(new RepoException(code == TX_STALE ? R.string.err_edit_missing
+                        : code == TX_REFUSED ? R.string.err_edit_needs_leader : R.string.err_task_missing));
             }).addOnFailureListener(x -> cb.onError(asRepo(x)));
         }).addOnFailureListener(x -> cb.onError(asRepo(x)));
     }
@@ -705,6 +759,79 @@ final class RealBackend {
                 }).addOnFailureListener(x -> cb.onError(asRepo(x)));
             }).addOnFailureListener(x -> cb.onError(asRepo(x)));
         }).addOnFailureListener(x -> cb.onError(asRepo(x)));
+    }
+
+    // ───────────────────────── 기여도 양식 · 난이도 승인 (v1.8) ─────────────────────────
+
+    /**
+     * 팀장인지 · 화면이 읽은 양식이 아직 그대로인지 확인하고, 양식과 "양식변경" 소식을 트랜잭션 하나로 쓴다.
+     * 확인과 쓰기 사이에 팀장이 바뀌거나 다른 기기가 양식을 바꿔도 낡은 값이 덮어쓰지 않는다.
+     */
+    @SuppressWarnings("unchecked")
+    void updateCreditForm(String teamId, List<String> fields, long expectedRevision, String uid, RepoCallback<Void> cb) {
+        DocumentReference teamRef = team(teamId);
+        Notice n = newNotice(teamId, "양식변경", "", FirestoreRepo.creditFormBody(fields), uid, "");
+        db.runTransaction((Transaction.Function<Integer>) tx -> {
+            DocumentSnapshot team = tx.get(teamRef);
+            if (!team.exists()) return TX_MISSING;
+            if (!uid.equals(leaderOf(team))) return TX_REFUSED;
+            Long rev = team.getLong("creditFormRevision");
+            long current = rev == null ? 0 : rev;
+            if (current != expectedRevision) return TX_STALE;
+            Object raw = team.get("creditFields");
+            if (FirestoreRepo.sameCreditForm(raw instanceof List ? (List<String>) raw : null, fields)) return TX_SAME;
+            tx.update(teamRef, "creditFields", fields, "creditFormRevision", current + 1);
+            tx.set(notices(teamId).document(n.noticeId), n);
+            return TX_OK;
+        }).addOnSuccessListener(code -> {
+            if (code == TX_OK || code == TX_SAME) { cb.onResult(null); return; }
+            cb.onError(new RepoException(code == TX_MISSING ? R.string.err_project_missing
+                    : code == TX_REFUSED ? R.string.err_form_needs_leader : R.string.err_form_stale));
+        }).addOnFailureListener(e -> cb.onError(asRepo(e)));
+    }
+
+    /**
+     * 팀장이 기다리는 난이도를 승인(그 값으로 확정)하거나 거절("중"으로 확정)한다.
+     * 팀장 확인 · 아직 기다리는 중인지 확인 · 업무 고치기 · 기록 · 소식을 트랜잭션 하나로 묶어,
+     * seen 은 팀장이 카드에서 본 난이도 — 두 번 누르거나 그 사이 난이도가 다른 값으로 바뀌었으면 처리하지 않는다.
+     */
+    void decideDifficulty(String teamId, String taskId, int seen, boolean approve, String uid, RepoCallback<Void> cb) {
+        DocumentReference teamRef = team(teamId), taskRef = tasks(teamId).document(taskId);
+        DocumentReference logRef = taskEditLogs(teamId).document();
+        DocumentReference noticeRef = notices(teamId).document();
+        db.runTransaction((Transaction.Function<Integer>) tx -> {
+            DocumentSnapshot team = tx.get(teamRef);
+            DocumentSnapshot task = tx.get(taskRef);
+            if (!uid.equals(leaderOf(team))) return TX_REFUSED;
+            if (!task.exists()) return TX_MISSING;
+            Integer asked = difficultyOf(task);
+            if (asked == null || asked != seen || Boolean.TRUE.equals(task.getBoolean("difficultyApproved"))) return TX_STALE;
+            tx.update(taskRef, "difficulty", approve ? asked : Task.DIFFICULTY_MID, "difficultyApproved", true);
+            String title = task.getString("title");
+            String who = task.getString("difficultyByUid");
+            Timestamp now = Timestamp.now();
+            TaskEditLog l = new TaskEditLog();
+            l.taskId = taskId;
+            l.taskTitle = title == null ? "" : title;
+            l.requesterUid = who == null ? "" : who;
+            l.deciderUid = uid;
+            l.result = approve ? "승인" : "거절";
+            l.changes = FirestoreRepo.difficultyLogText(asked, approve);
+            l.requestedAt = now;
+            l.decidedAt = now;
+            tx.set(logRef, l);
+            if (who != null && !who.isEmpty() && !who.equals(uid)) {
+                Notice n = newNotice(teamId, approve ? "수정승인" : "수정거절", who,
+                        FirestoreRepo.difficultyDecidedBody(title, asked, approve), uid, taskId);
+                n.noticeId = noticeRef.getId();
+                tx.set(noticeRef, n);
+            }
+            return TX_OK;
+        }).addOnSuccessListener(code -> {
+            if (code == TX_OK) { cb.onResult(null); return; }
+            cb.onError(new RepoException(code == TX_REFUSED ? R.string.err_edit_needs_leader
+                    : code == TX_MISSING ? R.string.err_task_missing : R.string.err_difficulty_missing));
+        }).addOnFailureListener(e -> cb.onError(asRepo(e)));
     }
 
     void loadSlots(String teamId, List<String> phaseOrder, RepoCallback<List<Slot>> cb) {

@@ -286,7 +286,7 @@ public class FirestoreRepo {
     }
 
     public void createTask(String teamId, Task task, RepoCallback<Task> cb) {
-        if (real != null) { real.createTask(teamId, task, cb); return; }
+        if (real != null) { real.createTask(teamId, task, currentUid(), cb); return; }
         TeamBox box = teams.get(teamId);
         if (box == null) { fail(cb, R.string.err_project_missing); return; }
         Task t = newTask(box, task.title, task.phase, task.estHours,
@@ -294,6 +294,15 @@ public class FirestoreRepo {
         t.assigneeUid = task.assigneeUid == null ? "" : task.assigneeUid;
         t.dueDate = task.dueDate;
         t.detail = task.detail;
+        t.createdByUid = currentUid;
+        // 난이도는 팀장이 만든 업무만 바로 확정된다. 나머지는 팀장 승인을 기다리고 그동안 "중"으로 센다 (v1.8)
+        String leader = nz(box.team.leaderUid);
+        t.difficulty = cleanDifficulty(task.difficulty);
+        t.difficultyApproved = t.difficulty != null && currentUid.equals(leader);
+        if (t.difficulty != null) t.difficultyByUid = currentUid;
+        if (t.difficulty != null && !t.difficultyApproved && !leader.isEmpty()) {
+            notice(box, "수정요청", leader, difficultyAskBody(t.title, t.difficulty)).refId = t.taskId;
+        }
         // 만들기와 제출이 한 흐름이 되도록 빈 칸을 "미배치"로 함께 만든다 (v1.3)
         newSlot(box, t.title, "", countUnplaced(box)).taskId = t.taskId;
         ok(cb, t);
@@ -348,6 +357,19 @@ public class FirestoreRepo {
         if (t == null) { fail(cb, R.string.err_task_missing); return; }
         if (!t.assigneeUid.isEmpty() && !currentUid.equals(box.team.leaderUid)) { fail(cb, R.string.err_edit_needs_leader); return; }
         applyEdit(box, t, edited.title, edited.phase, edited.estHours, edited.priority, edited.dueDate, edited.detail);
+        // 난이도 — null 이면 건드리지 않는다. 팀장이 적으면 바로 확정, 팀원이 바꾸면 다시 승인을 기다린다 (v1.8)
+        Integer d = cleanDifficulty(edited.difficulty);
+        String leader = nz(box.team.leaderUid);
+        if (d != null && currentUid.equals(leader)) {
+            t.difficulty = d;
+            t.difficultyApproved = true;
+            t.difficultyByUid = currentUid;
+        } else if (d != null && !d.equals(t.difficulty)) {
+            t.difficulty = d;
+            t.difficultyApproved = false;
+            t.difficultyByUid = currentUid;
+            if (!leader.isEmpty()) notice(box, "수정요청", leader, difficultyAskBody(t.title, d)).refId = t.taskId;
+        }
         box.taskEdits.remove(t.taskId);   // 팀장이 직접 고쳤으면 기다리던 요청은 뜻이 없다
         ok(cb, null);
     }
@@ -393,6 +415,13 @@ public class FirestoreRepo {
             notice(box, "수정승인", e.requesterUid, t.title + " 되돌리기가 승인됐어요").refId = taskId;
         } else {
             applyEdit(box, t, e.title, e.phase, e.estHours, e.priority, e.dueDate, e.detail);
+            // 요청에 난이도가 담겨 있고 지금과 다르면, 팀장이 승인한 값이므로 바로 확정한다 (v1.8)
+            Integer d = cleanDifficulty(e.difficulty);
+            if (d != null && !d.equals(t.difficulty)) {
+                t.difficulty = d;
+                t.difficultyApproved = true;
+                t.difficultyByUid = e.requesterUid;
+            }
             notice(box, "수정승인", e.requesterUid, t.title + " 수정이 승인됐어요").refId = taskId;
         }
         ok(cb, null);
@@ -461,6 +490,72 @@ public class FirestoreRepo {
         ok(cb, null);
     }
 
+    // ───────────────────────── 기여도 양식 · 난이도 승인 (v1.8) ─────────────────────────
+
+    /**
+     * 팀장이 기여도 양식(업무에 적을 항목)을 바꾼다. fields 는 Team.FIELD_* 키 목록이고 빈 목록이면 모두 끈다.
+     * expectedRevision 은 화면이 읽었던 Team.creditFormRevision — 그 사이 양식이 바뀌었으면 저장하지 않고 오류를 준다.
+     * 바뀌면 팀 전체 소식("양식변경")이 대화에 올라온다. 지금과 같은 양식이면 아무것도 쓰지 않고 성공으로 끝난다.
+     * 점수는 저장하지 않는다 — 화면이 늘 지금 양식으로 다시 계산하므로 지난 업무도 바로 새 양식을 따른다.
+     */
+    public void updateCreditForm(String teamId, List<String> fields, long expectedRevision, RepoCallback<Void> cb) {
+        List<String> next = cleanCreditFields(fields);
+        if (real != null) {
+            real.updateCreditForm(teamId, next, expectedRevision, currentUid(), cb);
+            return;
+        }
+        TeamBox box = teams.get(teamId);
+        if (box == null) { fail(cb, R.string.err_project_missing); return; }
+        if (!currentUid.equals(box.team.leaderUid)) { fail(cb, R.string.err_form_needs_leader); return; }
+        if (box.team.creditFormRevision != expectedRevision) { fail(cb, R.string.err_form_stale); return; }
+        if (sameCreditForm(box.team.creditFields, next)) { ok(cb, null); return; }
+        box.team.creditFields = next;
+        box.team.creditFormRevision++;
+        notice(box, "양식변경", "", creditFormBody(next));
+        ok(cb, null);
+    }
+
+    /**
+     * 팀장이 승인을 기다리는 난이도를 승인한다. 그때부터 적힌 난이도로 점수를 센다 (v1.8).
+     * seenDifficulty 는 팀장이 화면에서 본 값 — 그 사이 다른 값으로 바뀌었으면 처리하지 않고 오류를 준다
+     */
+    public void approveDifficulty(String teamId, String taskId, int seenDifficulty, RepoCallback<Void> cb) {
+        decideDifficulty(teamId, taskId, seenDifficulty, true, cb);
+    }
+
+    /** 팀장이 거절한다. 난이도는 "중"으로 확정된다 — 다른 값이 맞으면 팀장이 업무를 직접 고친다 (v1.8) */
+    public void rejectDifficulty(String teamId, String taskId, int seenDifficulty, RepoCallback<Void> cb) {
+        decideDifficulty(teamId, taskId, seenDifficulty, false, cb);
+    }
+
+    private void decideDifficulty(String teamId, String taskId, int seen, boolean approve, RepoCallback<Void> cb) {
+        if (real != null) { real.decideDifficulty(teamId, taskId, seen, approve, currentUid(), cb); return; }
+        TeamBox box = teams.get(teamId);
+        Task t = box == null ? null : box.tasks.get(taskId);
+        if (t == null) { fail(cb, R.string.err_task_missing); return; }
+        if (!currentUid.equals(box.team.leaderUid)) { fail(cb, R.string.err_edit_needs_leader); return; }
+        Integer asked = cleanDifficulty(t.difficulty);
+        if (asked == null || asked != seen || t.difficultyApproved) { fail(cb, R.string.err_difficulty_missing); return; }
+        t.difficulty = approve ? asked : Task.DIFFICULTY_MID;
+        t.difficultyApproved = true;
+        String who = nz(t.difficultyByUid);
+        TaskEditLog l = new TaskEditLog();
+        l.logId = id();
+        l.taskId = t.taskId;
+        l.taskTitle = t.title;
+        l.requesterUid = who;
+        l.deciderUid = currentUid;
+        l.result = approve ? "승인" : "거절";
+        l.changes = difficultyLogText(asked, approve);
+        l.decidedAt = Timestamp.now();
+        l.requestedAt = l.decidedAt;
+        box.taskEditLogs.add(l);
+        if (!who.isEmpty() && !who.equals(currentUid)) {
+            notice(box, approve ? "수정승인" : "수정거절", who, difficultyDecidedBody(t.title, asked, approve)).refId = taskId;
+        }
+        ok(cb, null);
+    }
+
     // ───────────────────────── 나의 업무노트 (v1.7) ─────────────────────────
 
     private final Map<String, com.kookmin.happyproject.model.WorkNote> fakeNotes = new HashMap<>();
@@ -488,7 +583,7 @@ public class FirestoreRepo {
         l.requesterUid = e.requesterUid;
         l.deciderUid = currentUid;
         l.result = result;
-        l.changes = editSummary(t.title, t.phase, t.estHours, t.priority, t.dueDate, t.detail, e);
+        l.changes = editSummary(t.title, t.phase, t.estHours, t.priority, t.dueDate, t.detail, t.difficulty, e);
         l.requestedAt = e.createdAt;
         l.decidedAt = Timestamp.now();
         return l;
@@ -499,6 +594,12 @@ public class FirestoreRepo {
      * 화면(요청 카드)과 기록이 같은 글을 쓰도록 한곳에 둔다.
      */
     public static String editSummary(String title, String phase, int estHours, String priority, Timestamp dueDate, String detail, TaskEdit e) {
+        // 난이도를 모르는 옛 호출. 난이도 줄은 적지 않는다
+        return editSummary(title, phase, estHours, priority, dueDate, detail, e.difficulty, e);
+    }
+
+    /** 위와 같되 업무의 지금 난이도도 견준다. 요청에 난이도가 없으면(null) 난이도 줄은 적지 않는다 (v1.8) */
+    public static String editSummary(String title, String phase, int estHours, String priority, Timestamp dueDate, String detail, Integer difficulty, TaskEdit e) {
         if (e.isRelease()) return "되돌리기 요청 — 승인하면 주인 없는 업무로 돌아가요";
         List<String> lines = new ArrayList<>();
         if (!nz(title).equals(nz(e.title))) lines.add("이름: " + nz(title) + " → " + nz(e.title));
@@ -508,6 +609,10 @@ public class FirestoreRepo {
         String oldDue = dueText(dueDate), newDue = dueText(e.dueDate);
         if (!oldDue.equals(newDue)) lines.add("마감: " + oldDue + " → " + newDue);
         if (!nz(detail).equals(nz(e.detail))) lines.add("내용: " + (nz(detail).isEmpty() ? "없음" : nz(detail)) + " → " + (nz(e.detail).isEmpty() ? "없음" : nz(e.detail)));
+        Integer newDifficulty = cleanDifficulty(e.difficulty);
+        if (newDifficulty != null && !newDifficulty.equals(cleanDifficulty(difficulty))) {
+            lines.add("난이도: " + difficultyName(difficulty) + " → " + difficultyName(newDifficulty));
+        }
         if (lines.isEmpty()) return "바뀐 내용이 없어요";
         StringBuilder sb = new StringBuilder();
         for (String l : lines) {
@@ -524,6 +629,57 @@ public class FirestoreRepo {
 
     private static String nz(String s) {
         return s == null ? "" : s;
+    }
+
+    /** 1 · 2 · 3 만 난이도다. 그 밖의 값과 null 은 빈 값(null)으로 본다 (v1.8) */
+    static Integer cleanDifficulty(Integer d) {
+        return d != null && d >= Task.DIFFICULTY_LOW && d <= Task.DIFFICULTY_HIGH ? d : null;
+    }
+
+    // 소식 · 기록에 저장되는 글이라 strings.xml 이 아니라 여기서 만든다 (editSummary 와 같은 까닭)
+    static String difficultyName(Integer d) {
+        Integer c = cleanDifficulty(d);
+        if (c == null) return "없음";
+        return c == Task.DIFFICULTY_LOW ? "하" : c == Task.DIFFICULTY_HIGH ? "상" : "중";
+    }
+
+    static String difficultyAskBody(String title, Integer d) {
+        return nz(title) + " 난이도(" + difficultyName(d) + ") 승인을 기다려요";
+    }
+
+    static String difficultyDecidedBody(String title, Integer asked, boolean approved) {
+        return nz(title) + (approved
+                ? " 난이도(" + difficultyName(asked) + ")가 승인됐어요"
+                : " 난이도(" + difficultyName(asked) + ") 요청이 거절돼 중으로 정해졌어요");
+    }
+
+    static String difficultyLogText(Integer asked, boolean approved) {
+        return approved ? "난이도: " + difficultyName(asked) + " 승인"
+                : "난이도: " + difficultyName(asked) + " → 중 (거절)";
+    }
+
+    /** 아는 항목 키만, 늘 같은 순서로 남긴다. 화면이 순서를 달리 보내도 저장 값이 같게 */
+    static List<String> cleanCreditFields(List<String> fields) {
+        List<String> out = new ArrayList<>();
+        for (String f : Team.CREDIT_FIELDS) if (fields != null && fields.contains(f)) out.add(f);
+        return out;
+    }
+
+    /** current 가 null 이면 아직 양식을 정하지 않은 팀 — 네 항목이 모두 켜진 것으로 견준다 */
+    static boolean sameCreditForm(List<String> current, List<String> next) {
+        for (String f : Team.CREDIT_FIELDS) {
+            if ((current == null || current.contains(f)) != next.contains(f)) return false;
+        }
+        return true;
+    }
+
+    static String creditFormBody(List<String> fields) {
+        List<String> names = new ArrayList<>();
+        if (fields.contains(Team.FIELD_HOURS)) names.add("예상 시간");
+        if (fields.contains(Team.FIELD_PRIORITY)) names.add("우선순위");
+        if (fields.contains(Team.FIELD_DUE)) names.add("마감");
+        if (fields.contains(Team.FIELD_DIFFICULTY)) names.add("난이도");
+        return "기여도 양식이 바뀌었어요. 지금 항목: " + (names.isEmpty() ? "없음" : android.text.TextUtils.join(" · ", names));
     }
 
     // 업무 이름이 바뀌면 문서 탭의 칸 이름도 따라 바꾼다. 안 그러면 같은 업무가 두 이름으로 보인다

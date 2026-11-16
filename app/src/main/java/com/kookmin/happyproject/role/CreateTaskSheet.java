@@ -61,6 +61,27 @@ class CreateTaskSheet {
             R.string.role_priority_high, R.string.role_priority_normal, R.string.role_priority_low};
     private static final int[] PRIORITY_DOTS = {R.color.request, R.color.sub, R.color.muted};   // F-27
 
+    // Task.difficulty 에 저장하는 값과 화면 글자 (v1.8)
+    private static final int[] DIFFICULTY_VALUES = {Task.DIFFICULTY_LOW, Task.DIFFICULTY_MID, Task.DIFFICULTY_HIGH};
+    private static final int[] DIFFICULTY_LABELS = {
+            R.string.role_difficulty_low, R.string.role_difficulty_mid, R.string.role_difficulty_high};
+
+    /** 난이도 값의 화면 글자. 빈 값이면 "없음" */
+    static String difficultyLabel(Context c, Integer value) {
+        for (int i = 0; i < DIFFICULTY_VALUES.length; i++) {
+            if (value != null && value == DIFFICULTY_VALUES[i]) return c.getString(DIFFICULTY_LABELS[i]);
+        }
+        return c.getString(R.string.role_difficulty_none);
+    }
+
+    /** 업무 줄의 아랫글 뒤에 난이도를 붙인다. 난이도 항목이 꺼졌거나 적지 않은 업무는 그대로 둔다 (v1.8) */
+    static String withDifficulty(Context c, String base, Task t, Team form) {
+        Integer d = CreditScore.written(t);
+        if (d == null || !CreditScore.difficultyOn(form)) return base;
+        return c.getString(CreditScore.pending(t) ? R.string.role_task_meta_pending : R.string.role_task_meta_difficulty,
+                base, difficultyLabel(c, d));
+    }
+
     private final Context c;
     private final String teamId;
     private final Listener listener;
@@ -75,8 +96,9 @@ class CreateTaskSheet {
 
     private EditText etTaskTitle;
     private EditText etTaskDetail;   // 업무 내용 (v1.7)
-    private LinearLayout llPhases, llPriority, llAssignee;
-    private TextView tvHours, tvDue;
+    private LinearLayout llPhases, llPriority, llAssignee, llDifficulty;
+    private TextView tvHours, tvDue, tvDifficultyHelp;
+    private View sheet;
     private Button btnCreate;
 
     // 저장소가 돌려준 Team.phases 를 그대로 고치면 저장소 안의 목록이 바뀐다. 복사본을 쓴다
@@ -87,6 +109,11 @@ class CreateTaskSheet {
     private Timestamp dueDate = null;
     private String assigneeUid = "";                    // "" = [미정] (F-28)
     private boolean creating;
+    // 난이도 (v1.8). null = 고르지 않음(빈 값). 고른 칩을 다시 누르면 빈 값으로 돌아간다
+    private Integer difficulty = null;
+    // 팀장이 정한 기여도 양식. 팀을 읽은 뒤에 채워지고, 그 전에는 네 항목 칸을 숨겨 둔다 (v1.8)
+    private Team form;
+    private final List<TextView> difficultyChips = new ArrayList<>();
 
     private final List<TextView> priorityChips = new ArrayList<>();
     private TextView chipUnassigned;
@@ -118,6 +145,7 @@ class CreateTaskSheet {
     void show() {
         View v = LayoutInflater.from(c).inflate(R.layout.sheet_create_task, null);
         dialog.setContentView(v);
+        sheet = v;
         // 입력 칸이 많아 처음부터 다 펼친다. 반만 올라오면 [만들기] 가 안 보인다
         dialog.getBehavior().setState(BottomSheetBehavior.STATE_EXPANDED);
         dialog.getBehavior().setSkipCollapsed(true);
@@ -129,6 +157,8 @@ class CreateTaskSheet {
         llAssignee = v.findViewById(R.id.llAssignee);
         tvHours = v.findViewById(R.id.tvHours);
         tvDue = v.findViewById(R.id.tvDue);
+        llDifficulty = v.findViewById(R.id.llDifficulty);
+        tvDifficultyHelp = v.findViewById(R.id.tvDifficultyHelp);
         btnCreate = v.findViewById(R.id.btnCreate);
 
         etTaskTitle.addTextChangedListener(new TextWatcher() {
@@ -150,6 +180,7 @@ class CreateTaskSheet {
             if (editing.detail != null) etTaskDetail.setText(editing.detail);
             setHours(Math.max(MIN_HOURS, Math.min(MAX_HOURS, editing.estHours)));
             if (editing.priority != null) priority = editing.priority;
+            difficulty = CreditScore.written(editing);
             dueDate = editing.dueDate;
             if (dueDate != null) tvDue.setText(DateFormat.format(c.getString(R.string.date_format_md), dueDate.toDate()));
             v.findViewById(R.id.tvAssigneeLabel).setVisibility(View.GONE);
@@ -158,6 +189,7 @@ class CreateTaskSheet {
         }
 
         buildPriorityChips();
+        buildDifficultyChips();
         tvDue.setOnClickListener(x -> pickDueDate());
         btnCreate.setOnClickListener(x -> { if (editing != null) save(); else create(); });
         updateCreateEnabled();
@@ -174,6 +206,8 @@ class CreateTaskSheet {
             @Override
             public void onResult(Team team) {
                 if (!dialog.isShowing()) return;
+                form = team;
+                applyForm();
                 phases.clear();
                 if (team.phases != null) phases.addAll(team.phases);
                 selectedPhase = phases.isEmpty() ? "" : phases.get(0);   // 처음 값 = 첫째 단계
@@ -248,6 +282,64 @@ class CreateTaskSheet {
                 if (dialog.isShowing()) toast(c.getString(R.string.role_err_add_phase));
             }
         });
+    }
+
+    // ───────────────────────── 기여도 양식 (v1.8) ─────────────────────────
+
+    private boolean on(String field) {
+        return Team.fieldOn(form, field);
+    }
+
+    // 팀장이 켠 항목의 칸만 보인다. 꺼진 항목은 만들 때 빈 값으로, 고칠 때는 업무에 있던 값 그대로 보낸다
+    private void applyForm() {
+        show(on(Team.FIELD_HOURS), R.id.tvHoursLabel, R.id.llHoursRow);
+        show(on(Team.FIELD_PRIORITY), R.id.tvPriorityLabel, R.id.llPriority);
+        show(on(Team.FIELD_DUE), R.id.tvDueLabel, R.id.tvDue);
+        show(on(Team.FIELD_DIFFICULTY), R.id.tvDifficultyLabel, R.id.llDifficulty, R.id.tvDifficultyHelp);
+        refreshDifficulty();
+    }
+
+    private void show(boolean visible, int... ids) {
+        for (int id : ids) sheet.findViewById(id).setVisibility(visible ? View.VISIBLE : View.GONE);
+    }
+
+    // ───────────────────────── 난이도 (v1.8) ─────────────────────────
+
+    private void buildDifficultyChips() {
+        llDifficulty.removeAllViews();
+        difficultyChips.clear();
+        for (int i = 0; i < DIFFICULTY_VALUES.length; i++) {
+            int value = DIFFICULTY_VALUES[i];
+            TextView chip = chip(c.getString(DIFFICULTY_LABELS[i]));
+            chip.setOnClickListener(x -> {
+                // 고른 칩을 다시 누르면 빈 값으로 돌아간다. 다만 이미 난이도가 적힌 업무를 고칠 때는 막는다 —
+                // 저장소는 빈 값(null)을 "난이도는 그대로"로 읽어서, 풀린 것처럼 보이고 실제로는 안 바뀌기 때문이다
+                boolean canClear = editing == null || CreditScore.written(editing) == null;
+                if (difficulty != null && difficulty == value) {
+                    if (canClear) difficulty = null;
+                } else {
+                    difficulty = value;
+                }
+                refreshDifficulty();
+            });
+            difficultyChips.add(chip);
+            llDifficulty.addView(chip);
+        }
+        refreshDifficulty();
+    }
+
+    private void refreshDifficulty() {
+        for (int i = 0; i < difficultyChips.size(); i++) {
+            difficultyChips.get(i).setSelected(difficulty != null && difficulty == DIFFICULTY_VALUES[i]);
+        }
+        // 누가 저장하느냐에 따라 바로 확정되는지 승인을 기다리는지가 달라서, 저장하기 전에 알려 준다
+        boolean leader = form != null && FirestoreRepo.get().currentUid().equals(form.leaderUid);
+        Integer was = editing == null ? null : CreditScore.written(editing);
+        if (!leader && editing != null && CreditScore.pending(editing) && was.equals(difficulty)) {
+            tvDifficultyHelp.setText(c.getString(R.string.role_difficulty_help_pending, difficultyLabel(c, was)));
+        } else {
+            tvDifficultyHelp.setText(leader ? R.string.role_difficulty_help_leader : R.string.role_difficulty_help_member);
+        }
     }
 
     // ───────────────────────── 예상 시간 (F-26) ─────────────────────────
@@ -389,10 +481,13 @@ class CreateTaskSheet {
         Task t = new Task();
         t.title = etTaskTitle.getText().toString().trim();
         t.phase = selectedPhase;
-        t.estHours = hours;
-        t.priority = priority;
+        // 양식에서 꺼진 항목은 빈 값으로 만든다 — 나중에 항목이 켜지면 맡은 사람이 값을 채운다 (v1.8).
+        // 우선순위만은 null 을 주면 저장소가 "보통"으로 채운다 (다른 화면이 값이 있다고 보고 쓴다)
+        t.estHours = on(Team.FIELD_HOURS) ? hours : 0;
+        t.priority = on(Team.FIELD_PRIORITY) ? priority : null;
         t.assigneeUid = assigneeUid;
-        t.dueDate = dueDate;                 // 안 골랐으면 null (F-29)
+        t.dueDate = on(Team.FIELD_DUE) ? dueDate : null;   // 안 골랐으면 null (F-29)
+        t.difficulty = on(Team.FIELD_DIFFICULTY) ? difficulty : null;
         t.detail = detailText();
         t.dependsOn = new ArrayList<>();     // 연결(S-10)을 안 만들어서 늘 빈 목록
         // taskId · status 는 저장소가 채운다. 담당이 있어도 "대기" 로 생긴다 (Q-8)
@@ -454,14 +549,22 @@ class CreateTaskSheet {
             }
         };
 
+        // 양식에서 꺼져 칸이 안 보이는 항목은 업무에 있던 값을 그대로 보낸다. 안 그러면 보이지도 않는 값이 바뀐다 (v1.8)
+        int newHours = on(Team.FIELD_HOURS) ? hours : editing.estHours;
+        String newPriority = on(Team.FIELD_PRIORITY) ? priority : editing.priority;
+        Timestamp newDue = on(Team.FIELD_DUE) ? dueDate : editing.dueDate;
+        // 난이도는 null 이면 저장소가 건드리지 않는다
+        Integer newDifficulty = on(Team.FIELD_DIFFICULTY) ? difficulty : null;
+
         if (needsApproval) {
             TaskEdit e = new TaskEdit();
             e.taskId = editing.taskId;
             e.title = title;
             e.phase = selectedPhase;
-            e.estHours = hours;
-            e.priority = priority;
-            e.dueDate = dueDate;
+            e.estHours = newHours;
+            e.priority = newPriority;
+            e.dueDate = newDue;
+            e.difficulty = newDifficulty;
             e.detail = detailText();
             e.kind = TaskEdit.KIND_EDIT;
             // requesterUid · createdAt 은 저장소가 채운다
@@ -471,9 +574,10 @@ class CreateTaskSheet {
             t.taskId = editing.taskId;
             t.title = title;
             t.phase = selectedPhase;
-            t.estHours = hours;
-            t.priority = priority;
-            t.dueDate = dueDate;
+            t.estHours = newHours;
+            t.priority = newPriority;
+            t.dueDate = newDue;
+            t.difficulty = newDifficulty;
             t.detail = detailText();
             // 담당 · 상태 · 연결은 저장소가 건드리지 않는다
             FirestoreRepo.get().updateTask(teamId, t, done);

@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="delay_back">←</string>
+    <string name="delay_task_tag_format">%1$s · %2$s</string>
+    <string name="delay_task_sub_format">%1$s · Responsable %2$s · Hasta %3$s</string>
+    <string name="delay_due_none">Sin plazo</string>
+    <string name="delay_q_when">¿Para cuándo puedes terminar?</string>
+    <string name="delay_now_due_format">El plazo actual es %1$s</string>
+    <string name="delay_chip_format">%1$s\n%2$s</string>
+    <string name="delay_chip_selected_format">%1$s\n%2$s · +%3$d días</string>
+    <string name="delay_chip_day">d</string>
+    <string name="delay_chip_week">EEE</string>
+    <string name="delay_q_reason">Elige un motivo (opcional)</string>
+    <string name="delay_reason_exam">otras pruebas de materias</string>
+    <string name="delay_reason_job">Trabajo a tiempo parcial·Actividades externas</string>
+    <string name="delay_reason_personal">circunstancias personales</string>
+    <string name="delay_reason_wait">Espera el trabajo por delante</string>
+    <string name="delay_reason_note">🔒 No hace falta dar detalles</string>
+    <string name="delay_q_scope">¿A quién avisamos?</string>
+    <string name="delay_scope_team">Todo el equipo</string>
+    <string name="delay_scope_leader">Solo al líder del equipo</string>
+    <string name="delay_btn_send">Enviar solicitud de cambio</string>
+    <string name="delay_btn_send_no_reason">Enviar solo fecha, sin motivo</string>
+    <string name="delay_sending">Enviando…</string>
+    <string name="delay_need_date">Elige un nuevo plazo</string>
+    <string name="delay_need_later">Elige una fecha posterior al plazo actual</string>
+    <string name="delay_no_leader_ask">Aún no hay líder del equipo. ¿Enviar a todo el equipo?</string>
+    <string name="delay_btn_to_team">Enviar a todo el equipo</string>
+    <string name="delay_btn_cancel">Cancelar</string>
+    <string name="delay_sent">Solicitud de cambio enviada</string>
+    <string name="delay_not_found">No se encontró la tarea. Selecciónala de nuevo en Inicio</string>
+    <string name="delay_no_due">Esta tarea no tiene plazo. Elige otra en Inicio</string>
+    <string name="delay_btn_home">Ir a Inicio</string>
+    <string name="delay_read_error">No se pudieron cargar las tareas</string>
+    <string name="delay_dday_format">D-%1$d</string>
+    <string name="delay_dday_today">D-day</string>
+    <string name="delay_dday_over">D+%1$d</string>
+</resources>

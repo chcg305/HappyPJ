@@ -84,7 +84,17 @@
             android:layout_marginTop="20dp"
             android:background="@color/border" />
 
-        <!-- (다음 작업) 구역 — 언어 : 여기에 더한다 -->
+        <TextView
+            android:id="@+id/tvAppLanguage"
+            style="@style/Text.Body"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:minHeight="@dimen/button_height"
+            android:gravity="center_vertical"
+            android:layout_marginTop="@dimen/card_gap"
+            android:background="?attr/selectableItemBackground"
+            android:clickable="true"
+            android:focusable="true" />
 
         <!-- 구역 — 내 계정 -->
         <TextView

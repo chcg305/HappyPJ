@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="delay_back">←</string>
+    <string name="delay_task_tag_format">%1$s · %2$s</string>
+    <string name="delay_task_sub_format">%1$s · %2$s · үшін тағайындалды %3$s</string>
+    <string name="delay_due_none">Мерзімі жоқ</string>
+    <string name="delay_q_when">Сіз қашан аяқтай аласыз?</string>
+    <string name="delay_now_due_format">Ағымдағы мерзім - %1$s</string>
+    <string name="delay_chip_format">%1$s\n%2$s</string>
+    <string name="delay_chip_selected_format">%1$s\n%2$s · + %3$d күндер</string>
+    <string name="delay_chip_day">d</string>
+    <string name="delay_chip_week">E</string>
+    <string name="delay_q_reason">Себебін таңдаңыз (міндетті емес)</string>
+    <string name="delay_reason_exam">басқа пәндік тесттер</string>
+    <string name="delay_reason_job">Толық емес жұмыс ·Сыртқы әрекеттер</string>
+    <string name="delay_reason_personal">жеке жағдайлар</string>
+    <string name="delay_reason_wait">Алдағы жұмысты күтіңіз</string>
+    <string name="delay_reason_note">🔒 Мәліметтерді бөлісудің қажеті жоқ</string>
+    <string name="delay_q_scope">Кімге хабарлау керек?</string>
+    <string name="delay_scope_team">Бүкіл команда</string>
+    <string name="delay_scope_leader">Тек топ жетекшісі</string>
+    <string name="delay_btn_send">Мерзімді өзгерту туралы өтінішті жіберіңіз</string>
+    <string name="delay_btn_send_no_reason">Себепсіз күнді ғана жіберіңіз</string>
+    <string name="delay_sending">Жіберілуде…</string>
+    <string name="delay_need_date">Жаңа мерзім таңдаңыз</string>
+    <string name="delay_need_later">Ағымдағы мерзімнен кейінгі күнді таңдаңыз</string>
+    <string name="delay_no_leader_ask">Әзірге топ жетекшісі жоқ. Бүкіл командаға жіберу керек пе?</string>
+    <string name="delay_btn_to_team">Бүкіл командаға жіберіңіз</string>
+    <string name="delay_btn_cancel">Бас тарту</string>
+    <string name="delay_sent">Мерзімді өзгерту туралы сұрау жіберілді</string>
+    <string name="delay_not_found">Бұл тапсырманы табу мүмкін емес. Оны Басты бет ішінде қайта таңдаңыз</string>
+    <string name="delay_no_due">Бұл тапсырманың мерзімі жоқ. Басты бет бойынша басқа тапсырманы таңдаңыз</string>
+    <string name="delay_btn_home">Басты бет бетіне өтіңіз</string>
+    <string name="delay_read_error">Тапсырманы жүктеу мүмкін болмады</string>
+    <string name="delay_dday_format">D-%1$d</string>
+    <string name="delay_dday_today">D-day</string>
+    <string name="delay_dday_over">D+%1$d</string>
+</resources>

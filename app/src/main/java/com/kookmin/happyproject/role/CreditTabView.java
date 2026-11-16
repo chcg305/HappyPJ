@@ -10,6 +10,7 @@ import androidx.core.content.ContextCompat;
 import androidx.fragment.app.Fragment;
 
 import com.kookmin.happyproject.R;
+import com.kookmin.happyproject.ui.DisplayText;
 import com.kookmin.happyproject.data.FirestoreRepo;
 import com.kookmin.happyproject.data.RepoCallback;
 import com.kookmin.happyproject.model.Member;
@@ -247,7 +248,7 @@ class CreditTabView extends RoleTabView {
         boolean doing = "진행".equals(t.status);
         TextView tag = row.findViewById(R.id.tvCreditTaskStatus);
         // 상태 값("완료" · "진행" · "대기")은 계약이 정한 글자라 그대로 보인다. 비어 있는 옛 업무만 대기로 적는다
-        tag.setText(t.status == null || t.status.isEmpty() ? ctx().getString(R.string.credit_status_waiting) : t.status);
+        tag.setText(t.status == null || t.status.isEmpty() ? ctx().getString(R.string.credit_status_waiting) : DisplayText.status(ctx(), t.status));
         tag.setBackgroundResource(done ? R.drawable.bg_tag_done : doing ? R.drawable.bg_tag_primary : R.drawable.bg_tag_muted);
         tag.setTextColor(ContextCompat.getColor(ctx(), done ? R.color.done : doing ? R.color.primary : R.color.sub));
         TextView title = row.findViewById(R.id.tvCreditTaskTitle);

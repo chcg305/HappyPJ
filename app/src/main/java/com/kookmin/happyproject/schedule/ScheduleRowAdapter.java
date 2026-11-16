@@ -12,6 +12,7 @@ import androidx.core.content.ContextCompat;
 import androidx.recyclerview.widget.RecyclerView;
 
 import com.kookmin.happyproject.R;
+import com.kookmin.happyproject.ui.DisplayText;
 import com.kookmin.happyproject.model.Member;
 import com.kookmin.happyproject.model.Task;
 
@@ -69,7 +70,7 @@ public class ScheduleRowAdapter extends RecyclerView.Adapter<ScheduleRowAdapter.
 
     /** "11월 9일 (월)" — 요일은 한국어로 고정 */
     static String dueLong(Context c, Task t) {
-        return new SimpleDateFormat(c.getString(R.string.schedule_due_long), Locale.KOREAN).format(t.dueDate.toDate());
+        return new SimpleDateFormat(c.getString(R.string.schedule_due_long), c.getResources().getConfiguration().getLocales().get(0)).format(t.dueDate.toDate());
     }
 
     /** 스타일은 실행 중에 바꿀 수 없어서 Tag.* 와 같은 바탕 · 글자색을 직접 고른다 (UI 규격 9.2) */
@@ -79,11 +80,11 @@ public class ScheduleRowAdapter extends RecyclerView.Adapter<ScheduleRowAdapter.
             tag.setBackgroundResource(R.drawable.bg_tag_late);
             tag.setTextColor(ContextCompat.getColor(c, R.color.late));
         } else if ("진행".equals(t.status)) {
-            tag.setText(t.status);
+            tag.setText(DisplayText.status(c, t.status));
             tag.setBackgroundResource(R.drawable.bg_tag_primary);
             tag.setTextColor(ContextCompat.getColor(c, R.color.primary));
         } else {
-            tag.setText(t.status);
+            tag.setText(DisplayText.status(c, t.status));
             tag.setBackgroundResource(R.drawable.bg_tag_muted);
             tag.setTextColor(ContextCompat.getColor(c, R.color.sub));
         }
@@ -109,7 +110,7 @@ public class ScheduleRowAdapter extends RecyclerView.Adapter<ScheduleRowAdapter.
         holder.tvDay.setText(DateFormat.format("d", t.dueDate.toDate()));
         holder.tvDay.setTextColor(dateColor);
         // 기기 언어가 영어여도 앱 글과 맞게 한국어 요일을 쓴다
-        holder.tvDow.setText(new SimpleDateFormat("E", Locale.KOREAN).format(t.dueDate.toDate()));
+        holder.tvDow.setText(new SimpleDateFormat("E", c.getResources().getConfiguration().getLocales().get(0)).format(t.dueDate.toDate()));
 
         String who = t.assigneeUid == null || t.assigneeUid.isEmpty() ? null : names.get(t.assigneeUid);
         if (who == null) who = c.getString(R.string.schedule_no_assignee);

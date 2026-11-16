@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="delay_back">←</string>
+    <string name="delay_task_tag_format">%1$s · %2$s</string>
+    <string name="delay_task_sub_format">%1$s · Ditangani %2$s · Tenggat %3$s</string>
+    <string name="delay_due_none">Tanpa batas waktu</string>
+    <string name="delay_q_when">Kapan Anda bisa selesai?</string>
+    <string name="delay_now_due_format">Tenggat saat ini %1$s</string>
+    <string name="delay_chip_format">%1$s\n%2$s</string>
+    <string name="delay_chip_selected_format">%1$s\n%2$s · +%3$d hari</string>
+    <string name="delay_chip_day">d</string>
+    <string name="delay_chip_week">EEE</string>
+    <string name="delay_q_reason">Pilih alasan (opsional)</string>
+    <string name="delay_reason_exam">tes mata pelajaran lainnya</string>
+    <string name="delay_reason_job">Pekerjaan paruh waktu·EKegiatan eksternal</string>
+    <string name="delay_reason_personal">keadaan pribadi</string>
+    <string name="delay_reason_wait">Tunggu pekerjaan selanjutnya</string>
+    <string name="delay_reason_note">🔒 Tidak perlu menjelaskan detail</string>
+    <string name="delay_q_scope">Siapa yang perlu diberi tahu?</string>
+    <string name="delay_scope_team">Seluruh tim</string>
+    <string name="delay_scope_leader">Ketua tim saja</string>
+    <string name="delay_btn_send">Kirim permintaan perubahan</string>
+    <string name="delay_btn_send_no_reason">Kirim tanggal saja, tanpa alasan</string>
+    <string name="delay_sending">Mengirim…</string>
+    <string name="delay_need_date">Pilih tenggat baru</string>
+    <string name="delay_need_later">Pilih tanggal setelah tenggat saat ini</string>
+    <string name="delay_no_leader_ask">Belum ada ketua tim. Kirim ke seluruh tim?</string>
+    <string name="delay_btn_to_team">Kirim ke seluruh tim</string>
+    <string name="delay_btn_cancel">Batal</string>
+    <string name="delay_sent">Permintaan perubahan dikirim</string>
+    <string name="delay_not_found">Tugas tidak ditemukan. Pilih lagi di Beranda</string>
+    <string name="delay_no_due">Tugas ini tanpa tenggat. Pilih tugas lain di Beranda</string>
+    <string name="delay_btn_home">Ke Beranda</string>
+    <string name="delay_read_error">Tugas tidak dapat dimuat</string>
+    <string name="delay_dday_format">D-%1$d</string>
+    <string name="delay_dday_today">D-day</string>
+    <string name="delay_dday_over">D+%1$d</string>
+</resources>

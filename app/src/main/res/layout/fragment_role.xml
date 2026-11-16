@@ -38,6 +38,14 @@
                 android:textColor="@color/sub" />
         </LinearLayout>
 
+        <!-- 긴 번역도 제목이 단어 중간에서 꺾이지 않게 동작 줄과 나눈다 -->
+        <TextView
+            style="@style/Text.ScreenTitle"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="@dimen/card_gap"
+            android:text="@string/role_title" />
+
         <!-- 제목 + 팀장에게만 보이는 [♚ 팀장 메뉴] 알약 (v1.6). 기다리는 수정 요청 수를 빨간 숫자로 붙인다.
              그 오른쪽에 모든 팀원에게 보이는 설정 · 알림이 온다 -->
         <LinearLayout
@@ -47,12 +55,10 @@
             android:gravity="center_vertical"
             android:orientation="horizontal">
 
-            <TextView
-                style="@style/Text.ScreenTitle"
+            <Space
                 android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:text="@string/role_title" />
+                android:layout_height="@dimen/card_stroke"
+                android:layout_weight="1" />
 
             <LinearLayout
                 android:id="@+id/llLeaderMenu"

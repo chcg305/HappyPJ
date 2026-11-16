@@ -24,7 +24,7 @@ import com.kookmin.happyproject.ui.Ui;
 
 import java.util.List;
 
-// 담당: 아이게림 — 할당 탭. 세그 4개: 업무(S-08) · 업무량(S-09) · 진행(S-09b) · 역할(S-05, v1.5 팀장 투표 대신)
+// 담당: 아이게림 — 할당 탭. 세그 3개: 업무(S-08) · 역할(S-05, v1.5 팀장 투표 대신) · 크레딧(v1.7, 업무량 · 진행을 합쳐 대신)
 public class RoleFragment extends Fragment {
 
     /** 세그 화면 하나. 열 때 · 탭으로 돌아올 때 다시 읽는다 (E-8) */
@@ -32,10 +32,10 @@ public class RoleFragment extends Fragment {
         void load();
     }
 
+    // 세그: 업무 · 역할 · 크레딧 (v1.7 — 업무량 · 진행은 크레딧 하나로 합쳤다)
     private static final int SEG_SPLIT = 0;
-    private static final int SEG_WORKLOAD = 1;
-    private static final int SEG_PROGRESS = 2;
-    private static final int SEG_ROLES = 3;
+    private static final int SEG_ROLES = 1;
+    private static final int SEG_CREDIT = 2;
 
     private TextView tvProjectName;
     private TextView[] segs;
@@ -63,9 +63,8 @@ public class RoleFragment extends Fragment {
         flRoleContent = view.findViewById(R.id.flRoleContent);
         segs = new TextView[]{
                 view.findViewById(R.id.tvSegSplit),
-                view.findViewById(R.id.tvSegWorkload),
-                view.findViewById(R.id.tvSegProgress),
-                view.findViewById(R.id.tvSegLeader)
+                view.findViewById(R.id.tvSegLeader),
+                view.findViewById(R.id.tvSegCredit)
         };
         for (int i = 0; i < segs.length; i++) {
             final int seg = i;
@@ -160,8 +159,7 @@ public class RoleFragment extends Fragment {
 
         // 세그를 바꾸면 새로 그린다. 나누기의 NEW 표시도 함께 지워진다 (F-05)
         flRoleContent.removeAllViews();
-        if (seg == SEG_WORKLOAD) tab = new WorkloadTabView(this, flRoleContent);
-        else if (seg == SEG_PROGRESS) tab = new ProgressTabView(this, flRoleContent);
+        if (seg == SEG_CREDIT) tab = new CreditTabView(this, flRoleContent);
         else if (seg == SEG_ROLES) tab = new RolesTabView(this, flRoleContent);
         else tab = new SplitTabView(this, flRoleContent);
         tab.load();

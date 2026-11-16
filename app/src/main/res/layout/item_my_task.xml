@@ -46,6 +46,15 @@
                 android:text="@string/role_priority_high_mark"
                 android:textColor="@color/request"
                 android:visibility="gone" />
+
+            <TextView
+                android:id="@+id/tvConfirmed"
+                style="@style/Tag.Done"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="6dp"
+                android:text="@string/role_tag_confirmed"
+                android:visibility="gone" />
         </LinearLayout>
 
         <TextView
@@ -54,6 +63,18 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="4dp" />
+
+        <!-- 업무 내용 한 줄 요약 (v1.7) -->
+        <TextView
+            android:id="@+id/tvDetail"
+            style="@style/Text.Caption"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="2dp"
+            android:ellipsize="end"
+            android:maxLines="2"
+            android:textColor="@color/ink"
+            android:visibility="gone" />
 
         <!-- [수정] 과 "수정 요청 중" 표시 (v1.6) -->
         <LinearLayout

@@ -28,6 +28,7 @@
         <activity android:name=".delay.DelayRequestActivity" />
         <activity android:name=".home.NoticeActivity" />
         <activity android:name=".home.ProjectSettingsActivity" />
+        <activity android:name=".role.WorkNoteActivity" />
 
     </application>
 </manifest>

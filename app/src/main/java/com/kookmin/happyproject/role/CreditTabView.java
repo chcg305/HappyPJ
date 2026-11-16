@@ -1,0 +1,171 @@
+package com.kookmin.happyproject.role;
+
+import android.view.LayoutInflater;
+import android.view.View;
+import android.view.ViewGroup;
+import android.widget.LinearLayout;
+import android.widget.TextView;
+
+import androidx.core.content.ContextCompat;
+import androidx.fragment.app.Fragment;
+
+import com.kookmin.happyproject.R;
+import com.kookmin.happyproject.data.FirestoreRepo;
+import com.kookmin.happyproject.data.RepoCallback;
+import com.kookmin.happyproject.model.Member;
+import com.kookmin.happyproject.model.Task;
+import com.kookmin.happyproject.ui.Ui;
+
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+
+/**
+ * 크레딧 세그 (v1.7, 11/16). 업무량 · 진행 세그를 하나로 합쳐 대신한다.
+ * 사람마다 지금까지 끝낸 업무를 건수 · 시간 · 지분(도넛)으로 보여 줘, 누가 얼마나 기여했는지 한눈에 보이게 한다.
+ *
+ * 지분 = 끝낸("완료") 업무의 예상 시간 합계의 비율. 예상 시간이 0 이면 1시간으로 센다.
+ * 도넛 그래프 안에 팀이 끝낸 업무 수와 시간을 적고, 사람마다 끝낸 건수와 시간을 아래에 적는다.
+ * 순위표처럼 보이되 낙인이 되지 않게, 글은 사실만 적는다. 읽기만 한다.
+ */
+class CreditTabView extends RoleTabView {
+
+    private final TextView tvCenterBig, tvCenterSub, tvSummary, tvShareNote;
+    private final DonutChartView donut;
+    private final LinearLayout llMembers;
+
+    CreditTabView(Fragment fragment, ViewGroup parent) {
+        super(fragment, parent, R.layout.view_role_credit);
+        tvCenterBig = root.findViewById(R.id.tvCreditCenterBig);
+        tvCenterSub = root.findViewById(R.id.tvCreditCenterSub);
+        tvSummary = root.findViewById(R.id.tvCreditSummary);
+        tvShareNote = root.findViewById(R.id.tvCreditShareNote);
+        donut = root.findViewById(R.id.donutCredit);
+        llMembers = root.findViewById(R.id.llCreditMembers);
+    }
+
+    @Override
+    protected void fetch() {
+        FirestoreRepo.get().loadMembers(teamId, new RepoCallback<List<Member>>() {
+            @Override
+            public void onResult(List<Member> members) {
+                if (!alive()) return;
+                FirestoreRepo.get().loadTasks(teamId, new RepoCallback<List<Task>>() {
+                    @Override
+                    public void onResult(List<Task> tasks) {
+                        if (!alive()) return;
+                        render(members, tasks);
+                        showContent();
+                    }
+
+                    @Override
+                    public void onError(Exception e) {
+                        if (alive()) showError(R.string.credit_err_load, true);
+                    }
+                });
+            }
+
+            @Override
+            public void onError(Exception e) {
+                if (alive()) showError(R.string.credit_err_load, true);
+            }
+        });
+    }
+
+    /** 한 사람의 숫자 */
+    private static class Row {
+        final Member member;
+        int hours, doneCount, ownedCount;   // hours: 끝낸 업무의 예상 시간 합계(0 이면 1로 센다)
+
+        Row(Member m) { member = m; }
+    }
+
+    private void render(List<Member> members, List<Task> tasks) {
+        Map<String, Row> byUid = new HashMap<>();
+        List<Row> rows = new ArrayList<>();
+        for (Member m : members) {
+            Row r = new Row(m);
+            byUid.put(m.uid, r);
+            rows.add(r);
+        }
+        int unassigned = 0, teamDone = 0;
+        for (Task t : tasks) {
+            String owner = t.assigneeUid == null ? "" : t.assigneeUid;
+            if (owner.isEmpty()) { unassigned++; continue; }
+            Row r = byUid.get(owner);
+            if (r == null) continue;               // 나간 사람의 업무는 센 곳이 없다
+            r.ownedCount++;
+            if ("완료".equals(t.status)) {
+                r.doneCount++;
+                r.hours += Math.max(1, t.estHours);   // 예상 시간 0 도 1시간으로 센다
+                teamDone++;
+            }
+        }
+
+        int totalHours = 0, max = 0;
+        for (Row r : rows) { totalHours += r.hours; max = Math.max(max, r.hours); }
+        // 많이 기여한 사람부터. 같으면 이름순으로 늘 같은 자리에 둔다
+        Collections.sort(rows, (a, b) -> a.hours != b.hours
+                ? Integer.compare(b.hours, a.hours)
+                : String.valueOf(a.member.name).compareTo(String.valueOf(b.member.name)));
+
+        tvSummary.setText(ctx().getString(R.string.credit_summary, unassigned));
+        // 도넛 가운데: 팀이 끝낸 업무 수와 시간
+        tvCenterBig.setText(ctx().getString(R.string.credit_center_count, teamDone));
+        tvCenterSub.setText(ctx().getString(R.string.credit_center_hours, totalHours));
+        renderShare(rows, totalHours);
+        renderMembers(rows, totalHours, max);
+    }
+
+    // 도넛: 사람마다 아바타 색 조각, 크기는 끝낸 시간의 비율(지분). 아직 아무도 끝내지 못했으면 빈 고리만 둔다
+    private void renderShare(List<Row> rows, int totalHours) {
+        float[] values = new float[rows.size()];
+        int[] colors = new int[rows.size()];
+        for (int i = 0; i < rows.size(); i++) {
+            values[i] = rows.get(i).hours;
+            colors[i] = sliceColor(i);
+        }
+        donut.setData(values, colors);
+        tvShareNote.setText(totalHours <= 0 ? ctx().getString(R.string.credit_share_empty) : "");
+        tvShareNote.setVisibility(totalHours <= 0 ? View.VISIBLE : View.GONE);
+    }
+
+    private void renderMembers(List<Row> rows, int totalHours, int max) {
+        llMembers.removeAllViews();
+        LayoutInflater inf = LayoutInflater.from(ctx());
+        for (int i = 0; i < rows.size(); i++) {
+            Row r = rows.get(i);
+            View v = inf.inflate(R.layout.item_credit_member, llMembers, false);
+            android.graphics.drawable.GradientDrawable dot = new android.graphics.drawable.GradientDrawable();
+            dot.setShape(android.graphics.drawable.GradientDrawable.OVAL);
+            dot.setColor(sliceColor(i));
+            v.findViewById(R.id.vCreditDot).setBackground(dot);
+            Ui.bindAvatar((TextView) v.findViewById(R.id.tvCreditAvatar), r.member);
+            ((TextView) v.findViewById(R.id.tvCreditName)).setText(markMe(r.member, nameOf(r.member)));
+            // 가장 많이 끝낸 사람에게만 붙인다. 아직 아무도 없으면(0) 붙이지 않는다
+            v.findViewById(R.id.tvCreditTop).setVisibility(max > 0 && r.hours == max ? View.VISIBLE : View.GONE);
+            int pct = totalHours == 0 ? 0 : Math.round(100f * r.hours / totalHours);
+            ((TextView) v.findViewById(R.id.tvCreditPoint)).setText(ctx().getString(R.string.credit_share_pct, pct));
+
+            TextView sub = v.findViewById(R.id.tvCreditSub);
+            if (r.ownedCount == 0) {
+                sub.setText(R.string.credit_none_owned);
+            } else {
+                sub.setText(ctx().getString(R.string.credit_sub, r.doneCount, r.hours, r.ownedCount));
+            }
+            llMembers.addView(v);
+        }
+    }
+
+    private static String nameOf(Member m) {
+        return m.name == null || m.name.isEmpty() ? "?" : m.name;
+    }
+
+    // 조각 색은 순서대로 따로 준다. 팀원 색(Member.color)은 모두 같을 수 있어서 조각을 구분하지 못한다
+    private int sliceColor(int index) {
+        int[] palette = {R.color.avatar_1, R.color.avatar_2, R.color.avatar_3, R.color.avatar_4, R.color.avatar_5};
+        return ContextCompat.getColor(ctx(), palette[index % palette.length]);
+    }
+}

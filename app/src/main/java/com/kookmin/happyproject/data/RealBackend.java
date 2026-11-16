@@ -368,6 +368,7 @@ final class RealBackend {
             t.assigneeUid = task.assigneeUid == null ? "" : task.assigneeUid;
             t.status = "대기";
             t.dueDate = task.dueDate;
+            t.detail = task.detail;
             t.dependsOn = new ArrayList<>();
             Slot s = new Slot();
             s.slotId = slots(teamId).document().getId();
@@ -387,7 +388,7 @@ final class RealBackend {
         }).addOnFailureListener(e -> cb.onError(asRepo(e)));
     }
 
-    private static final int TX_OK = 0, TX_MISSING = 1, TX_REFUSED = 2;
+    private static final int TX_OK = 0, TX_MISSING = 1, TX_REFUSED = 2, TX_CONFIRMED = 3;
 
     /**
      * 주인 없는 업무를 가져간다. 읽고 → 확인하고 → 쓰는 것을 트랜잭션 하나로 묶어,
@@ -416,11 +417,12 @@ final class RealBackend {
         db.runTransaction((Transaction.Function<Integer>) tx -> {
             DocumentSnapshot d = tx.get(ref);
             if (!d.exists() || !uid.equals(d.getString("assigneeUid"))) return TX_REFUSED;
+            if (Boolean.TRUE.equals(d.getBoolean("confirmed"))) return TX_CONFIRMED;   // 확정된 업무는 되돌릴 수 없다 (v1.7)
             tx.update(ref, "assigneeUid", "", "status", "대기");
             return TX_OK;
         }).addOnSuccessListener(code -> {
             if (code == TX_OK) cb.onResult(null);
-            else cb.onError(new RepoException(R.string.err_not_my_task));
+            else cb.onError(new RepoException(code == TX_CONFIRMED ? R.string.err_task_confirmed : R.string.err_not_my_task));
         }).addOnFailureListener(e -> cb.onError(asRepo(e)));
     }
 
@@ -451,7 +453,7 @@ final class RealBackend {
         l.deciderUid = deciderUid;
         l.result = result;
         l.changes = FirestoreRepo.editSummary(title, task.getString("phase"), hours == null ? 0 : hours.intValue(),
-                task.getString("priority"), task.getTimestamp("dueDate"), e);
+                task.getString("priority"), task.getTimestamp("dueDate"), task.getString("detail"), e);
         l.requestedAt = e.createdAt;
         l.decidedAt = Timestamp.now();
         return l;
@@ -482,7 +484,7 @@ final class RealBackend {
                 String owner = task.getString("assigneeUid");
                 String title = task.getString("title");
                 WriteBatch b = db.batch();
-                b.update(tasks(teamId).document(taskId), "assigneeUid", "", "status", "대기");
+                b.update(tasks(teamId).document(taskId), "assigneeUid", "", "status", "대기", "confirmed", false);
                 b.delete(taskEdits(teamId).document(taskId));
                 if (owner != null && !owner.isEmpty() && !owner.equals(uid)) {
                     Notice n = newNotice(teamId, "담당해제", owner, "팀장이 " + (title == null ? "업무" : title) + " 담당을 풀었어요", uid, taskId);
@@ -493,6 +495,51 @@ final class RealBackend {
                         .addOnFailureListener(e -> cb.onError(asRepo(e)));
             }).addOnFailureListener(e -> cb.onError(asRepo(e)));
         }).addOnFailureListener(e -> cb.onError(asRepo(e)));
+    }
+
+    /** 팀장만. 맡은 업무를 확정하거나 확정을 푼다. 확정되면 맡은 사람의 [되돌리기]가 서버에서도 막힌다 (v1.7) */
+    void confirmTask(String teamId, String taskId, boolean confirmed, String uid, RepoCallback<Void> cb) {
+        team(teamId).get().addOnSuccessListener(team -> {
+            if (!uid.equals(leaderOf(team))) { cb.onError(new RepoException(R.string.err_edit_needs_leader)); return; }
+            tasks(teamId).document(taskId).get().addOnSuccessListener(task -> {
+                if (!task.exists()) { cb.onError(new RepoException(R.string.err_task_missing)); return; }
+                String owner = task.getString("assigneeUid");
+                if (owner == null || owner.isEmpty()) { cb.onError(new RepoException(R.string.err_confirm_no_owner)); return; }
+                String title = task.getString("title");
+                WriteBatch b = db.batch();
+                b.update(tasks(teamId).document(taskId), "confirmed", confirmed);
+                if (confirmed && !owner.equals(uid)) {
+                    Notice n = newNotice(teamId, "업무확정", owner, "팀장이 " + (title == null ? "업무" : title) + "을(를) 확정했어요", uid, taskId);
+                    b.set(notices(teamId).document(n.noticeId), n);
+                }
+                b.commit()
+                        .addOnSuccessListener(v -> cb.onResult(null))
+                        .addOnFailureListener(e -> cb.onError(asRepo(e)));
+            }).addOnFailureListener(e -> cb.onError(asRepo(e)));
+        }).addOnFailureListener(e -> cb.onError(asRepo(e)));
+    }
+
+    // ───────────────────────── 나의 업무노트 (v1.7) ─────────────────────────
+
+    private DocumentReference noteRef(String teamId, String uid) {
+        return db.collection("teams").document(teamId).collection("notes").document(uid);
+    }
+
+    void loadMyNote(String teamId, String uid, RepoCallback<com.kookmin.happyproject.model.WorkNote> cb) {
+        noteRef(teamId, uid).get()
+                .addOnSuccessListener(d -> {
+                    com.kookmin.happyproject.model.WorkNote n = d.exists() ? d.toObject(com.kookmin.happyproject.model.WorkNote.class) : null;
+                    cb.onResult((n == null ? new com.kookmin.happyproject.model.WorkNote() : n).normalized());
+                })
+                .addOnFailureListener(e -> cb.onError(asRepo(e)));
+    }
+
+    void saveMyNote(String teamId, String uid, com.kookmin.happyproject.model.WorkNote note, RepoCallback<Void> cb) {
+        note.normalized();
+        note.updatedAt = Timestamp.now();
+        noteRef(teamId, uid).set(note)
+                .addOnSuccessListener(v -> cb.onResult(null))
+                .addOnFailureListener(e -> cb.onError(asRepo(e)));
     }
 
     private DocumentReference team(String teamId) {
@@ -509,9 +556,10 @@ final class RealBackend {
      * 업무 이름만 바뀌고 칸 이름이 옛 이름으로 남는 어긋남을 막는다.
      */
     private void putEdit(WriteBatch b, String teamId, String taskId, QuerySnapshot linkedSlots,
-                         String title, String phase, int estHours, String priority, Timestamp dueDate) {
+                         String title, String phase, int estHours, String priority, Timestamp dueDate, String detail) {
         Map<String, Object> f = new HashMap<>();
         f.put("title", title);
+        f.put("detail", detail);
         f.put("phase", phase);
         f.put("estHours", estHours);
         f.put("priority", priority == null ? "보통" : priority);
@@ -531,7 +579,7 @@ final class RealBackend {
                 if (owned && !uid.equals(leaderOf(team))) { cb.onError(new RepoException(R.string.err_edit_needs_leader)); return; }
                 slots(teamId).whereEqualTo("taskId", edited.taskId).get().addOnSuccessListener(linked -> {
                     WriteBatch b = db.batch();
-                    putEdit(b, teamId, edited.taskId, linked, edited.title, edited.phase, edited.estHours, edited.priority, edited.dueDate);
+                    putEdit(b, teamId, edited.taskId, linked, edited.title, edited.phase, edited.estHours, edited.priority, edited.dueDate, edited.detail);
                     b.commit()
                             .addOnSuccessListener(v -> cb.onResult(null))
                             .addOnFailureListener(e -> cb.onError(asRepo(e)));
@@ -556,7 +604,7 @@ final class RealBackend {
                     WriteBatch b = db.batch();
                     b.set(taskEdits(teamId).document(edit.taskId), edit);
                     Notice n = newNotice(teamId, "수정요청", leader,
-                            (name == null ? "누군가" : name) + "님이 " + (title == null ? "" : title) + " 수정을 요청했어요", uid, edit.taskId);
+                            (name == null ? "누군가" : name) + "님이 " + (title == null ? "" : title) + (edit.isRelease() ? " 되돌리기를 요청했어요" : " 수정을 요청했어요"), uid, edit.taskId);
                     b.set(notices(teamId).document(n.noticeId), n);
                     b.commit()
                             .addOnSuccessListener(v -> cb.onResult(null))
@@ -596,9 +644,23 @@ final class RealBackend {
                         cb.onError(new RepoException(R.string.err_task_missing));
                         return;
                     }
+                    if (e.isRelease()) {
+                        // 되돌리기 요청을 승인하면 업무가 주인 없는 업무로 돌아간다 (v1.7)
+                        WriteBatch b = db.batch();
+                        b.update(tasks(teamId).document(taskId), "assigneeUid", "", "status", "대기", "confirmed", false);
+                        b.delete(taskEdits(teamId).document(taskId));
+                        b.set(taskEditLogs(teamId).document(), logOf(task, e, taskId, uid, "승인"));
+                        String t0 = task.getString("title");
+                        Notice n = newNotice(teamId, "수정승인", e.requesterUid, (t0 == null ? "업무" : t0) + " 되돌리기가 승인됐어요", uid, taskId);
+                        b.set(notices(teamId).document(n.noticeId), n);
+                        b.commit()
+                                .addOnSuccessListener(v -> cb.onResult(null))
+                                .addOnFailureListener(x -> cb.onError(asRepo(x)));
+                        return;
+                    }
                     slots(teamId).whereEqualTo("taskId", taskId).get().addOnSuccessListener(linked -> {
                         WriteBatch b = db.batch();
-                        putEdit(b, teamId, taskId, linked, e.title, e.phase, e.estHours, e.priority, e.dueDate);
+                        putEdit(b, teamId, taskId, linked, e.title, e.phase, e.estHours, e.priority, e.dueDate, e.detail);
                         b.set(taskEditLogs(teamId).document(), logOf(task, e, taskId, uid, "승인"));
                         Notice n = newNotice(teamId, "수정승인", e.requesterUid, e.title + " 수정이 승인됐어요", uid, taskId);
                         b.set(notices(teamId).document(n.noticeId), n);

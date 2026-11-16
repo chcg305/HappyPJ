@@ -18,7 +18,7 @@
             android:paddingStart="@dimen/screen_margin"
             android:paddingTop="8dp"
             android:paddingEnd="@dimen/screen_margin"
-            android:paddingBottom="@dimen/screen_margin">
+            android:paddingBottom="96dp">
 
             <androidx.appcompat.widget.AppCompatButton
                 android:id="@+id/btnCreateTask"
@@ -92,6 +92,49 @@
                 android:visibility="gone" />
         </LinearLayout>
     </androidx.core.widget.NestedScrollView>
+
+    <!-- 나의 업무노트 — 맨 아래에 고정 (v1.7) -->
+    <LinearLayout
+        android:id="@+id/llWorkNote"
+        style="@style/Card"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_gravity="bottom"
+        android:layout_marginStart="@dimen/screen_margin"
+        android:layout_marginEnd="@dimen/screen_margin"
+        android:layout_marginBottom="12dp"
+        android:clickable="true"
+        android:focusable="true"
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
+
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:orientation="vertical">
+
+            <TextView
+                style="@style/Text.CardTitle"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="@string/note_open_title" />
+
+            <TextView
+                style="@style/Text.Caption"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="2dp"
+                android:text="@string/note_open_sub" />
+        </LinearLayout>
+
+        <TextView
+            style="@style/Text.CardTitle"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="›"
+            android:textColor="@color/muted" />
+    </LinearLayout>
 
     <ProgressBar
         android:id="@+id/progressSplit"

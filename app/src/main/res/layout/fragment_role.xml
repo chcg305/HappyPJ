@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- 역할 탭 (v2 「③ 역할」).  담당 : 아이게림
-     위: 프로젝트 이름 + 제목 + 세그 4개 / 아래: 고른 세그의 화면이 flRoleContent 에 들어간다 -->
+     위: 프로젝트 이름 + 제목 + 세그 3개(업무 · 역할 · 크레딧) / 아래: 고른 세그의 화면이 flRoleContent 에 들어간다 -->
 <LinearLayout
     xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
@@ -113,30 +113,6 @@
                 android:text="@string/role_seg_split" />
 
             <TextView
-                android:id="@+id/tvSegWorkload"
-                style="@style/Text.Body"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:background="@drawable/bg_segment_item"
-                android:gravity="center"
-                android:paddingTop="8dp"
-                android:paddingBottom="8dp"
-                android:text="@string/role_seg_workload" />
-
-            <TextView
-                android:id="@+id/tvSegProgress"
-                style="@style/Text.Body"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:background="@drawable/bg_segment_item"
-                android:gravity="center"
-                android:paddingTop="8dp"
-                android:paddingBottom="8dp"
-                android:text="@string/role_seg_progress" />
-
-            <TextView
                 android:id="@+id/tvSegLeader"
                 style="@style/Text.Body"
                 android:layout_width="0dp"
@@ -147,6 +123,18 @@
                 android:paddingTop="8dp"
                 android:paddingBottom="8dp"
                 android:text="@string/role_seg_leader" />
+
+            <TextView
+                android:id="@+id/tvSegCredit"
+                style="@style/Text.Body"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:background="@drawable/bg_segment_item"
+                android:gravity="center"
+                android:paddingTop="8dp"
+                android:paddingBottom="8dp"
+                android:text="@string/role_seg_credit" />
         </LinearLayout>
     </LinearLayout>
 

@@ -74,6 +74,7 @@ class CreateTaskSheet {
     private final Runnable onSaved;
 
     private EditText etTaskTitle;
+    private EditText etTaskDetail;   // 업무 내용 (v1.7)
     private LinearLayout llPhases, llPriority, llAssignee;
     private TextView tvHours, tvDue;
     private Button btnCreate;
@@ -122,6 +123,7 @@ class CreateTaskSheet {
         dialog.getBehavior().setSkipCollapsed(true);
 
         etTaskTitle = v.findViewById(R.id.etTaskTitle);
+        etTaskDetail = v.findViewById(R.id.etTaskDetail);
         llPhases = v.findViewById(R.id.llPhases);
         llPriority = v.findViewById(R.id.llPriority);
         llAssignee = v.findViewById(R.id.llAssignee);
@@ -145,6 +147,7 @@ class CreateTaskSheet {
                     needsApproval ? R.string.role_edit_request_title : R.string.role_edit_sheet_title);
             ((TextView) v.findViewById(R.id.tvCreateHelp)).setText(editHelp);
             etTaskTitle.setText(editing.title);
+            if (editing.detail != null) etTaskDetail.setText(editing.detail);
             setHours(Math.max(MIN_HOURS, Math.min(MAX_HOURS, editing.estHours)));
             if (editing.priority != null) priority = editing.priority;
             dueDate = editing.dueDate;
@@ -371,6 +374,12 @@ class CreateTaskSheet {
 
     // ───────────────────────── 만들기 (F-23, F-29 ~ F-31) ─────────────────────────
 
+    /** 업무 내용. 비었으면 null — 안 적은 업무와 같게 저장한다 */
+    private String detailText() {
+        String d = etTaskDetail.getText().toString().trim();
+        return d.isEmpty() ? null : d;
+    }
+
     private void updateCreateEnabled() {
         boolean hasTitle = !etTaskTitle.getText().toString().trim().isEmpty();   // F-23 공백만은 안 된다
         btnCreate.setEnabled(!creating && hasTitle && !selectedPhase.isEmpty());
@@ -384,6 +393,7 @@ class CreateTaskSheet {
         t.priority = priority;
         t.assigneeUid = assigneeUid;
         t.dueDate = dueDate;                 // 안 골랐으면 null (F-29)
+        t.detail = detailText();
         t.dependsOn = new ArrayList<>();     // 연결(S-10)을 안 만들어서 늘 빈 목록
         // taskId · status 는 저장소가 채운다. 담당이 있어도 "대기" 로 생긴다 (Q-8)
 
@@ -452,6 +462,8 @@ class CreateTaskSheet {
             e.estHours = hours;
             e.priority = priority;
             e.dueDate = dueDate;
+            e.detail = detailText();
+            e.kind = TaskEdit.KIND_EDIT;
             // requesterUid · createdAt 은 저장소가 채운다
             FirestoreRepo.get().requestTaskEdit(teamId, e, done);
         } else {
@@ -462,6 +474,7 @@ class CreateTaskSheet {
             t.estHours = hours;
             t.priority = priority;
             t.dueDate = dueDate;
+            t.detail = detailText();
             // 담당 · 상태 · 연결은 저장소가 건드리지 않는다
             FirestoreRepo.get().updateTask(teamId, t, done);
         }

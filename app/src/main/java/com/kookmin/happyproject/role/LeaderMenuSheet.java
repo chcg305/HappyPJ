@@ -213,9 +213,10 @@ class LeaderMenuSheet {
             if (t == null) continue;
             View card = LayoutInflater.from(c).inflate(R.layout.item_task_edit, ll, false);
             ((TextView) card.findViewById(R.id.tvEditTitle)).setText(
-                    c.getString(R.string.role_edit_card_title, name(byUid, e.requesterUid), t.title));
+                    c.getString(e.isRelease() ? R.string.role_release_card_title : R.string.role_edit_card_title,
+                            name(byUid, e.requesterUid), t.title));
             ((TextView) card.findViewById(R.id.tvEditChanges)).setText(
-                    FirestoreRepo.editSummary(t.title, t.phase, t.estHours, t.priority, t.dueDate, e));
+                    FirestoreRepo.editSummary(t.title, t.phase, t.estHours, t.priority, t.dueDate, t.detail, e));
             Button approve = card.findViewById(R.id.btnApprove);
             Button reject = card.findViewById(R.id.btnReject);
             approve.setEnabled(!busy);
@@ -259,6 +260,16 @@ class LeaderMenuSheet {
                     changed = true;
                     load();
                 }).show();
+            });
+            // 업무 확정 — 확정하면 맡은 사람이 [되돌리기]를 못 하고 수정 요청으로만 바꾼다 (v1.7)
+            TextView tag = r.findViewById(R.id.tvRowTag);
+            tag.setVisibility(t.confirmed ? View.VISIBLE : View.GONE);
+            tag.setText(R.string.leader_tag_confirmed);
+            TextView confirm = r.findViewById(R.id.tvRowAction3);
+            confirm.setVisibility(View.VISIBLE);
+            confirm.setText(t.confirmed ? R.string.leader_btn_unconfirm : R.string.leader_btn_confirm);
+            confirm.setOnClickListener(x -> {
+                if (begin()) FirestoreRepo.get().confirmTask(teamId, t.taskId, !t.confirmed, after());
             });
             TextView free = r.findViewById(R.id.tvRowAction2);
             free.setVisibility(View.VISIBLE);

@@ -96,6 +96,7 @@ class SplitTabView implements RoleFragment.Tab {
             @Override public void onToggleDone(Task task) { toggleDone(task); }
             @Override public void onRelease(Task task)    { release(task); }
             @Override public void onEdit(Task task)       { edit(task, true); }
+            @Override public void onRequestChange(Task task) { requestChange(task); }
         });
         // 두 목록은 바깥 NestedScrollView 하나가 스크롤한다. 목록이 세로 끌기를 먼저 가져가면 화면이 안 움직여서 막는다
         rvUnassigned.setLayoutManager(noScrollLayout(c));
@@ -107,6 +108,9 @@ class SplitTabView implements RoleFragment.Tab {
 
         btnRetry.setOnClickListener(v -> load());
         root.findViewById(R.id.btnCreateTask).setOnClickListener(v -> openCreateSheet());   // F-12
+        // 나의 업무노트 — 새 화면에서 체크리스트와 메모를 적는다 (v1.7)
+        root.findViewById(R.id.llWorkNote).setOnClickListener(v ->
+                fragment.startActivity(new android.content.Intent(fragment.requireContext(), WorkNoteActivity.class)));
     }
 
     private static LinearLayoutManager noScrollLayout(Context c) {
@@ -192,7 +196,8 @@ class SplitTabView implements RoleFragment.Tab {
                 View row = inf.inflate(R.layout.item_task_edit, llEdits, false);
                 String name = names.get(e.requesterUid);
                 ((TextView) row.findViewById(R.id.tvEditTitle)).setText(
-                        c.getString(R.string.role_edit_card_title, name == null ? "" : name, t.title));
+                        c.getString(e.isRelease() ? R.string.role_release_card_title : R.string.role_edit_card_title,
+                                name == null ? "" : name, t.title));
                 ((TextView) row.findViewById(R.id.tvEditChanges)).setText(changes(c, t, e));
                 Button btnApprove = row.findViewById(R.id.btnApprove);
                 Button btnReject = row.findViewById(R.id.btnReject);
@@ -217,6 +222,7 @@ class SplitTabView implements RoleFragment.Tab {
     }
 
     private static String changes(Context c, Task t, TaskEdit e) {
+        if (e.isRelease()) return c.getString(R.string.role_edit_change_release);
         List<String> lines = new ArrayList<>();
         if (!same(t.title, e.title)) lines.add(c.getString(R.string.role_edit_change_title, nz(t.title), nz(e.title)));
         if (!same(t.phase, e.phase)) lines.add(c.getString(R.string.role_edit_change_phase, nz(t.phase), nz(e.phase)));
@@ -224,6 +230,11 @@ class SplitTabView implements RoleFragment.Tab {
         if (!same(t.priority, e.priority)) lines.add(c.getString(R.string.role_edit_change_priority, nz(t.priority), nz(e.priority)));
         String oldDue = due(c, t.dueDate), newDue = due(c, e.dueDate);
         if (!oldDue.equals(newDue)) lines.add(c.getString(R.string.role_edit_change_due, oldDue, newDue));
+        if (!same(t.detail, e.detail)) {
+            lines.add(c.getString(R.string.role_edit_change_detail,
+                    nz(t.detail).isEmpty() ? c.getString(R.string.role_due_none) : t.detail,
+                    nz(e.detail).isEmpty() ? c.getString(R.string.role_due_none) : e.detail));
+        }
         if (lines.isEmpty()) return c.getString(R.string.role_edit_no_change);
         StringBuilder sb = new StringBuilder();
         for (String l : lines) {
@@ -270,7 +281,7 @@ class SplitTabView implements RoleFragment.Tab {
         tvMineHeader.setText(c.getString(R.string.role_mine_header, mine.size()));
 
         unassignedAdapter.setItems(unassigned, newTaskId);
-        mineAdapter.setItems(mine, pending);
+        mineAdapter.setItems(mine, pending, iAmLeader);
 
         // F-04 빈 상태
         tvUnassignedEmpty.setVisibility(unassigned.isEmpty() ? View.VISIBLE : View.GONE);
@@ -302,6 +313,55 @@ class SplitTabView implements RoleFragment.Tab {
         new CreateTaskSheet(fragment.requireContext(), teamId, task, needsApproval, help, () -> {
             if (fragment.isAdded()) load();
         }).show();
+    }
+
+    // 확정된 내 업무 — 정보 수정 · 되돌리기 중 하나를 골라 팀장에게 요청한다 (v1.7)
+    private void requestChange(Task task) {
+        if (teamId.isEmpty()) return;
+        Context c = fragment.requireContext();
+        new androidx.appcompat.app.AlertDialog.Builder(c)
+                .setTitle(c.getString(R.string.role_change_choose_title, task.title))
+                .setMessage(R.string.role_change_choose_message)
+                .setPositiveButton(R.string.role_change_edit, (d, w) -> edit(task, true))   // 정보를 다시 적어 팀장 승인을 받는다
+                .setNegativeButton(R.string.role_change_release, (d, w) -> askReleaseRequest(task))
+                .setNeutralButton(R.string.role_btn_cancel, null)
+                .show();
+    }
+
+    private void askReleaseRequest(Task task) {
+        Context c = fragment.requireContext();
+        new androidx.appcompat.app.AlertDialog.Builder(c)
+                .setTitle(R.string.role_release_confirm_title)
+                .setMessage(c.getString(R.string.role_release_confirm_message, task.title))
+                .setPositiveButton(R.string.role_btn_edit_request, (d, w) -> {
+                    TaskEdit e = new TaskEdit();
+                    e.taskId = task.taskId;
+                    // 승인되기 전에는 업무가 그대로라서, 지금 값을 그대로 담아 둔다
+                    e.title = task.title;
+                    e.phase = task.phase;
+                    e.estHours = task.estHours;
+                    e.priority = task.priority;
+                    e.dueDate = task.dueDate;
+                    e.detail = task.detail;
+                    e.kind = TaskEdit.KIND_RELEASE;
+                    setBusy(true);
+                    FirestoreRepo.get().requestTaskEdit(teamId, e, new RepoCallback<Void>() {
+                        @Override public void onResult(Void data) {
+                            if (!fragment.isAdded()) return;
+                            Toast.makeText(fragment.requireContext(), R.string.role_release_requested, Toast.LENGTH_SHORT).show();
+                            setBusy(false);
+                            load();
+                        }
+                        @Override public void onError(Exception ex) {
+                            if (!fragment.isAdded()) return;
+                            setBusy(false);
+                            Toast.makeText(fragment.requireContext(), Ui.errorText(fragment.requireContext(), ex), Toast.LENGTH_SHORT).show();
+                            load();
+                        }
+                    });
+                })
+                .setNegativeButton(R.string.role_btn_cancel, null)
+                .show();
     }
 
     // F-13 — 이 모듈에서 updateTaskStatus 를 부르는 유일한 곳. 체크를 풀면 "진행" 으로 (Q-8 ①)

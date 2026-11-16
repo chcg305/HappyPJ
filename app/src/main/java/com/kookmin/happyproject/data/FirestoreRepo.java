@@ -286,6 +286,7 @@ public class FirestoreRepo {
                 task.priority == null ? "보통" : task.priority);
         t.assigneeUid = task.assigneeUid == null ? "" : task.assigneeUid;
         t.dueDate = task.dueDate;
+        t.detail = task.detail;
         // 만들기와 제출이 한 흐름이 되도록 빈 칸을 "미배치"로 함께 만든다 (v1.3)
         newSlot(box, t.title, "", countUnplaced(box)).taskId = t.taskId;
         ok(cb, t);
@@ -306,6 +307,7 @@ public class FirestoreRepo {
         if (real != null) { real.releaseTask(teamId, taskId, uid, cb); return; }
         Task t = task(teamId, taskId);
         if (t == null || !uid.equals(t.assigneeUid)) { fail(cb, R.string.err_not_my_task); return; }
+        if (t.confirmed) { fail(cb, R.string.err_task_confirmed); return; }   // 확정된 업무는 되돌릴 수 없다 (v1.7)
         t.assigneeUid = "";
         t.status = "대기";
         ok(cb, null);
@@ -338,7 +340,7 @@ public class FirestoreRepo {
         Task t = box == null ? null : box.tasks.get(edited.taskId);
         if (t == null) { fail(cb, R.string.err_task_missing); return; }
         if (!t.assigneeUid.isEmpty() && !currentUid.equals(box.team.leaderUid)) { fail(cb, R.string.err_edit_needs_leader); return; }
-        applyEdit(box, t, edited.title, edited.phase, edited.estHours, edited.priority, edited.dueDate);
+        applyEdit(box, t, edited.title, edited.phase, edited.estHours, edited.priority, edited.dueDate, edited.detail);
         box.taskEdits.remove(t.taskId);   // 팀장이 직접 고쳤으면 기다리던 요청은 뜻이 없다
         ok(cb, null);
     }
@@ -355,7 +357,7 @@ public class FirestoreRepo {
         edit.requesterUid = currentUid;
         edit.createdAt = Timestamp.now();
         box.taskEdits.put(edit.taskId, edit);
-        notice(box, "수정요청", leader, nameOf(box, currentUid) + "님이 " + t.title + " 수정을 요청했어요").refId = edit.taskId;
+        notice(box, "수정요청", leader, nameOf(box, currentUid) + "님이 " + t.title + (edit.isRelease() ? " 되돌리기를 요청했어요" : " 수정을 요청했어요")).refId = edit.taskId;
         ok(cb, null);
     }
 
@@ -376,8 +378,16 @@ public class FirestoreRepo {
         box.taskEdits.remove(taskId);
         if (t == null) { fail(cb, R.string.err_task_missing); return; }
         box.taskEditLogs.add(logOf(t, e, "승인"));   // 고치기 전 값과 견줘야 해서 applyEdit 보다 먼저
-        applyEdit(box, t, e.title, e.phase, e.estHours, e.priority, e.dueDate);
-        notice(box, "수정승인", e.requesterUid, t.title + " 수정이 승인됐어요").refId = taskId;
+        if (e.isRelease()) {
+            // 되돌리기 요청을 승인하면 업무가 주인 없는 업무로 돌아간다 (v1.7)
+            t.assigneeUid = "";
+            t.status = "대기";
+            t.confirmed = false;
+            notice(box, "수정승인", e.requesterUid, t.title + " 되돌리기가 승인됐어요").refId = taskId;
+        } else {
+            applyEdit(box, t, e.title, e.phase, e.estHours, e.priority, e.dueDate, e.detail);
+            notice(box, "수정승인", e.requesterUid, t.title + " 수정이 승인됐어요").refId = taskId;
+        }
         ok(cb, null);
     }
 
@@ -421,10 +431,45 @@ public class FirestoreRepo {
         String owner = t.assigneeUid;
         t.assigneeUid = "";
         t.status = "대기";
+        t.confirmed = false;
         box.taskEdits.remove(taskId);
         if (!owner.isEmpty() && !owner.equals(currentUid)) {
             notice(box, "담당해제", owner, "팀장이 " + t.title + " 담당을 풀었어요").refId = taskId;
         }
+        ok(cb, null);
+    }
+
+    /**
+     * 팀장이 맡은 업무를 확정하거나(true) 확정을 푼다(false). 확정되면 맡은 사람이 [되돌리기]를 못 하고,
+     * 바꾸려면 수정 요청(정보수정 · 되돌리기)을 보내 팀장 승인을 받아야 한다 (v1.7)
+     */
+    public void confirmTask(String teamId, String taskId, boolean confirmed, RepoCallback<Void> cb) {
+        if (real != null) { real.confirmTask(teamId, taskId, confirmed, currentUid(), cb); return; }
+        TeamBox box = teams.get(teamId);
+        Task t = box == null ? null : box.tasks.get(taskId);
+        if (t == null) { fail(cb, R.string.err_task_missing); return; }
+        if (!currentUid.equals(box.team.leaderUid)) { fail(cb, R.string.err_edit_needs_leader); return; }
+        if (t.assigneeUid.isEmpty()) { fail(cb, R.string.err_confirm_no_owner); return; }
+        t.confirmed = confirmed;
+        ok(cb, null);
+    }
+
+    // ───────────────────────── 나의 업무노트 (v1.7) ─────────────────────────
+
+    private final Map<String, com.kookmin.happyproject.model.WorkNote> fakeNotes = new HashMap<>();
+
+    /** 내 업무노트를 읽는다. 아직 없으면 빈 노트를 준다 */
+    public void loadMyNote(String teamId, RepoCallback<com.kookmin.happyproject.model.WorkNote> cb) {
+        if (real != null) { real.loadMyNote(teamId, currentUid(), cb); return; }
+        com.kookmin.happyproject.model.WorkNote n = fakeNotes.get(teamId + "/" + currentUid);
+        ok(cb, (n == null ? new com.kookmin.happyproject.model.WorkNote() : n).normalized());
+    }
+
+    /** 내 업무노트를 통째로 저장한다 */
+    public void saveMyNote(String teamId, com.kookmin.happyproject.model.WorkNote note, RepoCallback<Void> cb) {
+        if (real != null) { real.saveMyNote(teamId, currentUid(), note, cb); return; }
+        note.updatedAt = Timestamp.now();
+        fakeNotes.put(teamId + "/" + currentUid, note);
         ok(cb, null);
     }
 
@@ -436,7 +481,7 @@ public class FirestoreRepo {
         l.requesterUid = e.requesterUid;
         l.deciderUid = currentUid;
         l.result = result;
-        l.changes = editSummary(t.title, t.phase, t.estHours, t.priority, t.dueDate, e);
+        l.changes = editSummary(t.title, t.phase, t.estHours, t.priority, t.dueDate, t.detail, e);
         l.requestedAt = e.createdAt;
         l.decidedAt = Timestamp.now();
         return l;
@@ -446,7 +491,8 @@ public class FirestoreRepo {
      * 지금 값과 요청한 값이 다른 칸만 "이름: A → B" 꼴로 한 줄씩 적는다. 기록에 저장되는 글이라 strings.xml 이 아니라 여기서 만든다.
      * 화면(요청 카드)과 기록이 같은 글을 쓰도록 한곳에 둔다.
      */
-    public static String editSummary(String title, String phase, int estHours, String priority, Timestamp dueDate, TaskEdit e) {
+    public static String editSummary(String title, String phase, int estHours, String priority, Timestamp dueDate, String detail, TaskEdit e) {
+        if (e.isRelease()) return "되돌리기 요청 — 승인하면 주인 없는 업무로 돌아가요";
         List<String> lines = new ArrayList<>();
         if (!nz(title).equals(nz(e.title))) lines.add("이름: " + nz(title) + " → " + nz(e.title));
         if (!nz(phase).equals(nz(e.phase))) lines.add("단계: " + nz(phase) + " → " + nz(e.phase));
@@ -454,6 +500,7 @@ public class FirestoreRepo {
         if (!nz(priority).equals(nz(e.priority))) lines.add("우선순위: " + nz(priority) + " → " + nz(e.priority));
         String oldDue = dueText(dueDate), newDue = dueText(e.dueDate);
         if (!oldDue.equals(newDue)) lines.add("마감: " + oldDue + " → " + newDue);
+        if (!nz(detail).equals(nz(e.detail))) lines.add("내용: " + (nz(detail).isEmpty() ? "없음" : nz(detail)) + " → " + (nz(e.detail).isEmpty() ? "없음" : nz(e.detail)));
         if (lines.isEmpty()) return "바뀐 내용이 없어요";
         StringBuilder sb = new StringBuilder();
         for (String l : lines) {
@@ -473,8 +520,9 @@ public class FirestoreRepo {
     }
 
     // 업무 이름이 바뀌면 문서 탭의 칸 이름도 따라 바꾼다. 안 그러면 같은 업무가 두 이름으로 보인다
-    private void applyEdit(TeamBox box, Task t, String title, String phase, int estHours, String priority, Timestamp dueDate) {
+    private void applyEdit(TeamBox box, Task t, String title, String phase, int estHours, String priority, Timestamp dueDate, String detail) {
         t.title = title;
+        t.detail = detail;
         t.phase = phase;
         t.estHours = estHours;
         t.priority = priority == null ? "보통" : priority;

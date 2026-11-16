@@ -358,6 +358,7 @@
     <string name="role_seg_workload">업무량</string>
     <string name="role_seg_progress">진행</string>
     <string name="role_seg_leader">역할</string>
+    <string name="role_seg_credit">크레딧</string>
     <string name="role_no_project">홈에서 프로젝트를 먼저 골라 주세요</string>
     <string name="role_btn_create_task">＋ 업무 생성하기</string>
     <string name="role_unassigned_header">주인 없는 업무 %1$d</string>
@@ -474,6 +475,8 @@
     <string name="role_edit_change_due">마감: %1$s → %2$s</string>
     <string name="role_edit_no_change">바뀐 내용이 없어요</string>
     <string name="role_roles_hint_leader">내 역할은 바로 고쳐요 · 팀장은 [자세히]에서 다른 사람 역할도 고칠 수 있어요</string>
+    <string name="err_task_confirmed">확정된 업무는 되돌릴 수 없어요. 수정 요청을 보내 주세요</string>
+    <string name="err_confirm_no_owner">맡은 사람이 있는 업무만 확정할 수 있어요</string>
     <string name="err_edit_needs_leader">가져간 업무는 팀장만 바로 고칠 수 있어요</string>
     <string name="err_edit_not_mine">내가 맡은 업무만 수정을 요청할 수 있어요</string>
     <string name="err_edit_no_leader">아직 팀장이 없어요. 역할에서 팀장을 먼저 정해 주세요</string>
@@ -508,4 +511,55 @@
     <string name="leader_sec_logs">처리 기록 %1$d</string>
     <string name="leader_logs_empty">아직 처리한 요청이 없어요</string>
     <string name="leader_name_unknown">나간 팀원</string>
+    <!-- v1.7 업무 내용 · 확정 · 되돌리기 요청 -->
+    <string name="role_label_task_detail">업무 내용</string>
+    <string name="role_hint_task_detail">해야 할 일을 적어 두세요 (예: 발표 자료 5장 작성)</string>
+    <string name="role_release_card_title">%1$s님이 ‘%2$s’ 되돌리기를 요청했어요</string>
+    <string name="leader_tag_confirmed">확정</string>
+    <string name="leader_btn_confirm">확정</string>
+    <string name="leader_btn_unconfirm">확정 취소</string>
+    <!-- v1.7 나의 업무노트 -->
+    <string name="note_open_title">나의 업무노트</string>
+    <string name="note_open_sub">체크리스트와 메모를 적어 두세요</string>
+    <string name="note_title">나의 업무노트</string>
+    <string name="note_subtitle">이 프로젝트에서 내가 할 일을 적어 두는 곳이에요. 다른 팀원 화면에는 나오지 않아요</string>
+    <string name="note_save">저장</string>
+    <string name="note_saved">저장했어요</string>
+    <string name="note_check_header">체크리스트 (%1$d/%2$d)</string>
+    <string name="note_hint_item">할 일을 적어 주세요</string>
+    <string name="note_add_item">추가</string>
+    <string name="note_delete">지우기</string>
+    <string name="note_memo_header">메모</string>
+    <string name="note_add_memo">＋ 새 메모</string>
+    <string name="note_memo_empty">아직 메모가 없어요. 제목과 내용을 적어 두세요</string>
+    <string name="note_memo_title_hint">제목</string>
+    <string name="note_memo_body_hint">내용을 적어 주세요</string>
+    <string name="note_memo_untitled">제목 없음</string>
+    <string name="note_memo_new">새 메모</string>
+    <string name="note_memo_ok">저장</string>
+    <string name="note_memo_delete">삭제</string>
+    <string name="note_memo_cancel">닫기</string>
+    <string name="role_tag_confirmed">확정</string>
+    <string name="role_btn_change_request">수정 요청</string>
+    <string name="role_change_choose_title">‘%1$s’ 수정 요청</string>
+    <string name="role_change_choose_message">팀장이 확정한 업무예요. 어떤 요청을 보낼까요?</string>
+    <string name="role_change_edit">정보 수정</string>
+    <string name="role_change_release">되돌리기</string>
+    <string name="role_release_confirm_title">되돌리기를 요청할까요?</string>
+    <string name="role_release_confirm_message">팀장이 승인하면 ‘%1$s’은(는) 주인 없는 업무로 돌아가요</string>
+    <string name="role_release_requested">되돌리기를 요청했어요</string>
+    <string name="role_edit_change_detail">내용: %1$s → %2$s</string>
+    <string name="role_edit_change_release">되돌리기 요청 — 승인하면 주인 없는 업무로 돌아가요</string>
+    <!-- v1.7 크레딧 -->
+    <string name="credit_summary">주인 없는 업무 %1$d건</string>
+    <string name="credit_center_count">완료 %1$d건</string>
+    <string name="credit_center_hours">총 %1$d시간</string>
+    <string name="credit_share_empty">아직 끝낸 업무가 없어요. 업무를 끝내면 여기에 지분이 나와요</string>
+    <string name="credit_members_header">팀원별 기여</string>
+    <string name="credit_tag_top">가장 많이 기여</string>
+    <string name="credit_share_pct">지분 %1$d%%</string>
+    <string name="credit_sub">완료 %1$d건 · %2$d시간 · 맡은 업무 %3$d건</string>
+    <string name="credit_none_owned">아직 맡은 업무가 없어요</string>
+    <string name="credit_foot">시간은 끝낸 업무의 예상 시간이에요(예상 시간이 없으면 1시간으로 세요). 지분은 이 시간의 비율이에요</string>
+    <string name="credit_err_load">크레딧을 불러오지 못했어요</string>
 </resources>

@@ -30,11 +30,13 @@ public class MyTaskAdapter extends RecyclerView.Adapter<MyTaskAdapter.ViewHolder
         void onToggleDone(Task task);
         void onRelease(Task task);
         void onEdit(Task task);     // 팀장이 아니면 수정 요청으로 간다 (v1.6)
+        void onRequestChange(Task task);   // 확정된 업무의 수정 요청 — 정보 수정 · 되돌리기 중 고른다 (v1.7)
     }
 
     private final List<Task> items = new ArrayList<>();
     private final Listener listener;
     private boolean busy;
+    private boolean iAmLeader;   // 팀장은 내 업무도 승인 없이 바로 고친다 (v1.7)
     // 팀장 승인을 기다리는 수정 요청이 있는 업무 (v1.6)
     private final Set<String> pending = new HashSet<>();
 
@@ -42,7 +44,8 @@ public class MyTaskAdapter extends RecyclerView.Adapter<MyTaskAdapter.ViewHolder
         this.listener = listener;
     }
 
-    public void setItems(List<Task> tasks, Set<String> pendingTaskIds) {
+    public void setItems(List<Task> tasks, Set<String> pendingTaskIds, boolean iAmLeader) {
+        this.iAmLeader = iAmLeader;
         items.clear();
         items.addAll(tasks);
         pending.clear();
@@ -84,13 +87,30 @@ public class MyTaskAdapter extends RecyclerView.Adapter<MyTaskAdapter.ViewHolder
             h.tvTitle.setTextColor(ContextCompat.getColor(c, R.color.ink));
         }
 
+        String detail = task.detail == null ? "" : task.detail.trim();
+        h.tvDetail.setVisibility(detail.isEmpty() ? View.GONE : View.VISIBLE);
+        h.tvDetail.setText(detail);
+
+        boolean waiting = pending.contains(task.taskId);
+        h.tvConfirmed.setVisibility(task.confirmed ? View.VISIBLE : View.GONE);
         h.ivCheck.setEnabled(!busy);
-        h.btnRelease.setEnabled(!busy);
         h.ivCheck.setOnClickListener(v -> listener.onToggleDone(task));
-        h.btnRelease.setOnClickListener(v -> listener.onRelease(task));
         h.tvEdit.setEnabled(!busy);
         h.tvEdit.setOnClickListener(v -> listener.onEdit(task));
-        h.tvPending.setVisibility(pending.contains(task.taskId) ? View.VISIBLE : View.GONE);
+        if (task.confirmed && !iAmLeader) {
+            // 확정된 업무는 되돌릴 수 없다. 바꾸려면 수정 요청(정보 수정 · 되돌리기)을 보낸다 (v1.7)
+            h.btnRelease.setText(R.string.role_btn_change_request);
+            h.btnRelease.setEnabled(!busy && !waiting);
+            h.btnRelease.setOnClickListener(v -> listener.onRequestChange(task));
+            h.tvEdit.setVisibility(View.GONE);
+        } else {
+            // 확정 전에는 [되돌리기]로 내려놓고 위 목록에서 고친다. 팀장만 내 업무를 바로 고칠 수 있다
+            h.btnRelease.setText(R.string.role_btn_release);
+            h.btnRelease.setEnabled(!busy);
+            h.btnRelease.setOnClickListener(v -> listener.onRelease(task));
+            h.tvEdit.setVisibility(iAmLeader ? View.VISIBLE : View.GONE);
+        }
+        h.tvPending.setVisibility(waiting ? View.VISIBLE : View.GONE);
     }
 
     // 체크 바탕 drawable 토큰이 없어서 색 토큰으로 여기서 칠한다 (Q-20 ③ 은 체크 표시 ic_check_mark 만 정했다)
@@ -116,7 +136,7 @@ public class MyTaskAdapter extends RecyclerView.Adapter<MyTaskAdapter.ViewHolder
 
     static class ViewHolder extends RecyclerView.ViewHolder {
         final ImageView ivCheck;
-        final TextView tvTitle, tvPriority, tvSub, tvEdit, tvPending;
+        final TextView tvTitle, tvPriority, tvSub, tvEdit, tvPending, tvDetail, tvConfirmed;
         final Button btnRelease;
 
         ViewHolder(@NonNull View itemView) {
@@ -128,6 +148,8 @@ public class MyTaskAdapter extends RecyclerView.Adapter<MyTaskAdapter.ViewHolder
             btnRelease = itemView.findViewById(R.id.btnRelease);
             tvEdit = itemView.findViewById(R.id.tvEdit);
             tvPending = itemView.findViewById(R.id.tvPending);
+            tvDetail = itemView.findViewById(R.id.tvDetail);
+            tvConfirmed = itemView.findViewById(R.id.tvConfirmed);
         }
     }
 }

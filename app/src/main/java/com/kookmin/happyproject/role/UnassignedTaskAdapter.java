@@ -63,6 +63,9 @@ public class UnassignedTaskAdapter extends RecyclerView.Adapter<UnassignedTaskAd
 
         h.tvTitle.setText(task.title);
         h.tvPriority.setVisibility("높음".equals(task.priority) ? View.VISIBLE : View.GONE);
+        String detail = task.detail == null ? "" : task.detail.trim();
+        h.tvDetail.setVisibility(detail.isEmpty() ? View.GONE : View.VISIBLE);
+        h.tvDetail.setText(detail);
         String phase = task.phase == null ? "" : task.phase;
         h.tvSub.setText(c.getString(isNew ? R.string.role_task_sub_new : R.string.role_task_sub,
                 phase, task.estHours));
@@ -84,7 +87,7 @@ public class UnassignedTaskAdapter extends RecyclerView.Adapter<UnassignedTaskAd
 
     static class ViewHolder extends RecyclerView.ViewHolder {
         final LinearLayout llCard;
-        final TextView tvNew, tvTitle, tvPriority, tvSub, tvEdit;
+        final TextView tvNew, tvTitle, tvPriority, tvSub, tvEdit, tvDetail;
         final Button btnTake;
 
         ViewHolder(@NonNull View itemView) {
@@ -96,6 +99,7 @@ public class UnassignedTaskAdapter extends RecyclerView.Adapter<UnassignedTaskAd
             tvSub = itemView.findViewById(R.id.tvSub);
             btnTake = itemView.findViewById(R.id.btnTake);
             tvEdit = itemView.findViewById(R.id.tvEdit);
+            tvDetail = itemView.findViewById(R.id.tvDetail);
         }
     }
 }

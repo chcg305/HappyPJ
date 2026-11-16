@@ -53,6 +53,30 @@
             android:padding="12dp"
             android:textColorHint="@color/muted" />
 
+        <!-- 업무 내용 — 해야 할 일을 글로 적어 둔다 (v1.7). 비워 둬도 된다 -->
+        <TextView
+            style="@style/Text.Label"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="16dp"
+            android:text="@string/role_label_task_detail" />
+
+        <EditText
+            android:id="@+id/etTaskDetail"
+            style="@style/Text.Body"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="6dp"
+            android:background="@drawable/bg_input"
+            android:gravity="top|start"
+            android:hint="@string/role_hint_task_detail"
+            android:importantForAutofill="no"
+            android:inputType="textMultiLine|textCapSentences"
+            android:maxLength="500"
+            android:minLines="3"
+            android:padding="12dp"
+            android:textColorHint="@color/muted" />
+
         <!-- 단계 — 넘치면 가로로 스크롤 (F-22) -->
         <TextView
             style="@style/Text.Label"

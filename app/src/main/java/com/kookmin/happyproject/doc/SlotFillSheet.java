@@ -73,6 +73,11 @@ public class SlotFillSheet {
         return s.linkUrl != null && !s.linkUrl.isEmpty();
     }
 
+    /** 업무 없이 폴더에 바로 넣은 파일 칸인가. 이런 칸은 비우면 빈 칸으로 남지 않고 사라진다 (v1.6) */
+    static boolean isFileOnly(Slot s) {
+        return s.taskId == null || s.taskId.isEmpty();
+    }
+
     private void build() {
         View v = LayoutInflater.from(context).inflate(R.layout.sheet_slot_fill, null, false);
         dialog.setContentView(v);
@@ -131,6 +136,7 @@ public class SlotFillSheet {
                 btnChange.setVisibility(canManage ? View.VISIBLE : View.GONE);
                 btnChange.setOnClickListener(x -> {
                     // 지금 링크를 넣어 둔 채로 연다. 다 지우고 올리면 칸을 비운다 (F-21, F-22)
+                    if (isFileOnly(slot)) tvInputNote.setText(R.string.doc_sheet_delete_note);
                     tvInputNote.setVisibility(View.VISIBLE);
                     openInput(slot.linkUrl);
                 });
@@ -186,7 +192,8 @@ public class SlotFillSheet {
                 showError(listener.errorText(e));
             }
         };
-        if (clear) FirestoreRepo.get().clearSlotLink(teamId, slot.slotId, cb);
+        if (clear && isFileOnly(slot)) FirestoreRepo.get().deleteFileSlot(teamId, slot.slotId, cb);
+        else if (clear) FirestoreRepo.get().clearSlotLink(teamId, slot.slotId, cb);
         else FirestoreRepo.get().saveSlotLink(teamId, slot.slotId, link, cb);
     }
 

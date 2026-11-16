@@ -67,6 +67,8 @@ public class DocFragment extends Fragment {
     private SlotBoardAdapter adapter;
 
     // [실험] Dropbox 파일 올리기. 설정이 없으면 null 이고 [내 파일 올리기] 가 안 보인다
+    /** false 면 [내 파일 올리기] 가 안 보이고 링크 붙여넣기만 된다 */
+    private static final boolean UPLOAD_ENABLED = false;
     private DropboxUploader uploader;
     // 파일 고르기 화면에 다녀오는 동안 어느 칸에 넣을지 기억한다
     private Slot pendingUploadSlot;
@@ -89,7 +91,10 @@ public class DocFragment extends Fragment {
     public void onViewCreated(@NonNull View v, @Nullable Bundle savedInstanceState) {
         super.onViewCreated(v, savedInstanceState);
         teamId = CurrentProject.get(requireContext());
-        uploader = DropboxUploader.fromResources(requireContext());
+        // 파일 시스템은 "드롭박스 링크를 폴더에 정리하는 메모장"으로 간다 (11/16 박재현 결정).
+        // 앱이 Dropbox API 로 직접 올리면 키가 APK 에 들어가고 10MB 제한이 있어서 끈다.
+        // 코드는 남겨 두었으니 다시 켜려면 UPLOAD_ENABLED 를 true 로 하고 dropbox_config.xml 을 둔다
+        uploader = UPLOAD_ENABLED ? DropboxUploader.fromResources(requireContext()) : null;
 
         tvProjectName = v.findViewById(R.id.tvProjectName);
         tvFill = v.findViewById(R.id.tvFill);
@@ -103,6 +108,7 @@ public class DocFragment extends Fragment {
             @Override public void onSlotLong(Slot s) { askPhaseToPlace(s); }
             @Override public void onNewPhase() { askNewPhase(null); }
             @Override public void onTogglePhase(String phase) { togglePhase(phase); }
+            @Override public void onAddFile(String phase) { askAddFile(phase); }
         });
         GridLayoutManager glm = new GridLayoutManager(getContext(), 3);
         glm.setSpanSizeLookup(adapter.spanLookup());
@@ -217,6 +223,8 @@ public class DocFragment extends Fragment {
                     ? SlotBoardAdapter.Item.toggleLabel(getString(R.string.doc_phase_open_format, p), p)
                     : SlotBoardAdapter.Item.label(p));
             for (Slot s : list) items.add(SlotBoardAdapter.Item.slot(s));
+            // 펴 둔 폴더 맨 끝에서 바로 파일 링크를 넣는다 (v1.6)
+            items.add(SlotBoardAdapter.Item.addFile(p));
         }
         items.add(SlotBoardAdapter.Item.newPhase(getString(R.string.doc_btn_new_phase)));
 
@@ -241,7 +249,8 @@ public class DocFragment extends Fragment {
             @Override public void onDone(boolean cleared) {
                 // F-19: 저장이 끝나면 제출판을 다시 읽어 그린다. 화면이 이미 없으면 하지 않는다
                 if (!alive(gen)) return;
-                toast(getString(cleared ? R.string.doc_cleared : R.string.doc_saved));
+                toast(getString(!cleared ? R.string.doc_saved
+                        : SlotFillSheet.isFileOnly(s) ? R.string.doc_file_deleted : R.string.doc_cleared));
                 loadAll();
             }
             @Override public String errorText(Exception e) { return Ui.errorText(requireContext(), e); }
@@ -324,6 +333,52 @@ public class DocFragment extends Fragment {
                     FirestoreRepo.get().placeSlot(teamId, s.slotId, p, order, reloadAfter(R.string.doc_moved));
                 })
                 .create());
+    }
+
+    /** 폴더에 파일 넣기 — 이름과 드롭박스 공유 링크를 받아 채운 칸을 하나 만든다 (v1.6) */
+    private void askAddFile(String phase) {
+        android.widget.LinearLayout box = new android.widget.LinearLayout(requireContext());
+        box.setOrientation(android.widget.LinearLayout.VERTICAL);
+        int pad = Ui.dp(requireContext(), 20);
+        box.setPadding(pad, Ui.dp(requireContext(), 8), pad, 0);
+        EditText etName = new EditText(requireContext());
+        etName.setHint(R.string.doc_add_file_name_hint);
+        etName.setInputType(InputType.TYPE_CLASS_TEXT);
+        etName.setTextAppearance(R.style.Text_Body);
+        EditText etLink = new EditText(requireContext());
+        etLink.setHint(R.string.doc_add_file_link_hint);
+        etLink.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
+        etLink.setTextAppearance(R.style.Text_Body);
+        TextView note = new TextView(requireContext());
+        note.setText(R.string.doc_add_file_note);
+        note.setTextAppearance(R.style.Text_Label);
+        box.addView(etName);
+        box.addView(etLink);
+        box.addView(note);
+        AlertDialog dialog = new AlertDialog.Builder(requireContext())
+                .setTitle(getString(R.string.doc_add_file_title_format, phase))
+                .setView(box)
+                .setPositiveButton(R.string.doc_add_file_btn, null)
+                .setNegativeButton(R.string.doc_btn_cancel, null)
+                .create();
+        showDialog(dialog);
+        // 빈 이름 · 틀린 주소 · 저장 실패일 때 입력을 잃지 않게 창을 닫지 않는다
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
+            String name = etName.getText().toString().trim();
+            String link = etLink.getText().toString().trim();
+            if (name.isEmpty()) { toast(getString(R.string.doc_need_file_name)); return; }
+            if (!link.startsWith("http://") && !link.startsWith("https://")) {
+                toast(getString(R.string.doc_bad_link));
+                return;
+            }
+            int order = 0;
+            for (Slot x : inPhase(phase)) order = Math.max(order, x.order + 1);
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(false);
+            // 방금 넣은 파일이 보이도록 그 폴더를 펴 둔다
+            expanded.add(phase);
+            FirestoreRepo.get().addFileLink(teamId, phase, name, link, order,
+                    dialogAfter(dialog, R.string.doc_file_added));
+        });
     }
 
     /** F-23 ~ F-26. moveAfter 가 있으면 만든 폴더로 그 칸을 바로 옮긴다 */

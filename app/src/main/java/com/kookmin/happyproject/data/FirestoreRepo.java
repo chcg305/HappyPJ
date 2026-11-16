@@ -371,11 +371,28 @@ public class FirestoreRepo {
         TeamBox box = teams.get(teamId);
         Member m = box == null ? null : box.members.get(uid);
         if (m == null) { fail(cb, R.string.err_member_missing); return; }
+        for (Notice n : box.notices.values()) {
+            String fixed = renamedBody(n.body, n.type, uid.equals(n.senderUid), m.name, clean);
+            if (fixed != null) n.body = fixed;
+        }
         m.name = clean;
+        changed("notices:" + teamId);
         ok(cb, null);
     }
 
     public static final int NICKNAME_MAX = 12;
+
+    /**
+     * 옛 이름으로 시작하는 소식 글을 새 이름으로 바꾼 글. 바꿀 게 없으면 null.
+     * 소식 글은 모두 "〈이름〉님이 …" 꼴이다. 내가 일으킨 소식만 바꾸되, "팀장확정"은 확정한 사람이
+     * 보낸 사람으로 남으므로 글의 이름만 보고 바꾼다 (같은 이름의 팀원이 있으면 그 사람 소식도 바뀔 수 있다)
+     */
+    static String renamedBody(String body, String type, boolean mine, String oldName, String newName) {
+        if (body == null || oldName == null || oldName.isEmpty() || oldName.equals(newName)) return null;
+        if (!mine && !"팀장확정".equals(type)) return null;
+        String prefix = oldName + "님이 ";
+        return body.startsWith(prefix) ? newName + body.substring(oldName.length()) : null;
+    }
 
     public void setLeader(String teamId, String uid, RepoCallback<Void> cb) {
         if (real != null) { real.setLeader(teamId, uid, currentUid(), cb); return; }
@@ -432,6 +449,39 @@ public class FirestoreRepo {
         s.assigneeUid = currentUid;
         s.filledAt = Timestamp.now();
         notice(box, "문서등록", "", nameOf(box, currentUid) + "님이 " + withObjectParticle(s.title) + " 올렸어요");
+        ok(cb, null);
+    }
+
+    /**
+     * 폴더 안에 파일 링크(드롭박스 등)를 바로 넣는다. 업무 없이 생기는 칸이라 taskId 는 "" 이고 처음부터 채워져 있다.
+     * 대화 탭 소식은 saveSlotLink 와 같은 "문서등록" (v1.6)
+     */
+    public void addFileLink(String teamId, String phase, String title, String linkUrl, int order, RepoCallback<Void> cb) {
+        TeamBox box = teams.get(teamId);
+        String uid = currentUid();
+        String body = nameOf(box, uid) + "님이 " + withObjectParticle(title) + " 올렸어요";
+        Slot s = new Slot();
+        s.slotId = id();
+        s.title = title;
+        s.phase = phase;
+        s.order = order;
+        s.assigneeUid = uid;
+        s.fileId = "";
+        s.linkUrl = linkUrl;
+        s.taskId = "";
+        s.filledAt = Timestamp.now();
+        if (real != null) { real.addFileLink(teamId, s, body, cb); return; }
+        if (box == null) { fail(cb, R.string.err_slot_missing); return; }
+        box.slots.put(s.slotId, s);
+        notice(box, "문서등록", "", body);
+        ok(cb, null);
+    }
+
+    /** 업무 없이 넣은 파일 칸을 통째로 지운다. 업무에서 생긴 칸은 지우지 않고 clearSlotLink 로 비운다 (v1.6) */
+    public void deleteFileSlot(String teamId, String slotId, RepoCallback<Void> cb) {
+        if (real != null) { real.deleteFileSlot(teamId, slotId, cb); return; }
+        TeamBox box = teams.get(teamId);
+        if (box == null || box.slots.remove(slotId) == null) { fail(cb, R.string.err_slot_missing); return; }
         ok(cb, null);
     }
 

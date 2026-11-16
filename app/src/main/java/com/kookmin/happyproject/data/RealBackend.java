@@ -470,6 +470,32 @@ final class RealBackend {
         }).addOnFailureListener(e -> cb.onError(asRepo(e)));
     }
 
+    /** 파일 칸과 "…님이 ○○을 올렸어요" 소식을 한 묶음으로 쓴다 (v1.6) */
+    void addFileLink(String teamId, Slot slot, String body, RepoCallback<Void> cb) {
+        WriteBatch b = db.batch();
+        b.set(slots(teamId).document(slot.slotId), slot);
+        Notice n = newNotice(teamId, "문서등록", "", body, slot.assigneeUid, "");
+        b.set(notices(teamId).document(n.noticeId), n);
+        b.commit()
+                .addOnSuccessListener(v -> cb.onResult(null))
+                .addOnFailureListener(e -> cb.onError(asRepo(e)));
+    }
+
+    /** 업무와 이어진 칸은 지우면 업무가 칸을 잃으므로 여기서 한 번 더 막는다 (v1.6) */
+    void deleteFileSlot(String teamId, String slotId, RepoCallback<Void> cb) {
+        com.google.firebase.firestore.DocumentReference ref = slots(teamId).document(slotId);
+        ref.get().addOnSuccessListener(d -> {
+            String taskId = d.getString("taskId");
+            if (!d.exists() || (taskId != null && !taskId.isEmpty())) {
+                cb.onError(new RepoException(R.string.err_slot_missing));
+                return;
+            }
+            ref.delete()
+                    .addOnSuccessListener(v -> cb.onResult(null))
+                    .addOnFailureListener(e -> cb.onError(asRepo(e)));
+        }).addOnFailureListener(e -> cb.onError(asRepo(e)));
+    }
+
     /** 비운 칸에 옛 사람 · 날짜가 남으면 "누가 채웠다"로 잘못 보이므로 함께 지운다 */
     void clearSlotLink(String teamId, String slotId, RepoCallback<Void> cb) {
         slots(teamId).document(slotId).update("linkUrl", "", "assigneeUid", "", "filledAt", null)
@@ -718,6 +744,36 @@ final class RealBackend {
                 .addOnFailureListener(e -> cb.onError(asRepo(e)));
     }
 
+    /**
+     * 이 프로젝트에서 쓸 내 이름(닉네임)을 고친다. 팀원 문서의 name 한 칸이라 다른 프로젝트 이름은 그대로다.
+     * 소식 글은 "〈이름〉님이 …" 로 굳어 저장되므로, 예전 소식의 옛 이름도 같은 묶음에서 새 이름으로 바꾼다.
+     * 서버에 저장하므로 다른 팀원 화면에도 새 이름으로 보인다
+     */
+    void updateMyName(String teamId, String uid, String name, RepoCallback<Void> cb) {
+        DocumentReference memberRef = db.collection("teams").document(teamId).collection("members").document(uid);
+        memberRef.get().addOnSuccessListener(me -> {
+            if (!me.exists()) { cb.onError(new RepoException(R.string.err_member_missing)); return; }
+            String old = me.getString("name");
+            notices(teamId).get().addOnSuccessListener(snap -> {
+                WriteBatch b = db.batch();
+                b.update(memberRef, "name", name);
+                int writes = 1;
+                for (DocumentSnapshot d : snap.getDocuments()) {
+                    if (writes >= 450) break;   // 한 묶음 500건 제한. 넘는 옛 소식은 옛 이름으로 남는다
+                    String fixed = FirestoreRepo.renamedBody(d.getString("body"), d.getString("type"),
+                            uid.equals(d.getString("senderUid")), old, name);
+                    if (fixed != null) { b.update(d.getReference(), "body", fixed); writes++; }
+                }
+                b.commit().addOnSuccessListener(v -> {
+                    FirestoreRepo.TeamBox box = repo.teams.get(teamId);
+                    Member m = box == null ? null : box.members.get(uid);
+                    if (m != null) m.name = name;
+                    cb.onResult(null);
+                }).addOnFailureListener(e -> cb.onError(asRepo(e)));
+            }).addOnFailureListener(e -> cb.onError(asRepo(e)));
+        }).addOnFailureListener(e -> cb.onError(asRepo(e)));
+    }
+
     /** 팀장 자리 · 모든 팀원의 역할 · "팀장확정" 소식을 한 묶음으로 바꾼다 (한 팀에 팀장은 한 명) */
     void setLeader(String teamId, String uid, String senderUid, RepoCallback<Void> cb) {
         db.collection("teams").document(teamId).collection("members").get().addOnSuccessListener(snap -> {
@@ -744,18 +800,6 @@ final class RealBackend {
     private com.google.firebase.firestore.CollectionReference delays(String teamId) {
         return db.collection("teams").document(teamId).collection("delays");
     }
-    /** 이 프로젝트에서 쓸 내 이름(닉네임)만 고친다. 팀원 문서의 name 한 칸이라 다른 프로젝트 이름은 그대로다 */
-    void updateMyName(String teamId, String uid, String name, RepoCallback<Void> cb) {
-        db.collection("teams").document(teamId).collection("members").document(uid).update("name", name)
-                .addOnSuccessListener(v -> {
-                    FirestoreRepo.TeamBox box = repo.teams.get(teamId);
-                    Member m = box == null ? null : box.members.get(uid);
-                    if (m != null) m.name = name;
-                    cb.onResult(null);
-                })
-                .addOnFailureListener(e -> cb.onError(asRepo(e)));
-    }
-
 
     private static List<Message> toMessages(QuerySnapshot snap) {
         List<Message> out = new ArrayList<>();

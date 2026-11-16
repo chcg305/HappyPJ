@@ -474,4 +474,33 @@
     <string name="err_edit_no_leader">아직 팀장이 없어요. 역할에서 팀장을 먼저 정해 주세요</string>
     <string name="err_edit_missing">수정 요청을 찾지 못했어요</string>
     <string name="err_role_needs_leader">다른 사람 역할은 팀장만 고칠 수 있어요</string>
+
+    <!-- 팀장 메뉴 (v1.6 — 11/11 팀장 결정). 할당 탭 제목 옆 알약 버튼 + 시트 -->
+    <string name="leader_menu_button">♚ 팀장 메뉴</string>
+    <string name="leader_menu_title">♚ 팀장 메뉴</string>
+    <string name="leader_sec_stats">팀 진행 현황</string>
+    <string name="leader_percent">%1$d%%</string>
+    <string name="leader_stat_rate">완료율</string>
+    <string name="leader_stat_total">전체 업무</string>
+    <string name="leader_stat_late">늦어짐</string>
+    <string name="leader_stat_free">주인 없음</string>
+    <string name="leader_stat_legend">완료 %1$d · 진행 %2$d · 대기 %3$d</string>
+    <string name="leader_stat_by_member">팀원별 (완료 / 맡은 수 · 남은 시간)</string>
+    <string name="leader_member_count">%1$d / %2$d · %3$d시간</string>
+    <string name="leader_member_count_late">%1$d / %2$d · %3$d시간 · 늦음 %4$d</string>
+    <string name="leader_sec_requests">기다리는 수정 요청 %1$d</string>
+    <string name="leader_requests_empty">기다리는 요청이 없어요</string>
+    <string name="leader_sec_tasks">팀원이 맡은 업무 %1$d</string>
+    <string name="leader_tasks_empty">다른 팀원이 맡은 업무가 없어요</string>
+    <string name="leader_task_sub">%1$s · %2$s · 약 %3$d시간</string>
+    <string name="leader_task_sub_due">%1$s · 마감 %2$s</string>
+    <string name="leader_btn_unassign">담당 풀기</string>
+    <string name="leader_unassign_title">%1$s 담당을 풀까요?</string>
+    <string name="leader_unassign_message">%1$s님이 맡은 업무가 주인 없는 업무로 돌아가요. %1$s님에게 알림이 가요.</string>
+    <string name="leader_sec_pass">팀장 넘기기</string>
+    <string name="leader_pass_help">넘기면 나는 팀원이 되고 이 메뉴를 쓸 수 없어요</string>
+    <string name="leader_pass_empty">넘길 팀원이 아직 없어요</string>
+    <string name="leader_sec_logs">처리 기록 %1$d</string>
+    <string name="leader_logs_empty">아직 처리한 요청이 없어요</string>
+    <string name="leader_name_unknown">나간 팀원</string>
 </resources>

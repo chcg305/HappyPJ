@@ -210,6 +210,7 @@ class SplitTabView implements RoleFragment.Tab {
                 shown++;
             }
         }
+        if (fragment instanceof RoleFragment) ((RoleFragment) fragment).setLeaderState(iAmLeader, shown);
         tvEditsHeader.setText(c.getString(R.string.role_edits_header, shown));
         tvEditsHeader.setVisibility(shown > 0 ? View.VISIBLE : View.GONE);
         llEdits.setVisibility(shown > 0 ? View.VISIBLE : View.GONE);

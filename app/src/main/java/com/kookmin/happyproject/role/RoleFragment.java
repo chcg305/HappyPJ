@@ -17,7 +17,12 @@ import com.kookmin.happyproject.R;
 import com.kookmin.happyproject.data.CurrentProject;
 import com.kookmin.happyproject.data.FirestoreRepo;
 import com.kookmin.happyproject.data.RepoCallback;
+import com.kookmin.happyproject.model.Member;
+import com.kookmin.happyproject.model.TaskEdit;
 import com.kookmin.happyproject.model.Team;
+import com.kookmin.happyproject.ui.Ui;
+
+import java.util.List;
 
 // 담당: 아이게림 — 할당 탭. 세그 4개: 업무(S-08) · 업무량(S-09) · 진행(S-09b) · 역할(S-05, v1.5 팀장 투표 대신)
 public class RoleFragment extends Fragment {
@@ -35,6 +40,9 @@ public class RoleFragment extends Fragment {
     private TextView tvProjectName;
     private TextView[] segs;
     private FrameLayout flRoleContent;
+    // 팀장에게만 보이는 [♚ 팀장 메뉴] (v1.6)
+    private View llLeaderMenu;
+    private TextView tvLeaderBadge;
 
     private int current = SEG_SPLIT;
     private Tab tab;
@@ -64,6 +72,10 @@ public class RoleFragment extends Fragment {
             segs[i].setOnClickListener(v -> selectSegment(seg));
         }
 
+        llLeaderMenu = view.findViewById(R.id.llLeaderMenu);
+        tvLeaderBadge = view.findViewById(R.id.tvLeaderBadge);
+        llLeaderMenu.setOnClickListener(v -> openLeaderMenu());
+
         loadProjectName();
         selectSegment(SEG_SPLIT);   // 처음 열면 나누기
     }
@@ -74,6 +86,51 @@ public class RoleFragment extends Fragment {
         if (firstResume) { firstResume = false; return; }
         // 다른 화면에서 바뀐 것이 보이도록 다시 읽는다 (E-8)
         if (tab != null) tab.load();
+        refreshLeaderMenu();
+    }
+
+    // ───────────────────────── 팀장 메뉴 (v1.6) ─────────────────────────
+
+    /** 내가 팀장인지와 기다리는 수정 요청 수를 다시 읽어 알약 버튼에 반영한다. 못 읽으면 지금 모습 그대로 둔다 */
+    void refreshLeaderMenu() {
+        if (!isAdded()) return;
+        String teamId = CurrentProject.get(requireContext());
+        if (teamId.isEmpty()) { setLeaderState(false, 0); return; }
+        String me = FirestoreRepo.get().currentUid();
+        FirestoreRepo.get().loadMembers(teamId, new RepoCallback<List<Member>>() {
+            @Override
+            public void onResult(List<Member> members) {
+                if (!isAdded()) return;
+                boolean leader = false;
+                for (Member m : members) if (Ui.isLeader(m) && m.uid.equals(me)) leader = true;
+                if (!leader) { setLeaderState(false, 0); return; }
+                FirestoreRepo.get().loadTaskEdits(teamId, new RepoCallback<List<TaskEdit>>() {
+                    @Override public void onResult(List<TaskEdit> edits) { setLeaderState(true, edits.size()); }
+                    @Override public void onError(Exception e)           { setLeaderState(true, 0); }
+                });
+            }
+
+            @Override
+            public void onError(Exception e) { }
+        });
+    }
+
+    /** 세그 화면이 이미 읽은 값을 알려 줄 때도 쓴다 — 승인 · 거절 뒤 숫자가 바로 맞게 */
+    void setLeaderState(boolean leader, int pending) {
+        if (!isAdded() || llLeaderMenu == null) return;
+        llLeaderMenu.setVisibility(leader ? View.VISIBLE : View.GONE);
+        tvLeaderBadge.setVisibility(leader && pending > 0 ? View.VISIBLE : View.GONE);
+        tvLeaderBadge.setText(String.valueOf(pending));
+    }
+
+    private void openLeaderMenu() {
+        String teamId = CurrentProject.get(requireContext());
+        if (teamId.isEmpty()) return;
+        // 시트에서 무엇이 바뀌었으면 닫힐 때 아래 화면과 알약을 다시 읽는다
+        new LeaderMenuSheet(this, teamId, () -> {
+            if (tab != null) tab.load();
+            refreshLeaderMenu();
+        }).show();
     }
 
     private void loadProjectName() {
@@ -108,5 +165,6 @@ public class RoleFragment extends Fragment {
         else if (seg == SEG_ROLES) tab = new RolesTabView(this, flRoleContent);
         else tab = new SplitTabView(this, flRoleContent);
         tab.load();
+        refreshLeaderMenu();
     }
 }

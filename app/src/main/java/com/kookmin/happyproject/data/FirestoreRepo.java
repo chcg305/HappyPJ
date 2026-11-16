@@ -16,6 +16,7 @@ import com.kookmin.happyproject.model.Notice;
 import com.kookmin.happyproject.model.Slot;
 import com.kookmin.happyproject.model.Task;
 import com.kookmin.happyproject.model.TaskEdit;
+import com.kookmin.happyproject.model.TaskEditLog;
 import com.kookmin.happyproject.model.Team;
 import com.kookmin.happyproject.model.User;
 
@@ -71,6 +72,7 @@ public class FirestoreRepo {
         final Map<String, Slot> slots = new LinkedHashMap<>();
         final Map<String, DelayRequest> delays = new LinkedHashMap<>();
         final Map<String, TaskEdit> taskEdits = new LinkedHashMap<>();   // taskId → 기다리는 수정 요청 (v1.6)
+        final List<TaskEditLog> taskEditLogs = new ArrayList<>();        // 팀장이 처리한 기록 (v1.6)
         final Map<String, Notice> notices = new LinkedHashMap<>();
         final List<Message> messages = new ArrayList<>();
         final Map<String, String> leaderVotes = new HashMap<>();
@@ -373,6 +375,7 @@ public class FirestoreRepo {
         Task t = box.tasks.get(taskId);
         box.taskEdits.remove(taskId);
         if (t == null) { fail(cb, R.string.err_task_missing); return; }
+        box.taskEditLogs.add(logOf(t, e, "승인"));   // 고치기 전 값과 견줘야 해서 applyEdit 보다 먼저
         applyEdit(box, t, e.title, e.phase, e.estHours, e.priority, e.dueDate);
         notice(box, "수정승인", e.requesterUid, t.title + " 수정이 승인됐어요").refId = taskId;
         ok(cb, null);
@@ -390,9 +393,83 @@ public class FirestoreRepo {
         Task t = box.tasks.get(taskId);
         // 내가 거둔 것은 나에게 알릴 필요가 없다
         if (leader && !currentUid.equals(e.requesterUid)) {
+            if (t != null) box.taskEditLogs.add(logOf(t, e, "거절"));
             notice(box, "수정거절", e.requesterUid, (t == null ? "업무" : t.title) + " 수정 요청이 거절됐어요").refId = taskId;
         }
         ok(cb, null);
+    }
+
+    /** 팀장이 처리한 수정 요청 기록. 최근 것부터 (v1.6) */
+    public void loadTaskEditLogs(String teamId, RepoCallback<List<TaskEditLog>> cb) {
+        if (real != null) { real.loadTaskEditLogs(teamId, cb); return; }
+        TeamBox box = teams.get(teamId);
+        List<TaskEditLog> out = box == null ? new ArrayList<>() : new ArrayList<>(box.taskEditLogs);
+        Collections.reverse(out);
+        ok(cb, out);
+    }
+
+    /**
+     * 팀장이 다른 팀원의 업무 담당을 푼다. 업무는 "주인 없는 업무"로 돌아가고, 맡았던 사람에게 "담당해제" 소식이 간다.
+     * 기다리던 수정 요청도 함께 사라진다 — 맡은 사람이 없으면 요청도 뜻이 없다 (v1.6)
+     */
+    public void unassignTask(String teamId, String taskId, RepoCallback<Void> cb) {
+        if (real != null) { real.unassignTask(teamId, taskId, currentUid(), cb); return; }
+        TeamBox box = teams.get(teamId);
+        Task t = box == null ? null : box.tasks.get(taskId);
+        if (t == null) { fail(cb, R.string.err_task_missing); return; }
+        if (!currentUid.equals(box.team.leaderUid)) { fail(cb, R.string.err_edit_needs_leader); return; }
+        String owner = t.assigneeUid;
+        t.assigneeUid = "";
+        t.status = "대기";
+        box.taskEdits.remove(taskId);
+        if (!owner.isEmpty() && !owner.equals(currentUid)) {
+            notice(box, "담당해제", owner, "팀장이 " + t.title + " 담당을 풀었어요").refId = taskId;
+        }
+        ok(cb, null);
+    }
+
+    private TaskEditLog logOf(Task t, TaskEdit e, String result) {
+        TaskEditLog l = new TaskEditLog();
+        l.logId = id();
+        l.taskId = t.taskId;
+        l.taskTitle = t.title;
+        l.requesterUid = e.requesterUid;
+        l.deciderUid = currentUid;
+        l.result = result;
+        l.changes = editSummary(t.title, t.phase, t.estHours, t.priority, t.dueDate, e);
+        l.requestedAt = e.createdAt;
+        l.decidedAt = Timestamp.now();
+        return l;
+    }
+
+    /**
+     * 지금 값과 요청한 값이 다른 칸만 "이름: A → B" 꼴로 한 줄씩 적는다. 기록에 저장되는 글이라 strings.xml 이 아니라 여기서 만든다.
+     * 화면(요청 카드)과 기록이 같은 글을 쓰도록 한곳에 둔다.
+     */
+    public static String editSummary(String title, String phase, int estHours, String priority, Timestamp dueDate, TaskEdit e) {
+        List<String> lines = new ArrayList<>();
+        if (!nz(title).equals(nz(e.title))) lines.add("이름: " + nz(title) + " → " + nz(e.title));
+        if (!nz(phase).equals(nz(e.phase))) lines.add("단계: " + nz(phase) + " → " + nz(e.phase));
+        if (estHours != e.estHours) lines.add("예상 시간: " + estHours + "시간 → " + e.estHours + "시간");
+        if (!nz(priority).equals(nz(e.priority))) lines.add("우선순위: " + nz(priority) + " → " + nz(e.priority));
+        String oldDue = dueText(dueDate), newDue = dueText(e.dueDate);
+        if (!oldDue.equals(newDue)) lines.add("마감: " + oldDue + " → " + newDue);
+        if (lines.isEmpty()) return "바뀐 내용이 없어요";
+        StringBuilder sb = new StringBuilder();
+        for (String l : lines) {
+            if (sb.length() > 0) sb.append('\n');
+            sb.append(l);
+        }
+        return sb.toString();
+    }
+
+    private static String dueText(Timestamp ts) {
+        if (ts == null) return "없음";
+        return new java.text.SimpleDateFormat("M월 d일", java.util.Locale.KOREA).format(ts.toDate());
+    }
+
+    private static String nz(String s) {
+        return s == null ? "" : s;
     }
 
     // 업무 이름이 바뀌면 문서 탭의 칸 이름도 따라 바꾼다. 안 그러면 같은 업무가 두 이름으로 보인다

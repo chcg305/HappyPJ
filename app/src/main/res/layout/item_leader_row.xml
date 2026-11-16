@@ -1,0 +1,106 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 팀장 메뉴의 줄 하나. 팀원별 막대 · 팀원이 맡은 업무 · 팀장 넘기기 · 처리 기록이 함께 쓴다 (v1.6)
+     쓰지 않는 부분은 코드가 gone 으로 둔다 -->
+<LinearLayout
+    xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:orientation="vertical"
+    android:paddingTop="8dp"
+    android:paddingBottom="8dp">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
+
+        <TextView
+            android:id="@+id/tvRowTag"
+            style="@style/Tag.Done"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginEnd="6dp"
+            android:visibility="gone" />
+
+        <TextView
+            android:id="@+id/tvRowTitle"
+            style="@style/Text.Body"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:textColor="@color/ink"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/tvRowEnd"
+            style="@style/Text.Caption"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="@dimen/gap_inline"
+            android:visibility="gone" />
+
+        <TextView
+            android:id="@+id/tvRowAction2"
+            style="@style/Text.Caption"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="@dimen/gap_inline"
+            android:padding="6dp"
+            android:textColor="@color/late"
+            android:textStyle="bold"
+            android:visibility="gone" />
+
+        <TextView
+            android:id="@+id/tvRowAction"
+            style="@style/Text.Caption"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="4dp"
+            android:padding="6dp"
+            android:textColor="@color/primary"
+            android:textStyle="bold"
+            android:visibility="gone" />
+    </LinearLayout>
+
+    <TextView
+        android:id="@+id/tvRowSub"
+        style="@style/Text.Caption"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="2dp"
+        android:visibility="gone" />
+
+    <!-- 팀원별 막대 : 완료 · 진행 · 나머지 · (가장 많이 맡은 사람과의 차이만큼 빈 자리) -->
+    <LinearLayout
+        android:id="@+id/llRowBar"
+        android:layout_width="match_parent"
+        android:layout_height="8dp"
+        android:layout_marginTop="6dp"
+        android:orientation="horizontal"
+        android:visibility="gone">
+
+        <View
+            android:id="@+id/vRowDone"
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:background="@color/done" />
+
+        <View
+            android:id="@+id/vRowDoing"
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:background="@color/primary" />
+
+        <View
+            android:id="@+id/vRowRest"
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:background="@color/border" />
+
+        <View
+            android:id="@+id/vRowPad"
+            android:layout_width="0dp"
+            android:layout_height="match_parent" />
+    </LinearLayout>
+</LinearLayout>

@@ -32,6 +32,7 @@ import com.kookmin.happyproject.model.Notice;
 import com.kookmin.happyproject.model.Slot;
 import com.kookmin.happyproject.model.Task;
 import com.kookmin.happyproject.model.TaskEdit;
+import com.kookmin.happyproject.model.TaskEditLog;
 import com.kookmin.happyproject.model.Team;
 import com.kookmin.happyproject.model.User;
 
@@ -435,6 +436,65 @@ final class RealBackend {
         return db.collection("teams").document(teamId).collection("taskEdits");
     }
 
+    private com.google.firebase.firestore.CollectionReference taskEditLogs(String teamId) {
+        return db.collection("teams").document(teamId).collection("taskEditLogs");
+    }
+
+    // 고치기 전의 업무 값과 견줘 기록을 만든다. 승인이면 업무를 고치는 묶음에 함께 넣는다
+    private static TaskEditLog logOf(DocumentSnapshot task, TaskEdit e, String taskId, String deciderUid, String result) {
+        Long hours = task.getLong("estHours");
+        String title = task.getString("title");
+        TaskEditLog l = new TaskEditLog();
+        l.taskId = taskId;
+        l.taskTitle = title == null ? e.title : title;
+        l.requesterUid = e.requesterUid;
+        l.deciderUid = deciderUid;
+        l.result = result;
+        l.changes = FirestoreRepo.editSummary(title, task.getString("phase"), hours == null ? 0 : hours.intValue(),
+                task.getString("priority"), task.getTimestamp("dueDate"), e);
+        l.requestedAt = e.createdAt;
+        l.decidedAt = Timestamp.now();
+        return l;
+    }
+
+    void loadTaskEditLogs(String teamId, RepoCallback<List<TaskEditLog>> cb) {
+        taskEditLogs(teamId).get()
+                .addOnSuccessListener(snap -> {
+                    List<TaskEditLog> out = new ArrayList<>();
+                    for (DocumentSnapshot d : snap.getDocuments()) {
+                        TaskEditLog l = d.toObject(TaskEditLog.class);
+                        if (l == null || l.decidedAt == null) continue;
+                        l.logId = d.getId();
+                        out.add(l);
+                    }
+                    Collections.sort(out, (a, b) -> b.decidedAt.compareTo(a.decidedAt));   // 최근 것부터
+                    cb.onResult(out);
+                })
+                .addOnFailureListener(e -> cb.onError(asRepo(e)));
+    }
+
+    /** 팀장만. 담당 풀기 · 기다리던 요청 지우기 · 맡았던 사람에게 가는 "담당해제" 소식을 한 묶음으로 쓴다 */
+    void unassignTask(String teamId, String taskId, String uid, RepoCallback<Void> cb) {
+        team(teamId).get().addOnSuccessListener(team -> {
+            if (!uid.equals(leaderOf(team))) { cb.onError(new RepoException(R.string.err_edit_needs_leader)); return; }
+            tasks(teamId).document(taskId).get().addOnSuccessListener(task -> {
+                if (!task.exists()) { cb.onError(new RepoException(R.string.err_task_missing)); return; }
+                String owner = task.getString("assigneeUid");
+                String title = task.getString("title");
+                WriteBatch b = db.batch();
+                b.update(tasks(teamId).document(taskId), "assigneeUid", "", "status", "대기");
+                b.delete(taskEdits(teamId).document(taskId));
+                if (owner != null && !owner.isEmpty() && !owner.equals(uid)) {
+                    Notice n = newNotice(teamId, "담당해제", owner, "팀장이 " + (title == null ? "업무" : title) + " 담당을 풀었어요", uid, taskId);
+                    b.set(notices(teamId).document(n.noticeId), n);
+                }
+                b.commit()
+                        .addOnSuccessListener(v -> cb.onResult(null))
+                        .addOnFailureListener(e -> cb.onError(asRepo(e)));
+            }).addOnFailureListener(e -> cb.onError(asRepo(e)));
+        }).addOnFailureListener(e -> cb.onError(asRepo(e)));
+    }
+
     private DocumentReference team(String teamId) {
         return db.collection("teams").document(teamId);
     }
@@ -539,6 +599,7 @@ final class RealBackend {
                     slots(teamId).whereEqualTo("taskId", taskId).get().addOnSuccessListener(linked -> {
                         WriteBatch b = db.batch();
                         putEdit(b, teamId, taskId, linked, e.title, e.phase, e.estHours, e.priority, e.dueDate);
+                        b.set(taskEditLogs(teamId).document(), logOf(task, e, taskId, uid, "승인"));
                         Notice n = newNotice(teamId, "수정승인", e.requesterUid, e.title + " 수정이 승인됐어요", uid, taskId);
                         b.set(notices(teamId).document(n.noticeId), n);
                         b.commit()
@@ -555,6 +616,7 @@ final class RealBackend {
         taskEdits(teamId).document(taskId).get().addOnSuccessListener(req -> {
             if (!req.exists()) { cb.onError(new RepoException(R.string.err_edit_missing)); return; }
             String requester = req.getString("requesterUid");
+            TaskEdit asked = req.toObject(TaskEdit.class);
             team(teamId).get().addOnSuccessListener(team -> {
                 boolean leader = uid.equals(leaderOf(team));
                 boolean mine = uid.equals(requester);
@@ -564,6 +626,7 @@ final class RealBackend {
                     WriteBatch b = db.batch();
                     b.delete(taskEdits(teamId).document(taskId));
                     if (!mine) {
+                        if (asked != null && task.exists()) b.set(taskEditLogs(teamId).document(), logOf(task, asked, taskId, uid, "거절"));
                         Notice n = newNotice(teamId, "수정거절", requester,
                                 (title == null ? "업무" : title) + " 수정 요청이 거절됐어요", uid, taskId);
                         b.set(notices(teamId).document(n.noticeId), n);

@@ -1,0 +1,68 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- S-12 칸 추천 — 다른 앱에서 공유한 링크를 넣을 칸 고르기.  담당 : 이슬롬벡
+     바깥은 fitsSystemWindows 만 두고 여백은 안쪽에 준다 (알림함과 같은 이유 — 같은 뷰에 padding 을 주면 시스템 바 여백이 덮어쓴다) -->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="match_parent"
+    android:background="@color/bg" android:fitsSystemWindows="true">
+<LinearLayout
+    android:layout_width="match_parent" android:layout_height="match_parent"
+    android:orientation="vertical" android:padding="@dimen/screen_margin">
+
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:gravity="center_vertical" android:orientation="horizontal">
+        <TextView style="@style/Text.ScreenTitle"
+            android:layout_width="0dp" android:layout_height="wrap_content"
+            android:layout_weight="1" android:text="@string/doc_share_title" />
+        <TextView android:id="@+id/btnShareClose" style="@style/Text.Body"
+            android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:padding="8dp" android:textColor="@color/sub"
+            android:text="@string/doc_btn_cancel" />
+    </LinearLayout>
+
+    <!-- 받은 링크는 한 줄로 자른다 (스펙 3.1, E-7). 저장은 전체를 한다 -->
+    <TextView android:id="@+id/tvShareLink" style="@style/Text.Caption"
+        android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:layout_marginTop="4dp" android:ellipsize="middle" android:maxLines="1"
+        android:textColor="@color/sub" />
+
+    <FrameLayout android:layout_width="match_parent" android:layout_height="0dp"
+        android:layout_weight="1" android:layout_marginTop="@dimen/gap_inline">
+
+        <ProgressBar android:id="@+id/progressShare"
+            android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:layout_gravity="center" />
+
+        <LinearLayout android:id="@+id/llShareError"
+            android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:layout_gravity="center" android:gravity="center"
+            android:orientation="vertical" android:visibility="gone">
+            <TextView style="@style/Text.Body"
+                android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:text="@string/doc_share_error" />
+            <androidx.appcompat.widget.AppCompatButton
+                android:id="@+id/btnShareRetry" style="@style/Button.Outline"
+                android:layout_width="wrap_content" android:layout_height="@dimen/button_height"
+                android:layout_marginTop="@dimen/card_gap" android:text="@string/btn_retry" />
+        </LinearLayout>
+
+        <LinearLayout android:id="@+id/llShareContent"
+            android:layout_width="match_parent" android:layout_height="match_parent"
+            android:orientation="vertical" android:visibility="gone">
+            <androidx.recyclerview.widget.RecyclerView android:id="@+id/rvShareSlots"
+                android:layout_width="match_parent" android:layout_height="match_parent" />
+        </LinearLayout>
+    </FrameLayout>
+
+    <TextView android:id="@+id/tvShareSaveError" style="@style/Text.Caption"
+        android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:layout_marginTop="@dimen/card_gap" android:textColor="@color/late"
+        android:visibility="gone" />
+
+    <!-- AppCompatButton — <Button> 은 MaterialComponents 테마가 primary 로 덮어 글자가 안 보인다 (AGENTS 9절) -->
+    <androidx.appcompat.widget.AppCompatButton
+        android:id="@+id/btnShareSave" style="@style/Button.Primary"
+        android:layout_width="match_parent" android:layout_height="@dimen/button_height"
+        android:layout_marginTop="@dimen/card_gap" android:visibility="gone"
+        android:text="@string/doc_share_btn_save" />
+</LinearLayout>
+</FrameLayout>

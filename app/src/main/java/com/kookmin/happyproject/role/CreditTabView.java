@@ -185,9 +185,11 @@ class CreditTabView extends RoleTabView {
         boolean open = can && expanded.contains(uid);
         chevron.setVisibility(can ? View.VISIBLE : View.GONE);
         chevron.setText(open ? R.string.role_chevron_up : R.string.role_chevron_down);
+        // 화면 읽기 프로그램은 ▾ 를 뜻 없이 읽는다. 누르면 무슨 일이 일어나는지 말로 알려 준다
+        chevron.setContentDescription(ctx().getString(open ? R.string.credit_tasks_collapse : R.string.credit_tasks_expand));
         llTasks.removeAllViews();
         llTasks.setVisibility(open ? View.VISIBLE : View.GONE);
-        if (open) for (Task t : r.tasks) llTasks.addView(taskRow(t));
+        if (open) for (Task t : r.tasks) llTasks.addView(taskRow(llTasks, t));
         if (!can) { card.setOnClickListener(null); card.setClickable(false); return; }
         card.setOnClickListener(x -> {
             if (!expanded.remove(uid)) expanded.add(uid);
@@ -196,12 +198,13 @@ class CreditTabView extends RoleTabView {
     }
 
     // 한 줄: 상태 태그 · 업무 이름 · 예상 시간. 끝낸 업무는 초록 태그라 한눈에 갈린다
-    private View taskRow(Task t) {
-        View row = LayoutInflater.from(ctx()).inflate(R.layout.item_credit_task, null, false);
+    private View taskRow(ViewGroup parent, Task t) {
+        View row = LayoutInflater.from(ctx()).inflate(R.layout.item_credit_task, parent, false);
         boolean done = "완료".equals(t.status);
         boolean doing = "진행".equals(t.status);
         TextView tag = row.findViewById(R.id.tvCreditTaskStatus);
-        tag.setText(t.status == null || t.status.isEmpty() ? "대기" : t.status);
+        // 상태 값("완료" · "진행" · "대기")은 계약이 정한 글자라 그대로 보인다. 비어 있는 옛 업무만 대기로 적는다
+        tag.setText(t.status == null || t.status.isEmpty() ? ctx().getString(R.string.credit_status_waiting) : t.status);
         tag.setBackgroundResource(done ? R.drawable.bg_tag_done : doing ? R.drawable.bg_tag_primary : R.drawable.bg_tag_muted);
         tag.setTextColor(ContextCompat.getColor(ctx(), done ? R.color.done : doing ? R.color.primary : R.color.sub));
         TextView title = row.findViewById(R.id.tvCreditTaskTitle);

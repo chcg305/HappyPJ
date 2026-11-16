@@ -560,6 +560,9 @@
     <string name="credit_share_pct">지분 %1$d%%</string>
     <string name="credit_sub">완료 %1$d건 · %2$d시간 · 맡은 업무 %3$d건</string>
     <string name="credit_none_owned">아직 맡은 업무가 없어요</string>
+    <string name="credit_tasks_expand">맡은 업무 펼치기</string>
+    <string name="credit_tasks_collapse">맡은 업무 접기</string>
+    <string name="credit_status_waiting">대기</string>
     <string name="credit_foot">시간은 끝낸 업무의 예상 시간이에요(예상 시간이 없으면 1시간으로 세요). 지분은 이 시간의 비율이에요</string>
     <string name="credit_err_load">크레딧을 불러오지 못했어요</string>
 </resources>

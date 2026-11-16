@@ -451,7 +451,6 @@
     <string name="role_btn_save">저장</string>
     <string name="role_saved">저장했어요</string>
     <string name="role_err_save">역할을 저장하지 못했어요</string>
-    <string name="role_btn_pass">👑 팀장 넘기기</string>
     <string name="role_btn_take_leader">👑 팀장 맡기</string>
     <string name="role_pass_title">%1$s님에게 팀장을 넘길까요?</string>
     <string name="role_pass_message">넘기면 %1$s님이 팀장이 되고, 대화에 \"%1$s님이 팀장이 되었어요\"로 알려져요. 나는 팀원이 돼요.</string>
@@ -574,6 +573,11 @@
     <string name="credit_share_pct">지분 %1$d%%</string>
     <string name="credit_sub">완료 %1$d건 · %2$d시간 · 맡은 업무 %3$d건</string>
     <string name="credit_none_owned">아직 맡은 업무가 없어요</string>
+    <string name="credit_tasks_expand">맡은 업무 펼치기</string>
+    <string name="credit_tasks_collapse">맡은 업무 접기</string>
+    <string name="credit_status_waiting">대기</string>
+    <string name="credit_legend_pct">%1$d%%</string>
+    <string name="credit_chart_note">완료 %1$d건 · 진행 %2$d건 · 대기 %3$d건</string>
     <string name="credit_foot">시간은 끝낸 업무의 예상 시간이에요(예상 시간이 없으면 1시간으로 세요). 지분은 이 시간의 비율이에요</string>
     <string name="credit_err_load">크레딧을 불러오지 못했어요</string>
 </resources>

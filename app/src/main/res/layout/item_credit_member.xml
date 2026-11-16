@@ -83,4 +83,27 @@
         android:layout_marginTop="@dimen/card_gap"
         android:orientation="vertical"
         android:visibility="gone" />
+    <!-- 펼쳤을 때 목록 밑: 맡은 업무의 완료 · 진행 · 대기 비율 막대 -->
+    <LinearLayout
+        android:id="@+id/llCreditChart"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="@dimen/card_gap"
+        android:orientation="vertical"
+        android:visibility="gone">
+
+        <LinearLayout
+            android:id="@+id/llCreditBar"
+            android:layout_width="match_parent"
+            android:layout_height="@dimen/card_gap"
+            android:importantForAccessibility="no"
+            android:orientation="horizontal" />
+
+        <TextView
+            android:id="@+id/tvCreditChartNote"
+            style="@style/Text.Caption"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp" />
+    </LinearLayout>
 </LinearLayout>

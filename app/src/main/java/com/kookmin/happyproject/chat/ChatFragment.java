@@ -85,7 +85,7 @@ public class ChatFragment extends Fragment {
     // 방마다 쓰던 글. 방을 옮겨도 다른 방에 잘못 보내지 않게 따로 둔다
     private final Map<String, String> drafts = new HashMap<>();
     private boolean joining, creating;
-    // 방금 만든 방. 만들기 응답이 방 목록 구독보다 먼저 오면 목록에 아직 없어서 "지워진 방"으로 보일 수 있다
+    // 방금 만든 방. 서버 목록에서 확인될 때 이동한다. 임의로 목록에 넣으면 이미 삭제된 방이 계속 남을 수 있다
     private ChatRoom justCreated;
     // 내가 지우는 중인 방. 내가 지운 것까지 "보던 방이 지워졌어요"라고 알리지 않으려고 둔다
     private String deletingRoomId = "";
@@ -161,6 +161,10 @@ public class ChatFragment extends Fragment {
     public void onDestroyView() {
         if (dialog != null) dialog.dismiss();
         dialog = null;
+        // 같은 Fragment의 뷰만 다시 생겨도 새 입력칸의 빈 값이 보관한 초안을 덮지 않게 한다.
+        roomsLoaded = false;
+        etMessage = null;
+        rvChat.setAdapter(null);
         super.onDestroyView();
     }
 
@@ -265,18 +269,21 @@ public class ChatFragment extends Fragment {
     /** 방 목록이 오거나 바뀔 때마다. 처음이면 기억해 둔 방을 열고, 보던 방이 사라졌으면 전체로 옮긴다 (F-68, F-69) */
     private void onRooms(List<ChatRoom> list, int gen) {
         rooms = new ArrayList<>(list);
-        if (justCreated != null) {
-            if (findRoom(justCreated.roomId) != null) justCreated = null;   // 구독이 따라왔다
-            else rooms.add(justCreated);
-        }
+        String createdId = justCreated != null && findRoom(justCreated.roomId) != null
+                ? justCreated.roomId : null;
+        if (createdId != null) justCreated = null;
         if (!roomsLoaded) {
             roomsLoaded = true;
-            String want = ChatPrefs.lastRoom(requireContext(), teamId);
+            String want = createdId != null ? createdId : ChatPrefs.lastRoom(requireContext(), teamId);
             boolean gone = !want.isEmpty() && findRoom(want) == null;
             // 화면이 되살아나며 입력칸에 남은 글은 없어진 방에 쓰던 것이다. 전체 방에 잘못 보내지 않게 비운다
             if (gone) etMessage.setText("");
             etMessage.setText(draftOf(gone ? "" : want));
             openRoom(gone ? "" : want, gen);
+            return;
+        }
+        if (createdId != null) {
+            selectRoom(createdId);
             return;
         }
         if (!inMainRoom() && findRoom(roomId) == null) {
@@ -465,8 +472,8 @@ public class ChatFragment extends Fragment {
             public void onResult(ChatRoom r) {
                 if (!alive(gen)) return;
                 creating = false;
-                if (findRoom(r.roomId) == null) { justCreated = r; rooms.add(r); }
-                selectRoom(r.roomId);   // 만든 방으로 바로 옮긴다. 만든 사람은 이미 들어가 있다 (F-62)
+                if (findRoom(r.roomId) == null) justCreated = r;
+                else selectRoom(r.roomId);   // 목록이 먼저 왔으면 바로 옮긴다 (F-62)
             }
 
             @Override

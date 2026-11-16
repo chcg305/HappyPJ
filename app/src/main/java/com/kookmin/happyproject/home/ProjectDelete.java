@@ -6,6 +6,7 @@ import android.widget.Toast;
 import androidx.appcompat.app.AlertDialog;
 
 import com.kookmin.happyproject.R;
+import com.kookmin.happyproject.chat.ChatPrefs;
 import com.kookmin.happyproject.data.CurrentProject;
 import com.kookmin.happyproject.data.FirestoreRepo;
 import com.kookmin.happyproject.data.RepoCallback;
@@ -94,6 +95,7 @@ final class ProjectDelete {
      */
     static void forget(Context app, String teamId, String nextTeamId) {
         HomePrefs.clear(app, teamId);
+        ChatPrefs.clear(app, teamId);
         if (teamId.equals(CurrentProject.get(app))) CurrentProject.set(app, nextTeamId);
     }
 

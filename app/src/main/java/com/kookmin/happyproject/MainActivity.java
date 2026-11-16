@@ -37,6 +37,7 @@ public class MainActivity extends AppCompatActivity {
     private OnBackPressedCallback backToHome;
     // 상태 저장 뒤에 도착한 화면 전환. 버리면 탭이 빈 채로 남으므로 화면이 다시 보일 때 붙인다
     private Fragment pending;
+    private boolean restoringNavigation;
     // 다섯 탭 오른쪽 위의 설정 · 알림. 알림함 결과를 받을 자리를 화면이 시작되기 전에 등록해야 해서 필드에서 만든다
     private final TopActions topActions = new TopActions(this, this::openChatTab);
 
@@ -72,6 +73,8 @@ public class MainActivity extends AppCompatActivity {
         setContentView(R.layout.activity_main);
         bottomNav = findViewById(R.id.bottomNav);
         bottomNav.setOnItemSelectedListener(item -> {
+            // 선택 복원은 FragmentManager가 복원한 화면을 새 인스턴스로 덮으면 안 된다.
+            if (restoringNavigation) return true;
             Fragment fragment = fragmentForTab(item.getItemId());
             if (fragment == null) return false;
             backToHome.setEnabled(item.getItemId() != R.id.nav_home);
@@ -83,6 +86,16 @@ public class MainActivity extends AppCompatActivity {
 
         // 저장된 상태보다 실제 화면을 본다. 첫 응답 전에 회전하면 저장된 화면이 없을 수 있다.
         if (getSupportFragmentManager().findFragmentById(R.id.fragmentContainer) == null) pickProjectThenShowHome();
+    }
+
+    @Override
+    protected void onRestoreInstanceState(@NonNull Bundle state) {
+        restoringNavigation = true;
+        try {
+            super.onRestoreInstanceState(state);
+        } finally {
+            restoringNavigation = false;
+        }
     }
 
     private Fragment fragmentForTab(int id) {

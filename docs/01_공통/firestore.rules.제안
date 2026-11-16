@@ -1,0 +1,258 @@
+// 제안이며 배포하지 않았다, 팀장(박재현)이 검토 후 Firebase 콘솔에 적용.
+// 현재 앱에 그대로 적용 가능한 완성본이 아니다. 아래 호환성 결정과 Emulator 검증이 먼저다.
+//
+// 규칙으로 못 막거나 이 제안만으로 보장하지 못하는 것:
+// - 컬렉션을 세는 쿼리는 규칙에서 할 수 없다. 방 5개 제한은 activeRoomIds 길이만으로
+//   보장되지 않는다(악의적 클라이언트가 목록에서 ID를 빼고 새 방을 만들 수 있음).
+//   방 생성/삭제와 메타의 추가/제거 ID를 getAfter로 양방향 검증하는 설계가 추가로 필요하다.
+// - 하위 컬렉션이 완전히 비었는지, 여러 배치가 모두 성공했는지 규칙은 보장하지 않는다.
+//   부모 삭제 전 자식 정리, 실패 후 재시도, 고아 문서 정리는 클라이언트/관리 도구 책임이다.
+// - 팀장 양도/탈퇴와 삭제 경쟁, 같은 난이도 재요청(ABA), 점수 계산/과거 기록 진위,
+//   방 이름 중복, Dropbox 파일 삭제, 새 경로의 자동 발견은 해결하지 않는다.
+// - 입력 필드 전체의 타입/길이/상태 전이 검증은 별도 보완 대상이다. 승인된 난이도 위조는 막는다.
+//
+// 적용 전 반드시 결정/수정할 것:
+// 1. RealBackend.deleteTeam은 아직 팀 삭제 표시를 쓰지 않는다. 이 제안은 팀의 deletingAt
+//    (timestamp, 없거나 null이면 정상)을 먼저 팀장 트랜잭션으로 기록한 뒤 정리한다고 가정한다.
+//    기존 Team 모델 필드가 아니며 이번 검토에서는 모델/삭제 프로토콜을 확대하지 않았다.
+//    표시 후 팀장도 일반 쓰기를 못 한다. 팀원 문서/팀 문서는 정리 끝까지 유지한다.
+//    실패 시 표시를 유지하고 재시도한다. 취소/잠금 해제는 별도 정책이 필요하다.
+// 2. findTeamByCode는 비회원이 teams를 검색한다. 팀원만 읽기 원칙과 양립하지 않아 여기서는 거부한다.
+//    초대 전용 공개 최소 문서/검증된 가입 프로토콜을 먼저 설계한다. users.teamIds는 권한 근거가 아니다.
+//    임의 self-membership 생성은 금지한다. 기존 멤버의 역할 수정과 팀 생성 최초 멤버만 허용한다.
+// 3. loadMyTeams의 whereIn에는 지워진 팀 ID가 남을 수 있다. 회원 전용 조회와 자동 정리 경로를
+//    검증/수정해야 한다. 없는 팀 조회를 위해 모든 teams 읽기를 열지 않는다.
+// 4. notices/delays는 현재 전체 조회 후 클라이언트 필터다. 규칙은 필터가 아니므로
+//    공개/본인/팀장별 조건 쿼리로 분리해야 한다. 삭제 중 팀장은 정리용 전체 읽기가 가능하다.
+//    notes/{uid}는 개인 메모이므로 평상시 본인만 읽는다.
+// 5. 팀장 없는 팀의 맡기/투표 확정, 팀원 addPhase는 팀장 전용 설정 규칙과 충돌한다.
+//    팀장만 변경할지, 제한된 원자적 인수 조건을 추가할지 팀장 결정이 필요하다.
+// 6. 생성 배치의 템플릿 tasks/slots는 getAfter 팀장 확인으로 허용한다.
+//    문서 접근 호출 제한(단일 10, 배치 전체 20) 때문에 450개 삭제 배치도 실제 Emulator 검증이 필요하다.
+//    특히 여러 방의 메시지를 섞는 삭제는 팀 정리 조건을 먼저 평가하도록 했다.
+// 7. updateMyName의 과거 notices 본문 재작성은 이 제안에서 거부한다. 과거 본문을 불변으로 둘지 결정한다.
+// 8. 알 수 없는 경로는 전부 거부. 기존 Firebase 콘솔의 실제 규칙은 이 검토에서 확인하지 않았다.
+//
+// 공식 근거: https://firebase.google.com/docs/firestore/security/rules-conditions
+//           https://firebase.google.com/docs/firestore/security/rules-query
+// 검증할 시나리오: 비로그인/비회원/탈퇴자 거부, 정상 팀 생성 배치, 초대/탈퇴/양도,
+// 방 미참여 읽기/쓰기 거부, 자기 uid만 참여, creatorUid 변경/타인 방 삭제 거부,
+// 난이도 자기 승인/삭제 후 재생성 우회 거부, 삭제 표시 후 모든 신규 쓰기 거부,
+// 삭제 재시도/다른 방 메시지 혼합 450개 배치/개인 메모·비공개 알림 조회.
+
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() { return request.auth != null; }
+    function teamPath(t) { return /databases/$(database)/documents/teams/$(t); }
+    function member(t) {
+      return signedIn() && exists(teamPath(t))
+        && exists(/databases/$(database)/documents/teams/$(t)/members/$(request.auth.uid));
+    }
+    function leader(t) {
+      return member(t) && get(teamPath(t)).data.leaderUid == request.auth.uid;
+    }
+    function active(t) {
+      return member(t) && get(teamPath(t)).data.get('deletingAt', null) == null;
+    }
+    function cleanup(t) {
+      return leader(t) && get(teamPath(t)).data.get('deletingAt', null) is timestamp;
+    }
+    function bootstrap(t) {
+      return signedIn() && !exists(teamPath(t))
+        && getAfter(teamPath(t)).data.leaderUid == request.auth.uid
+        && getAfter(teamPath(t)).data.get('deletingAt', null) == null;
+    }
+    function validDifficulty(d) {
+      return d.get('difficulty', null) == null || d.difficulty in [1, 2, 3];
+    }
+    function ownAddition(before, after) {
+      return before is list && after is list
+        && after.toSet() == before.toSet().union([request.auth.uid].toSet())
+        && after.size() == after.toSet().size();
+    }
+    function roomPath(t, r) {
+      return /databases/$(database)/documents/teams/$(t)/rooms/$(r);
+    }
+    function roomActive(t, r) {
+      return active(t) && exists(roomPath(t, r))
+        && get(roomPath(t, r)).data.get('deletedAt', null) == null;
+    }
+    function roomCleanup(t, r) {
+      return active(t) && get(roomPath(t, r)).data.creatorUid == request.auth.uid
+        && get(roomPath(t, r)).data.get('deletedAt', null) is timestamp;
+    }
+
+    match /users/{uid} {
+      allow read, create, update: if signedIn() && request.auth.uid == uid;
+      allow delete: if false;
+    }
+
+    match /teams/{t} {
+      allow read: if member(t);
+      allow create: if signedIn() && request.resource.data.leaderUid == request.auth.uid
+        && request.resource.data.teamId == t
+        && request.resource.data.get('deletingAt', null) == null
+        && getAfter(/databases/$(database)/documents/teams/$(t)/members/$(request.auth.uid)).data.uid == request.auth.uid;
+      allow update: if active(t) && leader(t)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'name', 'phases', 'dueDate', 'template', 'inviteCode', 'leaderUid',
+          'creditFields', 'creditFormRevision', 'deletingAt'])
+        && (request.resource.data.get('deletingAt', null) == null
+          || (request.resource.data.deletingAt == request.time
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['deletingAt'])));
+      allow delete: if cleanup(t);
+
+      match /members/{uid} {
+        allow read: if member(t);
+        // 가입 권한이 확정되기 전에는 최초 팀장 외의 신규 회원 문서를 허용하지 않는다.
+        allow create: if bootstrap(t) && uid == request.auth.uid
+          && request.resource.data.uid == uid && request.resource.data.role == '팀장';
+        allow update: if active(t) && request.resource.data.uid == resource.data.uid
+          && (leader(t) || (uid == request.auth.uid
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+              'name', 'roleName', 'roleDetail', 'weeklyHours', 'color'])));
+        allow delete: if cleanup(t) || (active(t) && uid == request.auth.uid);
+      }
+
+      match /tasks/{id} {
+        allow read: if member(t);
+        allow create: if validDifficulty(request.resource.data)
+          && (bootstrap(t) || (active(t) && (leader(t)
+            || (request.resource.data.get('difficultyApproved', false) == false
+              && request.resource.data.get('confirmed', false) == false
+              && request.resource.data.createdByUid == request.auth.uid
+              && (request.resource.data.get('difficulty', null) == null
+                || request.resource.data.difficultyByUid == request.auth.uid)))));
+        allow update: if active(t) && validDifficulty(request.resource.data)
+          && (leader(t) || (
+            !request.resource.data.diff(resource.data).affectedKeys().hasAny(['createdByUid', 'confirmed'])
+            && (!request.resource.data.diff(resource.data).affectedKeys().hasAny([
+                'difficulty', 'difficultyApproved', 'difficultyByUid'])
+              || (resource.data.get('assigneeUid', '') == ''
+                && request.resource.data.get('difficultyApproved', false) == false
+                && request.resource.data.difficultyByUid == request.auth.uid))));
+        // 업무 삭제/재생성으로 확정/승인 보호를 우회하지 않게 한다.
+        allow delete: if cleanup(t);
+      }
+
+      match /rooms/{r} {
+        allow read: if member(t);
+        allow create: if active(t) && request.resource.data.roomId == r
+          && request.resource.data.creatorUid == request.auth.uid
+          && request.resource.data.participantUids == [request.auth.uid]
+          && request.resource.data.get('deletedAt', null) == null;
+        allow update: if active(t) && resource.data.get('deletedAt', null) == null
+          && ((request.resource.data.diff(resource.data).affectedKeys().hasOnly(['participantUids'])
+              && ownAddition(resource.data.participantUids, request.resource.data.participantUids))
+            || (resource.data.creatorUid == request.auth.uid
+              && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['deletedAt'])
+              && request.resource.data.deletedAt is timestamp));
+        // 프로젝트 전체 삭제 때만 팀장이 타인이 만든 방을 정리할 수 있다.
+        allow delete: if cleanup(t) || roomCleanup(t, r);
+        match /messages/{id} {
+          allow read: if member(t);
+          allow create: if roomActive(t, r)
+            && request.auth.uid in get(roomPath(t, r)).data.participantUids
+            && request.resource.data.senderUid == request.auth.uid;
+          allow update: if false;
+          allow delete: if cleanup(t) || roomCleanup(t, r);
+        }
+      }
+
+      match /chatMeta/{id} {
+        allow read: if member(t);
+        // 길이 검사는 실제 방 수 보장이 아니다. 상단의 원자적 정합성 보완 항목을 참조한다.
+        allow create, update: if id == 'rooms' && active(t)
+          && request.resource.data.keys().hasOnly(['activeRoomIds'])
+          && request.resource.data.activeRoomIds is list
+          && request.resource.data.activeRoomIds.size() <= 5;
+        allow delete: if cleanup(t);
+      }
+
+      match /messages/{id} {
+        allow read: if member(t);
+        allow create: if active(t) && request.resource.data.senderUid == request.auth.uid;
+        allow update: if false;
+        allow delete: if cleanup(t);
+      }
+      match /notes/{uid} {
+        allow read: if cleanup(t) || (member(t) && uid == request.auth.uid);
+        allow create, update: if active(t) && uid == request.auth.uid;
+        allow delete: if cleanup(t);
+      }
+      match /notices/{id} {
+        allow read: if cleanup(t) || (member(t)
+          && (resource.data.get('targetUid', '') == '' || resource.data.targetUid == request.auth.uid));
+        allow create: if active(t) && request.resource.data.senderUid == request.auth.uid
+          && (!(request.resource.data.type in ['양식변경', '수정승인', '수정거절', '팀장확정', '업무확정', '담당해제', '회의확정'])
+            || leader(t));
+        allow update: if active(t)
+          && (resource.data.get('targetUid', '') == '' || resource.data.targetUid == request.auth.uid)
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['readBy'])
+          && ownAddition(resource.data.get('readBy', []), request.resource.data.readBy);
+        allow delete: if cleanup(t);
+      }
+      match /delays/{id} {
+        allow read: if cleanup(t) || (member(t) && (resource.data.get('scope', '팀 전체') != '팀장에게만'
+          || resource.data.requesterUid == request.auth.uid || leader(t)));
+        allow create: if active(t) && request.resource.data.requesterUid == request.auth.uid;
+        allow update: if active(t) && (resource.data.get('scope', '팀 전체') != '팀장에게만'
+            || resource.data.requesterUid == request.auth.uid || leader(t))
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['acks'])
+          && ownAddition(resource.data.get('acks', []), request.resource.data.acks);
+        allow delete: if cleanup(t);
+      }
+      match /taskEdits/{id} {
+        allow read: if member(t);
+        allow create, update: if active(t) && request.resource.data.requesterUid == request.auth.uid
+          && get(/databases/$(database)/documents/teams/$(t)/tasks/$(id)).data.assigneeUid == request.auth.uid;
+        allow delete: if cleanup(t) || (active(t) && (leader(t)
+          || resource.data.requesterUid == request.auth.uid
+          || get(/databases/$(database)/documents/teams/$(t)/tasks/$(id)).data.get('assigneeUid', '') == ''));
+      }
+      match /taskEditLogs/{id} {
+        allow read: if member(t);
+        allow create: if active(t) && leader(t) && request.resource.data.deciderUid == request.auth.uid;
+        allow update: if false;
+        allow delete: if cleanup(t);
+      }
+      match /polls/{poll} {
+        allow read: if member(t);
+        allow create: if active(t) && request.resource.data.get('confirmedSlot', '') in ['', null];
+        allow update: if active(t) && leader(t);
+        allow delete: if cleanup(t);
+        match /votes/{uid} {
+          allow read: if member(t);
+          allow create, update: if active(t) && uid == request.auth.uid;
+          allow delete: if cleanup(t) || (active(t) && uid == request.auth.uid);
+        }
+      }
+      match /leaderVotes/{uid} {
+        allow read: if member(t);
+        allow create, update: if active(t) && uid == request.auth.uid;
+        allow delete: if cleanup(t) || (active(t) && (leader(t) || uid == request.auth.uid));
+      }
+      match /slots/{id} {
+        allow read: if member(t);
+        allow create: if active(t) || bootstrap(t);
+        allow update: if active(t);
+        allow delete: if cleanup(t) || (active(t) && resource.data.get('taskId', '') in ['', null]);
+      }
+      // 나머지 실제 경로만 명시한다. 와일드카드 allow write로 위의 제한을 우회하지 않는다.
+      match /files/{id} {
+        allow read: if member(t);
+        allow create, update: if active(t);
+        allow delete: if cleanup(t);
+      }
+      match /conditions/{week} {
+        allow read: if member(t);
+        allow create, update: if active(t);
+        allow delete: if cleanup(t);
+      }
+    }
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

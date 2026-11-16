@@ -27,6 +27,11 @@ public final class ChatPrefs {
         if (teamId != null && !teamId.isEmpty()) setLastRoom(c, teamId, "");
     }
 
+    /** 삭제한 프로젝트의 마지막 방 선택을 기기에서도 지운다. */
+    public static void clear(Context c, String teamId) {
+        prefs(c).edit().remove("last_room_" + teamId).apply();
+    }
+
     private static SharedPreferences prefs(Context c) {
         return c.getApplicationContext().getSharedPreferences(PREFS, Context.MODE_PRIVATE);
     }

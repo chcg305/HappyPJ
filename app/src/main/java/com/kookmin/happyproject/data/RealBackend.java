@@ -407,8 +407,12 @@ final class RealBackend {
             deleteChunks(others.subList(0, early), 0, cb, () -> {
                 db.runTransaction((Transaction.Function<Boolean>) tx -> {
                     DocumentSnapshot current = tx.get(teamRef);
-                    if (!current.exists() || !uid.equals(current.getString("leaderUid")))
-                        return false;
+                    // 다른 기기의 같은 삭제가 먼저 끝났어도 이미 없는 팀은 성공으로 처리한다.
+                    if (!current.exists()) {
+                        tx.update(db.collection("users").document(uid), "teamIds", FieldValue.arrayRemove(teamId));
+                        return true;
+                    }
+                    if (!uid.equals(current.getString("leaderUid"))) return false;
                     for (DocumentReference ref : others.subList(early, others.size())) tx.delete(ref);
                     tx.delete(teamRef.collection("members").document(uid));
                     tx.update(db.collection("users").document(uid), "teamIds", FieldValue.arrayRemove(teamId));
@@ -1614,6 +1618,7 @@ final class RealBackend {
     void deleteRoom(String teamId, String roomId, String uid, RepoCallback<Void> cb) {
         DocumentReference metaRef = roomMeta(teamId), roomRef = rooms(teamId).document(roomId);
         db.runTransaction((Transaction.Function<Integer>) tx -> {
+            if (!tx.get(memberRef(teamId, uid)).exists()) return TX_NOT_MEMBER;
             DocumentSnapshot room = tx.get(roomRef);
             if (!room.exists()) return TX_MISSING;
             if (!uid.equals(room.getString("creatorUid"))) return TX_REFUSED;
@@ -1624,7 +1629,8 @@ final class RealBackend {
             return TX_OK;
         }).addOnSuccessListener(code -> {
             if (code == TX_OK) { cb.onResult(null); purgeRoom(teamId, roomId); return; }
-            cb.onError(new RepoException(code == TX_MISSING ? R.string.err_room_missing : R.string.err_room_not_creator));
+            cb.onError(new RepoException(code == TX_MISSING ? R.string.err_room_missing
+                    : code == TX_NOT_MEMBER ? R.string.err_room_not_member : R.string.err_room_not_creator));
         }).addOnFailureListener(e -> cb.onError(asRepo(e)));
     }
 

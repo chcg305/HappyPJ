@@ -44,6 +44,7 @@ class LeaderMenuSheet {
     // 시트에서 무엇이든 바뀌면 부른다. 아래 화면(세그 · 팀장 메뉴 숫자)을 다시 읽게 한다
     private final Runnable onChanged;
     private final BottomSheetDialog dialog;
+    private AlertDialog confirmationDialog;
 
     private View body, progress;
     private boolean busy;
@@ -75,7 +76,18 @@ class LeaderMenuSheet {
         dialog.getBehavior().setSkipCollapsed(true);
         body = v.findViewById(R.id.llLeaderBody);
         progress = v.findViewById(R.id.progressLeader);
-        dialog.setOnDismissListener(d -> { if (changed && fragment.isAdded()) onChanged.run(); });
+        // 언어·화면 모드 전환으로 뷰가 멈추면 옛 Activity의 창과 콜백을 함께 닫는다.
+        androidx.lifecycle.Lifecycle lifecycle = fragment.getViewLifecycleOwner().getLifecycle();
+        androidx.lifecycle.LifecycleEventObserver observer = (owner, event) -> {
+            if (event == androidx.lifecycle.Lifecycle.Event.ON_STOP) dialog.dismiss();
+        };
+        lifecycle.addObserver(observer);
+        dialog.setOnDismissListener(d -> {
+            lifecycle.removeObserver(observer);
+            if (confirmationDialog != null) confirmationDialog.dismiss();
+            if (changed && fragment.isAdded()
+                    && lifecycle.getCurrentState().isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED)) onChanged.run();
+        });
         dialog.show();
         load();
     }
@@ -331,7 +343,7 @@ class LeaderMenuSheet {
 
     private void askUnassign(Task t, String ownerName) {
         if (busy) return;
-        new AlertDialog.Builder(c)
+        confirmationDialog = new AlertDialog.Builder(c)
                 .setTitle(c.getString(R.string.leader_unassign_title, t.title))
                 .setMessage(c.getString(R.string.leader_unassign_message, ownerName))
                 .setPositiveButton(R.string.leader_btn_unassign, (d, w) -> {
@@ -427,7 +439,7 @@ class LeaderMenuSheet {
     private void askPass(Member to) {
         if (busy) return;
         String name = nz(to.name);
-        new AlertDialog.Builder(c)
+        confirmationDialog = new AlertDialog.Builder(c)
                 .setTitle(c.getString(R.string.role_pass_title, name))
                 .setMessage(c.getString(R.string.role_pass_message, name))
                 .setPositiveButton(R.string.role_btn_pass_confirm, (d, w) -> {

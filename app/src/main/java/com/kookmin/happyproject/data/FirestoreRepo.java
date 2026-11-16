@@ -1092,6 +1092,7 @@ public class FirestoreRepo {
         TeamBox box = teams.get(teamId);
         ChatRoom r = box == null ? null : box.rooms.get(roomId);
         if (r == null) { fail(cb, R.string.err_room_missing); return; }
+        if (!box.members.containsKey(currentUid)) { fail(cb, R.string.err_room_not_member); return; }
         if (!currentUid.equals(r.creatorUid)) { fail(cb, R.string.err_room_not_creator); return; }
         box.rooms.remove(roomId);
         box.roomMessages.remove(roomId);

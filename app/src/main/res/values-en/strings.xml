@@ -19,7 +19,7 @@
     <string name="home_project_count">Joined %1$d</string>
     <string name="home_current_project">Viewing</string>
     <string name="home_project_meta">%1$s · %2$s</string>
-    <string name="home_member_count">%1$d members</string>
+    <string name="home_member_count">Members: %1$d</string>
     <string name="home_project_summary">Tasks %1$d/%2$d done · Submissions %3$d/%4$d</string>
     <string name="home_my_tasks">My tasks %1$d</string>
     <string name="home_my_tasks_title">My tasks</string>
@@ -28,7 +28,7 @@
     <string name="home_guide">Tap a card to open its project. Chat · Assignments · Documents · Schedule all show that project.</string>
     <string name="home_menu_title">Project</string>
     <string name="home_switch_project">Switch project</string>
-    <string name="home_menu_meta">%1$s · %2$d members</string>
+    <string name="home_menu_meta">%1$s · Members: %2$d</string>
     <string name="home_selected_mark">✓</string>
     <string name="home_invite_members">＋ Invite team members</string>
     <string name="home_invite_code">Invite code %1$s Copy · Share</string>
@@ -157,7 +157,7 @@
     <string name="schedule_member_unsaved">Not saved</string>
     <string name="schedule_hint_mine">Tap or drag over slots, then tap [Save]</string>
     <string name="schedule_best_label">Most availability overlaps here</string>
-    <string name="schedule_best_format">%1$s · %2$d members</string>
+    <string name="schedule_best_format">%1$s · Members: %2$d</string>
     <string name="schedule_best_none">No one has marked availability yet</string>
     <string name="schedule_confirmed_title">Meeting set — %s</string>
     <string name="schedule_confirmed_sub">Posted in Chat · Shown under \"Next meeting\" in Schedule</string>

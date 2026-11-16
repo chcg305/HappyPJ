@@ -109,6 +109,7 @@ class CreateTaskSheet {
     private Timestamp dueDate = null;
     private String assigneeUid = "";                    // "" = [미정] (F-28)
     private boolean creating;
+    private android.app.Dialog childDialog;
     // 난이도 (v1.8). null = 고르지 않음(빈 값). 고른 칩을 다시 누르면 빈 값으로 돌아간다
     private Integer difficulty = null;
     // 팀장이 정한 기여도 양식. 팀을 읽은 뒤에 채워지고, 그 전에는 네 항목 칸을 숨겨 둔다 (v1.8)
@@ -196,6 +197,18 @@ class CreateTaskSheet {
 
         loadPhases();
         if (editing == null) loadMembers();
+        // 화면 재생성 뒤 옛 창이 남거나 늦은 저장 응답이 옛 화면을 갱신하지 않게 한다.
+        if (c instanceof androidx.lifecycle.LifecycleOwner) {
+            androidx.lifecycle.Lifecycle lifecycle = ((androidx.lifecycle.LifecycleOwner) c).getLifecycle();
+            androidx.lifecycle.LifecycleEventObserver observer = (owner, event) -> {
+                if (event == androidx.lifecycle.Lifecycle.Event.ON_STOP) dialog.dismiss();
+            };
+            lifecycle.addObserver(observer);
+            dialog.setOnDismissListener(d -> {
+                lifecycle.removeObserver(observer);
+                if (childDialog != null) childDialog.dismiss();
+            });
+        }
         dialog.show();
     }
 
@@ -252,7 +265,7 @@ class CreateTaskSheet {
         box.setPadding(pad, Ui.dp(c, 8), pad, 0);
         box.addView(et);
 
-        new AlertDialog.Builder(c)
+        childDialog = new AlertDialog.Builder(c)
                 .setTitle(R.string.role_new_phase_title)
                 .setView(box)
                 .setPositiveButton(R.string.role_btn_add, (d, w) -> addPhase(et.getText().toString().trim()))
@@ -394,6 +407,7 @@ class CreateTaskSheet {
         today.set(Calendar.SECOND, 0);
         today.set(Calendar.MILLISECOND, 0);
         picker.getDatePicker().setMinDate(today.getTimeInMillis());
+        childDialog = picker;
         picker.show();
     }
 

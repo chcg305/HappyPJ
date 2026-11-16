@@ -32,4 +32,6 @@
     <dimen name="text_display">28sp</dimen>
     <!-- 참여 화면의 숨은 입력칸 — 글자는 칸 여섯 개에 따로 그린다 -->
     <dimen name="text_hidden">1sp</dimen>
+    <dimen name="doc_drag_edge">64dp</dimen>
+    <dimen name="doc_drag_step">10dp</dimen>
 </resources>

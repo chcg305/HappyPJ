@@ -11,10 +11,10 @@
     <string name="delay_chip_day">d</string>
     <string name="delay_chip_week">EEE</string>
     <string name="delay_q_reason">Pilih alasan (opsional)</string>
-    <string name="delay_reason_exam">tes mata pelajaran lainnya</string>
-    <string name="delay_reason_job">Pekerjaan paruh waktu·EKegiatan eksternal</string>
-    <string name="delay_reason_personal">keadaan pribadi</string>
-    <string name="delay_reason_wait">Tunggu pekerjaan selanjutnya</string>
+    <string name="delay_reason_exam">Ujian mata kuliah lain</string>
+    <string name="delay_reason_job">Kerja paruh waktu·Kegiatan ekstrakurikuler</string>
+    <string name="delay_reason_personal">Urusan pribadi</string>
+    <string name="delay_reason_wait">Menunggu tugas sebelumnya selesai</string>
     <string name="delay_reason_note">🔒 Tidak perlu menjelaskan detail</string>
     <string name="delay_q_scope">Siapa yang perlu diberi tahu?</string>
     <string name="delay_scope_team">Seluruh tim</string>

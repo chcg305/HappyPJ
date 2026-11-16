@@ -43,6 +43,9 @@
 
     <!-- 버튼 — 글자는 동사로 쓴다 ("확인"보다 "보내기", PRD 6.2) -->
     <style name="Button" parent="Widget.AppCompat.Button.Borderless">
+        <!-- 영어 · 독일어처럼 대소문자가 있는 언어에서 버튼 글자가 전부 대문자로 바뀌지 않게 한다 (11/16 다국어) -->
+        <item name="android:textAllCaps">false</item>
+        <item name="textAllCaps">false</item>
         <item name="android:minHeight">@dimen/button_height</item>
         <item name="android:paddingStart">20dp</item>
         <item name="android:paddingEnd">20dp</item>

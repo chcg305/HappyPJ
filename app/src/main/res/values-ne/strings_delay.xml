@@ -11,10 +11,10 @@
     <string name="delay_chip_day">d</string>
     <string name="delay_chip_week">E</string>
     <string name="delay_q_reason">कारण छान्नुहोस् (वैकल्पिक)</string>
-    <string name="delay_reason_exam">अन्य विषय परीक्षण</string>
-    <string name="delay_reason_job">अंशकालिक काम·E बाह्य गतिविधिहरू</string>
-    <string name="delay_reason_personal">व्यक्तिगत परिस्थितिहरू</string>
-    <string name="delay_reason_wait">अगाडिको कामको लागि पर्खनुहोस्</string>
+    <string name="delay_reason_exam">अर्को विषयको परीक्षा</string>
+    <string name="delay_reason_job">आंशिक समयको काम·पाठ्यक्रमबाहिरका गतिविधि</string>
+    <string name="delay_reason_personal">व्यक्तिगत कारण</string>
+    <string name="delay_reason_wait">अघिल्लो कार्य पूरा हुने प्रतीक्षामा</string>
     <string name="delay_reason_note">🔒 तपाईंले विवरणहरू साझेदारी गर्न आवश्यक छैन</string>
     <string name="delay_q_scope">कसलाई सूचित गर्नुपर्छ?</string>
     <string name="delay_scope_team">सम्पूर्ण टोली</string>

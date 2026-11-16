@@ -11,10 +11,10 @@
     <string name="delay_chip_day">d</string>
     <string name="delay_chip_week">EEE</string>
     <string name="delay_q_reason">Elige un motivo (opcional)</string>
-    <string name="delay_reason_exam">otras pruebas de materias</string>
-    <string name="delay_reason_job">Trabajo a tiempo parcial·Actividades externas</string>
-    <string name="delay_reason_personal">circunstancias personales</string>
-    <string name="delay_reason_wait">Espera el trabajo por delante</string>
+    <string name="delay_reason_exam">Examen de otra asignatura</string>
+    <string name="delay_reason_job">Trabajo a tiempo parcial·Actividades extracurriculares</string>
+    <string name="delay_reason_personal">Motivos personales</string>
+    <string name="delay_reason_wait">A la espera de una tarea previa</string>
     <string name="delay_reason_note">🔒 No hace falta dar detalles</string>
     <string name="delay_q_scope">¿A quién avisamos?</string>
     <string name="delay_scope_team">Todo el equipo</string>

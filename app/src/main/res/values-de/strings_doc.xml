@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="doc_fill_format">%2$d der %1$d-Felder belegt</string>
-    <string name="doc_unplaced_format">Nicht platziert %1$d · Zum Auswählen gedrückt halten oder zum Verschieben in den Ordner ziehen</string>
+    <string name="doc_unplaced_format">Nicht einsortiert: %1$d · Zum Auswählen gedrückt halten oder in einen Ordner ziehen</string>
     <string name="doc_plus">+</string>
     <string name="doc_new_badge">NEW</string>
     <string name="doc_filled_badge">Eingereicht</string>

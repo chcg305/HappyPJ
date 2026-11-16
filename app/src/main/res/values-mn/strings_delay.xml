@@ -11,10 +11,10 @@
     <string name="delay_chip_day">d</string>
     <string name="delay_chip_week">E</string>
     <string name="delay_q_reason">Шалтгааныг сонгоно уу (заавал биш)</string>
-    <string name="delay_reason_exam">бусад хичээлийн тестүүд</string>
-    <string name="delay_reason_job">Цагийн ажил·Гадаад үйл ажиллагаа</string>
-    <string name="delay_reason_personal">хувийн нөхцөл байдал</string>
-    <string name="delay_reason_wait">Цаашид ажлаа хүлээж байгаарай</string>
+    <string name="delay_reason_exam">Өөр хичээлийн шалгалт</string>
+    <string name="delay_reason_job">Цагийн ажил·Хичээлээс гадуурх үйл ажиллагаа</string>
+    <string name="delay_reason_personal">Хувийн шалтгаан</string>
+    <string name="delay_reason_wait">Өмнөх даалгавар дуусахыг хүлээж байна</string>
     <string name="delay_reason_note">🔒 Та дэлгэрэнгүй мэдээллийг хуваалцах шаардлагагүй</string>
     <string name="delay_q_scope">Хэнд мэдэгдэх ёстой вэ?</string>
     <string name="delay_scope_team">Бүхэл бүтэн баг</string>

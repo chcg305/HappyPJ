@@ -11,10 +11,10 @@
     <string name="delay_chip_day">d</string>
     <string name="delay_chip_week">E</string>
     <string name="delay_q_reason">အကြောင်းပြချက်တစ်ခု ရွေးပါ (ချန်လှပ်ထားနိုင်သည်)</string>
-    <string name="delay_reason_exam">အခြားဘာသာရပ်စာမေးပွဲများ</string>
-    <string name="delay_reason_job">အချိန်ပိုင်းအလုပ်·External လုပ်ငန်းများ</string>
-    <string name="delay_reason_personal">ပုဂ္ဂိုလ်ရေးအခြေအနေများ</string>
-    <string name="delay_reason_wait">ရှေ့မှာလုပ်ရမယ့်အလုပ်ကို စောင့်ပါ။</string>
+    <string name="delay_reason_exam">အခြားဘာသာရပ် စာမေးပွဲ</string>
+    <string name="delay_reason_job">အချိန်ပိုင်းအလုပ်·သင်ရိုးပြင်ပ လှုပ်ရှားမှုများ</string>
+    <string name="delay_reason_personal">ကိုယ်ရေးကိုယ်တာ အကြောင်းကိစ္စ</string>
+    <string name="delay_reason_wait">ရှေ့လုပ်ငန်း ပြီးစီးရန် စောင့်နေသည်</string>
     <string name="delay_reason_note">🔒 သင်သည်အသေးစိတ်အချက်အလက်များကိုမျှဝေရန်မလိုအပ်ပါ။</string>
     <string name="delay_q_scope">ဘယ်သူတွေကို အကြောင်းကြားသင့်လဲ။</string>
     <string name="delay_scope_team">တစ်သင်းလုံး</string>

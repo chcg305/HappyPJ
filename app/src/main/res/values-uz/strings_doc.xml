@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="doc_fill_format">%1$d slotlarining %2$d to‘ldi</string>
-    <string name="doc_unplaced_format">Joylashtirilmagan %1$d · Tanlash uchun bosing va ushlab turing yoki jildga o‘tish uchun sudrang</string>
+    <string name="doc_unplaced_format">Jildga joylanmagan: %1$d · Tanlash uchun bosib turing yoki jildga sudrab o‘tkazing</string>
     <string name="doc_plus">+</string>
     <string name="doc_new_badge">NEW</string>
     <string name="doc_filled_badge">Taqdim etilgan</string>

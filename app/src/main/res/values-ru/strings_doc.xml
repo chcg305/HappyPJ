@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="doc_fill_format">%2$d из ячеек %1$d заполнены</string>
-    <string name="doc_unplaced_format">Неразмещен %1$d · Нажмите и удерживайте, чтобы выбрать, или перетащите, чтобы перейти в папку.</string>
+    <string name="doc_unplaced_format">Не в папках: %1$d · Нажмите и удерживайте для выбора или перетащите в папку</string>
     <string name="doc_plus">+</string>
     <string name="doc_new_badge">NEW</string>
     <string name="doc_filled_badge">Отправлено</string>

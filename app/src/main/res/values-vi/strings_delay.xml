@@ -11,10 +11,10 @@
     <string name="delay_chip_day">d</string>
     <string name="delay_chip_week">EEEE</string>
     <string name="delay_q_reason">Chọn lý do (không bắt buộc)</string>
-    <string name="delay_reason_exam">các môn thi khác</string>
-    <string name="delay_reason_job">Việc làm bán thời gian·EHoạt động bên ngoài</string>
-    <string name="delay_reason_personal">hoàn cảnh cá nhân</string>
-    <string name="delay_reason_wait">Chờ công việc phía trước</string>
+    <string name="delay_reason_exam">Thi môn khác</string>
+    <string name="delay_reason_job">Làm thêm·Hoạt động ngoại khóa</string>
+    <string name="delay_reason_personal">Lý do cá nhân</string>
+    <string name="delay_reason_wait">Chờ công việc trước hoàn thành</string>
     <string name="delay_reason_note">🔒 Không cần nêu chi tiết</string>
     <string name="delay_q_scope">Bạn muốn báo cho ai?</string>
     <string name="delay_scope_team">Cả nhóm</string>

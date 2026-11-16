@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="doc_fill_format">%1$d स्लटहरूको %2$d भरियो</string>
-    <string name="doc_unplaced_format">अनप्लेस गरिएको %1$d · चयन गर्न थिच्नुहोस् वा फोल्डरमा सार्न तान्नुहोस्</string>
+    <string name="doc_unplaced_format">फोल्डरमा नराखिएका: %1$d · छान्न थिचिराख्नुहोस् वा फोल्डरमा सार्न तान्नुहोस्</string>
     <string name="doc_plus">+</string>
     <string name="doc_new_badge">NEW</string>
     <string name="doc_filled_badge">पेस गरियो</string>

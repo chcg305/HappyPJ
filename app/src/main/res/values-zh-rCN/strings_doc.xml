@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="doc_fill_format">%1$d个栏位中已填充%2$d个</string>
-    <string name="doc_unplaced_format">未放置的 %1$d · 按住选择或拖动移动到文件夹</string>
+    <string name="doc_unplaced_format">未归档 %1$d项 · 长按选择，或拖动到文件夹中</string>
     <string name="doc_plus">+</string>
     <string name="doc_new_badge">NEW</string>
     <string name="doc_filled_badge">已提交</string>

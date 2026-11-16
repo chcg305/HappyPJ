@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="doc_fill_format">%1$d枠中%2$d枠を提出済み</string>
-    <string name="doc_unplaced_format">未配置%1$d ·長押しして均等またはドラッグしてフォルダに移動します</string>
+    <string name="doc_unplaced_format">未整理 %1$d件 · 長押しで選択するか、ドラッグしてフォルダに移動できます</string>
     <string name="doc_plus">+</string>
     <string name="doc_new_badge">NEW</string>
     <string name="doc_filled_badge">提出済み</string>

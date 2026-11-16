@@ -11,10 +11,10 @@
     <string name="delay_chip_day">d</string>
     <string name="delay_chip_week">E</string>
     <string name="delay_q_reason">Себебін таңдаңыз (міндетті емес)</string>
-    <string name="delay_reason_exam">басқа пәндік тесттер</string>
-    <string name="delay_reason_job">Толық емес жұмыс ·Сыртқы әрекеттер</string>
-    <string name="delay_reason_personal">жеке жағдайлар</string>
-    <string name="delay_reason_wait">Алдағы жұмысты күтіңіз</string>
+    <string name="delay_reason_exam">Басқа пәннен емтихан</string>
+    <string name="delay_reason_job">Қосымша жұмыс·Оқудан тыс іс-шаралар</string>
+    <string name="delay_reason_personal">Жеке жағдайлар</string>
+    <string name="delay_reason_wait">Алдыңғы тапсырманың аяқталуын күту</string>
     <string name="delay_reason_note">🔒 Мәліметтерді бөлісудің қажеті жоқ</string>
     <string name="delay_q_scope">Кімге хабарлау керек?</string>
     <string name="delay_scope_team">Бүкіл команда</string>

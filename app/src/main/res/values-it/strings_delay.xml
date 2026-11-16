@@ -11,10 +11,10 @@
     <string name="delay_chip_day">d</string>
     <string name="delay_chip_week">EEE</string>
     <string name="delay_q_reason">Scegli un motivo (facoltativo)</string>
-    <string name="delay_reason_exam">altri test soggettivi</string>
-    <string name="delay_reason_job">Lavoro part-time·Attività esterne</string>
-    <string name="delay_reason_personal">circostanze personali</string>
-    <string name="delay_reason_wait">Aspetta il lavoro da fare</string>
+    <string name="delay_reason_exam">Esame di un altro corso</string>
+    <string name="delay_reason_job">Lavoro part-time·Attività extracurriculari</string>
+    <string name="delay_reason_personal">Motivi personali</string>
+    <string name="delay_reason_wait">In attesa di un’attività precedente</string>
     <string name="delay_reason_note">🔒 Non serve condividere i dettagli</string>
     <string name="delay_q_scope">Chi vuoi avvisare?</string>
     <string name="delay_scope_team">Tutto il team</string>

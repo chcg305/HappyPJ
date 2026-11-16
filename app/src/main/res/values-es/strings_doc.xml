@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="doc_fill_format">%2$d de %1$d espacios rellenados</string>
-    <string name="doc_unplaced_format">Sin colocar %1$d · Mantenga presionado para seleccionar o arrastre para mover a la carpeta</string>
+    <string name="doc_unplaced_format">Sin archivar: %1$d · Mantén pulsado para seleccionar o arrastra a una carpeta</string>
     <string name="doc_plus">+</string>
     <string name="doc_new_badge">NEW</string>
     <string name="doc_filled_badge">Entregado</string>

@@ -11,10 +11,10 @@
     <string name="delay_chip_day">d日</string>
     <string name="delay_chip_week">EEEE</string>
     <string name="delay_q_reason">理由を選んでください（任意）</string>
-    <string name="delay_reason_exam">その他の科目試験</string>
-    <string name="delay_reason_job">アルバ·対外活動</string>
-    <string name="delay_reason_personal">個人射精</string>
-    <string name="delay_reason_wait">前の仕事を待ってください。</string>
+    <string name="delay_reason_exam">他の授業の試験</string>
+    <string name="delay_reason_job">アルバイト·学外活動</string>
+    <string name="delay_reason_personal">個人的な事情</string>
+    <string name="delay_reason_wait">前のタスクの完了待ち</string>
     <string name="delay_reason_note">🔒 詳しい事情を書く必要はありません</string>
     <string name="delay_q_scope">誰に知らせますか？</string>
     <string name="delay_scope_team">チーム全員</string>

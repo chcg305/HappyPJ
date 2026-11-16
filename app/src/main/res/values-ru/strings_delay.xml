@@ -11,10 +11,10 @@
     <string name="delay_chip_day">d</string>
     <string name="delay_chip_week">E</string>
     <string name="delay_q_reason">Выберите причину (необязательно)</string>
-    <string name="delay_reason_exam">другие предметные тесты</string>
-    <string name="delay_reason_job">Частичная занятость·Внешняя деятельность</string>
-    <string name="delay_reason_personal">личные обстоятельства</string>
-    <string name="delay_reason_wait">Подождите, работа впереди</string>
+    <string name="delay_reason_exam">Экзамен по другому предмету</string>
+    <string name="delay_reason_job">Подработка·Внеучебные занятия</string>
+    <string name="delay_reason_personal">Личные обстоятельства</string>
+    <string name="delay_reason_wait">Ожидание завершения предыдущей задачи</string>
     <string name="delay_reason_note">🔒 Подробности сообщать не нужно.</string>
     <string name="delay_q_scope">Кого следует уведомить?</string>
     <string name="delay_scope_team">Вся команда</string>

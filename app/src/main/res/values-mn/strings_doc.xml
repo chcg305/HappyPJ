@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="doc_fill_format">%1$d үүрний %2$d дүүрсэн</string>
-    <string name="doc_unplaced_format">Байрлуулаагүй %1$d · Сонгохын тулд удаан дар, эсвэл хавтас руу зөөхийн тулд чирнэ үү</string>
+    <string name="doc_unplaced_format">Хавтаст оруулаагүй: %1$d · Удаан дарж сонгох эсвэл хавтас руу чирж зөөнө үү</string>
     <string name="doc_plus">+</string>
     <string name="doc_new_badge">NEW</string>
     <string name="doc_filled_badge">Илгээсэн</string>

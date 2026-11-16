@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="doc_fill_format">Đã điền %2$d/%1$d ô</string>
-    <string name="doc_unplaced_format">Unplaced %1$d · Nhấn và giữ để chọn hoặc kéo để di chuyển đến thư mục</string>
+    <string name="doc_unplaced_format">Chưa xếp vào thư mục: %1$d · Nhấn giữ để chọn hoặc kéo vào thư mục</string>
     <string name="doc_plus">+</string>
     <string name="doc_new_badge">NEW</string>
     <string name="doc_filled_badge">Đã nộp</string>

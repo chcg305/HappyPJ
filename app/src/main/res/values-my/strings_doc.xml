@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="doc_fill_format">%1$d အပေါက်များ၏ %2$d ဖြည့်ထားသည်။</string>
-    <string name="doc_unplaced_format">နေရာကို ဖြုတ်ထားသည့် %1$d · ဖိုင်တွဲသို့ ရွှေ့ရန် ရွေးချယ်ရန် သို့မဟုတ် ဆွဲယူရန် ဖိထားပါ</string>
+    <string name="doc_unplaced_format">ဖိုင်တွဲထဲ မထည့်ရသေးသည် %1$d ခု · ရွေးရန် ဖိထားပါ သို့မဟုတ် ဖိုင်တွဲထဲသို့ ဆွဲရွှေ့ပါ</string>
     <string name="doc_plus">+</string>
     <string name="doc_new_badge">NEW</string>
     <string name="doc_filled_badge">တင်ပြလိုက်ပါသည်။</string>

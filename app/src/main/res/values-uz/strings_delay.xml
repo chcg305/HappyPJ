@@ -11,10 +11,10 @@
     <string name="delay_chip_day">d</string>
     <string name="delay_chip_week">E</string>
     <string name="delay_q_reason">Sababni tanlang (ixtiyoriy)</string>
-    <string name="delay_reason_exam">boshqa fan testlari</string>
-    <string name="delay_reason_job">Yarim kunlik ish·Tashqi faoliyat</string>
-    <string name="delay_reason_personal">shaxsiy sharoitlar</string>
-    <string name="delay_reason_wait">Oldinda ishni kuting</string>
+    <string name="delay_reason_exam">Boshqa fandan imtihon</string>
+    <string name="delay_reason_job">Qo‘shimcha ish·Darsdan tashqari faoliyat</string>
+    <string name="delay_reason_personal">Shaxsiy sabablar</string>
+    <string name="delay_reason_wait">Oldingi vazifa tugashini kutish</string>
     <string name="delay_reason_note">🔒 Tafsilotlarni baham ko\'rishingiz shart emas</string>
     <string name="delay_q_scope">Kimga xabar berish kerak?</string>
     <string name="delay_scope_team">Butun jamoa</string>

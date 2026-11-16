@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="doc_fill_format">%1$d ұяларының %2$d толтырылды</string>
-    <string name="doc_unplaced_format">Орналастырылмаған %1$d · Таңдау үшін басып тұрыңыз немесе қалтаға жылжыту үшін сүйреңіз</string>
+    <string name="doc_unplaced_format">Қалтаға салынбағаны: %1$d · Таңдау үшін басып тұрыңыз немесе қалтаға сүйреп апарыңыз</string>
     <string name="doc_plus">+</string>
     <string name="doc_new_badge">NEW</string>
     <string name="doc_filled_badge">Жіберілді</string>

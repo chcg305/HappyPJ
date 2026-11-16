@@ -11,10 +11,10 @@
     <string name="delay_chip_day">d</string>
     <string name="delay_chip_week">E</string>
     <string name="delay_q_reason">Wählen Sie einen Grund (optional)</string>
-    <string name="delay_reason_exam">andere Fachtests</string>
-    <string name="delay_reason_job">Teilzeitjob·Externe Tätigkeiten</string>
-    <string name="delay_reason_personal">persönliche Umstände</string>
-    <string name="delay_reason_wait">Warten Sie auf die bevorstehende Arbeit</string>
+    <string name="delay_reason_exam">Prüfung in einem anderen Fach</string>
+    <string name="delay_reason_job">Nebenjob·Außeruniversitäre Aktivitäten</string>
+    <string name="delay_reason_personal">Persönliche Gründe</string>
+    <string name="delay_reason_wait">Warten auf eine vorherige Aufgabe</string>
     <string name="delay_reason_note">🔒 Sie müssen keine Details weitergeben</string>
     <string name="delay_q_scope">Wer sollte benachrichtigt werden?</string>
     <string name="delay_scope_team">Ganzes Team</string>

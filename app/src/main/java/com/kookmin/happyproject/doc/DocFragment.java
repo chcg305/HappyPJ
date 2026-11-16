@@ -16,6 +16,8 @@ import android.widget.TextView;
 import android.widget.Toast;
 
 import androidx.annotation.NonNull;
+import androidx.activity.result.ActivityResultLauncher;
+import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.annotation.Nullable;
 import androidx.appcompat.app.AlertDialog;
 import androidx.fragment.app.Fragment;
@@ -64,6 +66,18 @@ public class DocFragment extends Fragment {
     private RecyclerView rvBoard;
     private SlotBoardAdapter adapter;
 
+    // [실험] Dropbox 파일 올리기. 설정이 없으면 null 이고 [내 파일 올리기] 가 안 보인다
+    private DropboxUploader uploader;
+    // 파일 고르기 화면에 다녀오는 동안 어느 칸에 넣을지 기억한다
+    private Slot pendingUploadSlot;
+    // 고르기 결과를 받는 창구는 화면이 시작되기 전에 등록해야 한다 (Fragment 규칙)
+    private final ActivityResultLauncher<String[]> pickFile =
+            registerForActivityResult(new ActivityResultContracts.OpenDocument(), this::onFilePicked);
+    private String pendingDownloadUrl;
+    // 저장소 권한도 매니페스트 수정도 필요 없는 시스템 저장 창을 쓴다
+    private final ActivityResultLauncher<String> saveFile = registerForActivityResult(
+            new ActivityResultContracts.CreateDocument("application/octet-stream"), this::onSaveTargetPicked);
+
     @Nullable
     @Override
     public View onCreateView(@NonNull LayoutInflater inflater, @Nullable ViewGroup container,
@@ -75,6 +89,7 @@ public class DocFragment extends Fragment {
     public void onViewCreated(@NonNull View v, @Nullable Bundle savedInstanceState) {
         super.onViewCreated(v, savedInstanceState);
         teamId = CurrentProject.get(requireContext());
+        uploader = DropboxUploader.fromResources(requireContext());
 
         tvProjectName = v.findViewById(R.id.tvProjectName);
         tvFill = v.findViewById(R.id.tvFill);
@@ -230,17 +245,58 @@ public class DocFragment extends Fragment {
                 loadAll();
             }
             @Override public String errorText(Exception e) { return Ui.errorText(requireContext(), e); }
-            @Override public void onOpen(String url) { openLink(url); }
+            @Override public void onOpen(String url) { openFile(s.title, url); }
             @Override public boolean canChange(Slot slot) { return mayChange(slot); }
+            @Override public boolean canUploadFile() { return uploader != null; }
+            @Override public boolean isUploadedFile(String url) { return uploader != null && uploader.isUploaded(url); }
+            @Override public void onDeleteFile(Slot slot) { askDeleteFile(slot); }
+            @Override public void onPickFile(Slot slot) {
+                pendingUploadSlot = slot;
+                pickFile.launch(new String[]{"*/*"});
+            }
         });
         showDialog(sheet.dialog());
     }
 
-    /** 팀장과 그 칸을 채운 사람. 채운 사람은 saveSlotLink 가 Slot.assigneeUid 에 남긴다 */
+    /** 팀장과 그 칸을 채운 사람. 채운 사람은 saveSlotLink 가 Slot.assigneeUid 에 남긴다. 링크와 올린 파일 모두 이 규칙 */
     private boolean mayChange(Slot s) {
         String me = FirestoreRepo.get().currentUid();
         if (me == null || me.isEmpty()) return false;
         return me.equals(s.assigneeUid) || (team != null && me.equals(team.leaderUid));
+    }
+
+    /** [실험] 고른 파일을 Dropbox 에 올리고, 공유 링크를 기존 saveSlotLink 로 칸에 넣는다 */
+    private void onFilePicked(@Nullable Uri uri) {
+        Slot slot = pendingUploadSlot;
+        pendingUploadSlot = null;
+        if (uri == null || slot == null || uploader == null || getContext() == null) return;
+        final String team = teamId;
+        // [바꾸기] 로 온 경우 새 파일이 칸에 들어간 뒤에 옛 파일을 지운다
+        final String oldUrl = slot.linkUrl;
+        final DropboxUploader up = uploader;
+        toast(getString(R.string.doc_uploading));
+        uploader.upload(requireContext(), uri, team, slot.slotId, new DropboxUploader.Callback() {
+            @Override public void onUploaded(String sharedUrl) {
+                // 화면이 사라져도 칸에는 넣는다 — 이미 올린 파일이 어느 칸에도 안 붙는 일을 막으려고
+                FirestoreRepo.get().saveSlotLink(team, slot.slotId, sharedUrl, new RepoCallback<Void>() {
+                    @Override public void onResult(Void unused) {
+                        up.delete(oldUrl);
+                        if (!isAdded() || getView() == null) return;
+                        toast(getString(R.string.doc_saved));
+                        loadAll();
+                    }
+                    @Override public void onError(Exception e) {
+                        if (isAdded()) toast(Ui.errorText(requireContext(), e));
+                    }
+                });
+            }
+            @Override public void onFailed(String reason) {
+                android.util.Log.w("DocUpload", "upload failed: " + reason);
+                if (!isAdded()) return;
+                toast(getString("too_big".equals(reason)
+                        ? R.string.doc_upload_too_big : R.string.doc_upload_fail));
+            }
+        });
     }
 
     /** F-13: 접힌 줄을 누르면 펴고, 펴 둔 단계의 라벨을 누르면 다시 접는다. 다시 읽지 않고 그리기만 한다 */
@@ -327,6 +383,52 @@ public class DocFragment extends Fragment {
         box.setPadding(pad, Ui.dp(requireContext(), 8), pad, 0);
         box.addView(child);
         return box;
+    }
+
+    /** [실험] 앱으로 올린 파일은 앱 안에서 보고, 노션 · 구글 같은 바깥 링크는 하던 대로 브라우저로 연다 */
+    private void openFile(String title, String url) {
+        if (uploader == null || !uploader.isUploaded(url)) { openLink(url); return; }
+        // 시트를 닫아 두어야 뒤로 가기 한 번에 제출판으로 돌아오고, onStop 에서 창 하나만 닫으면 된다
+        if (activeDialog != null) activeDialog.dismiss();
+        showDialog(new FileViewerDialog(requireContext(), title, url, this::askDownload).dialog());
+    }
+
+    /** [실험] 칸부터 비운다 — 파일을 먼저 지웠다가 칸 비우기가 실패하면 열리지 않는 칸이 남기 때문 */
+    private void askDeleteFile(Slot s) {
+        final int gen = generation;
+        showDialog(new AlertDialog.Builder(requireContext())
+                .setTitle(R.string.doc_delete_title)
+                .setMessage(R.string.doc_delete_desc)
+                .setPositiveButton(R.string.doc_btn_delete, (d, w) ->
+                        FirestoreRepo.get().clearSlotLink(teamId, s.slotId, new RepoCallback<Void>() {
+                            @Override public void onResult(Void unused) {
+                                if (uploader != null) uploader.delete(s.linkUrl);
+                                if (!alive(gen)) return;
+                                toast(getString(R.string.doc_file_deleted));
+                                loadAll();
+                            }
+                            @Override public void onError(Exception e) {
+                                if (alive(gen)) toast(Ui.errorText(requireContext(), e));
+                            }
+                        }))
+                .setNegativeButton(R.string.doc_btn_cancel, null)
+                .create());
+    }
+
+    /** [실험] 저장 창으로 가면 onStop 이 보기 창을 닫는다. 그래서 받는 일은 창이 아니라 Fragment 가 맡는다 */
+    private void askDownload(String fileName, String url) {
+        pendingDownloadUrl = url;
+        saveFile.launch(fileName);
+    }
+
+    private void onSaveTargetPicked(@Nullable Uri target) {
+        String url = pendingDownloadUrl;
+        pendingDownloadUrl = null;
+        if (target == null || url == null || uploader == null || getContext() == null) return;
+        toast(getString(R.string.doc_downloading));
+        uploader.download(requireContext(), url, target, ok -> {
+            if (isAdded()) toast(getString(ok ? R.string.doc_downloaded : R.string.doc_download_fail));
+        });
     }
 
     private void openLink(String url) {

@@ -29,10 +29,12 @@ final class ProjectCardAdapter extends RecyclerView.Adapter<ProjectCardAdapter.H
         List<Slot> slots = new ArrayList<>();
         final List<Task> myTasks = new ArrayList<>();
         int done, doing, filled;
+        Member me;   // 이 프로젝트의 내 팀원 줄 — 닉네임 칸에 쓴다
 
         Card(Team team) { this.team = team; }
 
         void summarize(String uid) {
+            for (Member m : members) if (uid.equals(m.uid)) me = m;
             for (Task task : tasks) {
                 if ("완료".equals(task.status)) done++;
                 else if (uid.equals(task.assigneeUid)) myTasks.add(task);
@@ -49,6 +51,7 @@ final class ProjectCardAdapter extends RecyclerView.Adapter<ProjectCardAdapter.H
         void select(Card card);
         void openTasks(Card card);
         void invite(Card card);
+        void nickname(Card card);
     }
 
     private final List<Card> cards;
@@ -109,6 +112,11 @@ final class ProjectCardAdapter extends RecyclerView.Adapter<ProjectCardAdapter.H
         h.myTasks.setOnClickListener(v -> actions.openTasks(card));
         h.invite.setText(context.getString(R.string.home_invite_code, card.team.inviteCode));
         h.invite.setOnClickListener(v -> actions.invite(card));
+        h.nick.setVisibility(card.me == null ? View.GONE : View.VISIBLE);
+        if (card.me != null) {
+            h.nick.setText(context.getString(R.string.home_nickname, card.me.name == null ? "" : card.me.name));
+            h.nick.setOnClickListener(v -> actions.nickname(card));
+        }
         h.itemView.setOnClickListener(v -> actions.select(card));
     }
 
@@ -122,7 +130,7 @@ final class ProjectCardAdapter extends RecyclerView.Adapter<ProjectCardAdapter.H
     @Override public int getItemCount() { return cards.size(); }
 
     static final class Holder extends RecyclerView.ViewHolder {
-        final TextView name, current, dday, meta, members, summary, myTasks, invite;
+        final TextView name, current, dday, meta, members, summary, myTasks, invite, nick;
         final TextView[] avatars;
         final View done, doing, remaining;
 
@@ -136,6 +144,7 @@ final class ProjectCardAdapter extends RecyclerView.Adapter<ProjectCardAdapter.H
             summary = view.findViewById(R.id.tvProjectSummary);
             myTasks = view.findViewById(R.id.tvProjectMyTasks);
             invite = view.findViewById(R.id.tvProjectInvite);
+            nick = view.findViewById(R.id.tvProjectNick);
             avatars = new TextView[]{view.findViewById(R.id.tvProjectAvatar1),
                     view.findViewById(R.id.tvProjectAvatar2), view.findViewById(R.id.tvProjectAvatar3)};
             done = view.findViewById(R.id.viewProjectDone);

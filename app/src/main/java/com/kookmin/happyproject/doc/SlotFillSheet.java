@@ -34,8 +34,16 @@ public class SlotFillSheet {
         String errorText(Exception e);
         /** [열기] — 브라우저로 연다 */
         void onOpen(String url);
-        /** 채운 칸을 바꾸고 비울 수 있는 사람인가 — 팀장과 그 칸을 채운 사람 */
+        /** 채운 칸을 바꾸고 비울 수 있는 사람인가 — 팀장과 그 칸을 채운 사람. 올린 파일의 [지우기] 도 같다 */
         boolean canChange(Slot slot);
+        /** [실험] Dropbox 설정이 있을 때만 true — [내 파일 올리기] 를 보인다 */
+        default boolean canUploadFile() { return false; }
+        /** [실험] [내 파일 올리기] — 파일 고르기는 화면(Fragment)이 연다 */
+        default void onPickFile(Slot slot) { }
+        /** [실험] 앱으로 올린 파일의 주소면 true — 시트에 주소를 보이지 않는다 */
+        default boolean isUploadedFile(String url) { return false; }
+        /** [실험] [지우기] — 확인 창과 지우는 일은 화면(Fragment)이 맡는다 */
+        default void onDeleteFile(Slot slot) { }
     }
 
     private final Context context;
@@ -65,6 +73,11 @@ public class SlotFillSheet {
         return s.linkUrl != null && !s.linkUrl.isEmpty();
     }
 
+    /** 업무 없이 폴더에 바로 넣은 파일 칸인가. 이런 칸은 비우면 빈 칸으로 남지 않고 사라진다 (v1.6) */
+    static boolean isFileOnly(Slot s) {
+        return s.taskId == null || s.taskId.isEmpty();
+    }
+
     private void build() {
         View v = LayoutInflater.from(context).inflate(R.layout.sheet_slot_fill, null, false);
         dialog.setContentView(v);
@@ -92,18 +105,53 @@ public class SlotFillSheet {
             v.findViewById(R.id.tvSheetDesc).setVisibility(View.GONE);
             llLinkOption.setVisibility(View.GONE);
             v.findViewById(R.id.llSaved).setVisibility(View.VISIBLE);
-            ((TextView) v.findViewById(R.id.tvSavedLink)).setText(slot.linkUrl);
+            // 올린 파일의 주소는 로그인 없이 열리는 공개 주소라, 앱 밖으로 새지 않게 화면에 보이지 않는다
+            boolean uploaded = listener.isUploadedFile(slot.linkUrl);
+            TextView tvSavedLink = v.findViewById(R.id.tvSavedLink);
+            if (uploaded) {
+                ((TextView) v.findViewById(R.id.tvSavedLabel)).setText(R.string.doc_sheet_saved_file);
+                tvSavedLink.setText(R.string.doc_sheet_saved_file_sub);
+            } else {
+                tvSavedLink.setText(slot.linkUrl);
+            }
             v.findViewById(R.id.btnOpen).setOnClickListener(x -> listener.onOpen(slot.linkUrl));
             View btnChange = v.findViewById(R.id.btnChange);
-            // 남이 올린 제출물을 다른 팀원이 실수로 바꾸거나 비우지 않게 한다
-            btnChange.setVisibility(listener.canChange(slot) ? View.VISIBLE : View.GONE);
-            btnChange.setOnClickListener(x -> {
-                // 지금 링크를 넣어 둔 채로 연다. 다 지우고 올리면 칸을 비운다 (F-21, F-22)
-                tvInputNote.setVisibility(View.VISIBLE);
-                openInput(slot.linkUrl);
-            });
+            // 남이 올린 제출물을 다른 팀원이 실수로 바꾸거나 비우지 않게 한다.
+            // Dropbox 에는 팀 계정 하나로 올려서 누가 올렸는지 모르므로, 올린 파일도 이 판단은 앱에서 한다
+            boolean canManage = listener.canChange(slot);
+            if (uploaded) {
+                View btnDelete = v.findViewById(R.id.btnDelete);
+                btnChange.setVisibility(canManage ? View.VISIBLE : View.GONE);
+                btnDelete.setVisibility(canManage ? View.VISIBLE : View.GONE);
+                // 파일 고르기 화면으로 가면 Fragment 의 onStop 이 시트를 닫으므로 먼저 닫고 넘긴다
+                btnChange.setOnClickListener(x -> {
+                    dialog.dismiss();
+                    listener.onPickFile(slot);
+                });
+                btnDelete.setOnClickListener(x -> {
+                    dialog.dismiss();
+                    listener.onDeleteFile(slot);
+                });
+            } else {
+                btnChange.setVisibility(canManage ? View.VISIBLE : View.GONE);
+                btnChange.setOnClickListener(x -> {
+                    // 지금 링크를 넣어 둔 채로 연다. 다 지우고 올리면 칸을 비운다 (F-21, F-22)
+                    if (isFileOnly(slot)) tvInputNote.setText(R.string.doc_sheet_delete_note);
+                    tvInputNote.setVisibility(View.VISIBLE);
+                    openInput(slot.linkUrl);
+                });
+            }
         } else {
             llLinkOption.setOnClickListener(x -> openInput(""));
+            if (listener.canUploadFile()) {
+                View llFile = v.findViewById(R.id.llFileOption);
+                llFile.setVisibility(View.VISIBLE);
+                // 파일 고르기 화면으로 가면 Fragment 의 onStop 이 시트를 닫으므로 먼저 닫고 넘긴다
+                llFile.setOnClickListener(x -> {
+                    dialog.dismiss();
+                    listener.onPickFile(slot);
+                });
+            }
         }
         btnSave.setOnClickListener(x -> submit());
         // 키보드의 ✓(완료) 로도 올린다 — 키보드를 닫지 않고 바로 저장할 수 있게
@@ -144,7 +192,8 @@ public class SlotFillSheet {
                 showError(listener.errorText(e));
             }
         };
-        if (clear) FirestoreRepo.get().clearSlotLink(teamId, slot.slotId, cb);
+        if (clear && isFileOnly(slot)) FirestoreRepo.get().deleteFileSlot(teamId, slot.slotId, cb);
+        else if (clear) FirestoreRepo.get().clearSlotLink(teamId, slot.slotId, cb);
         else FirestoreRepo.get().saveSlotLink(teamId, slot.slotId, link, cb);
     }
 

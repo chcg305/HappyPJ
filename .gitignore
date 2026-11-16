@@ -19,3 +19,7 @@ google-services.json
 
 ### Gradle wrapper는 유지 ###
 !gradle/wrapper/gradle-wrapper.jar
+
+# Dropbox · (예전) Supabase 키 — 깃에 올리지 않고 팀에 파일로 따로 준다 (google-services.json 과 같은 방식)
+app/src/main/res/values/dropbox_config.xml
+app/src/main/res/values/supabase_config.xml

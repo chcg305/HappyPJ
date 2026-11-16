@@ -8,6 +8,9 @@ import android.os.Bundle;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
+import android.text.InputFilter;
+import android.widget.EditText;
+import android.widget.FrameLayout;
 import android.widget.TextView;
 import android.widget.Toast;
 
@@ -208,6 +211,7 @@ public class HomeFragment extends Fragment {
             }
             @Override public void openTasks(ProjectCardAdapter.Card card) { showTasks(card); }
             @Override public void invite(ProjectCardAdapter.Card card) { shareInvite(card.team); }
+            @Override public void nickname(ProjectCardAdapter.Card card) { editNickname(card); }
         };
         adapter = new ProjectCardAdapter(active, current, actions);
         doneAdapter = new ProjectCardAdapter(finished, current, actions);
@@ -227,6 +231,50 @@ public class HomeFragment extends Fragment {
         doneList.setVisibility(any && doneExpanded ? View.VISIBLE : View.GONE);
         doneToggle.setText(getString(R.string.home_done_toggle, doneAdapter == null ? 0 : doneAdapter.getItemCount())
                 + (doneExpanded ? " ▴" : " ▾"));
+    }
+
+    /** 이 프로젝트에서만 쓸 내 닉네임을 고친다. 저장하면 대화 · 할당 · 문서 · 일정에 이 이름으로 보인다 */
+    private void editNickname(ProjectCardAdapter.Card card) {
+        if (card.me == null) return;
+        Context context = requireContext();
+        EditText input = new EditText(context);
+        input.setSingleLine(true);
+        input.setHint(R.string.home_nickname_hint);
+        input.setFilters(new InputFilter[]{new InputFilter.LengthFilter(FirestoreRepo.NICKNAME_MAX)});
+        input.setText(card.me.name);
+        input.setSelectAllOnFocus(true);   // 열자마자 전체가 골라져 있어, 바로 치면 새 이름으로 바뀐다
+        int pad = getResources().getDimensionPixelSize(R.dimen.screen_margin);
+        FrameLayout box = new FrameLayout(context);
+        box.setPadding(pad, 0, pad, 0);
+        box.addView(input);
+        AlertDialog dialog = new AlertDialog.Builder(context)
+                .setTitle(getString(R.string.home_nickname_title, card.team.name))
+                .setView(box)
+                .setNegativeButton(R.string.settings_leave_cancel, null)
+                .setPositiveButton(R.string.role_btn_save, null)
+                .create();
+        dialog.setOnShowListener(d -> dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
+            String name = input.getText().toString().trim();
+            if (name.isEmpty()) { input.setError(getString(R.string.err_nickname)); return; }
+            int gen = generation;
+            FirestoreRepo.get().updateMyName(card.team.teamId, name, new RepoCallback<Void>() {
+                @Override public void onResult(Void r) {
+                    dialog.dismiss();
+                    if (!alive(gen)) return;
+                    Toast.makeText(requireContext(), R.string.home_nickname_saved, Toast.LENGTH_SHORT).show();
+                    loadAll();   // 카드의 아바타 글자와 닉네임 칸을 새 이름으로 다시 그린다
+                }
+                @Override public void onError(Exception e) {
+                    if (!alive(gen)) return;
+                    Toast.makeText(requireContext(), Ui.errorText(requireContext(), e), Toast.LENGTH_SHORT).show();
+                }
+            });
+        }));
+        if (dialog.getWindow() != null) {
+            dialog.getWindow().setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE);
+        }
+        dialog.show();
+        input.requestFocus();
     }
 
     /** 코드를 복사하고 공유창을 연다. 프로젝트 ▾ 메뉴의 [팀원 초대] (F-47) 와 같은 글을 쓴다 */

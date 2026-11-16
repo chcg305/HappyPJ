@@ -35,9 +35,10 @@ public class SlotBoardAdapter extends RecyclerView.Adapter<RecyclerView.ViewHold
         void onSlotLong(Slot slot);      // 미배치 칸 길게 누름 — 단계로 옮기기
         void onNewPhase();               // 맨 아래 새 단계 버튼 (F-23)
         void onTogglePhase(String phase); // 접힌 줄 · 펴 둔 단계 라벨을 누름 (F-13)
+        void onAddFile(String phase);     // 폴더 맨 끝 "+ 파일 링크" 칸 — 드롭박스 링크 넣기 (v1.6)
     }
 
-    static final int LABEL = 0, SLOT = 1, NEW_PHASE = 2, FOLDED = 3;
+    static final int LABEL = 0, SLOT = 1, NEW_PHASE = 2, FOLDED = 3, ADD_FILE = 4;
 
     /** 격자 한 항목. LABEL · FOLDED 는 text(와 phase), SLOT 은 slot 만 쓴다 */
     public static class Item {
@@ -50,6 +51,7 @@ public class SlotBoardAdapter extends RecyclerView.Adapter<RecyclerView.ViewHold
         static Item toggleLabel(String t, String phase) { return new Item(LABEL, t, null, phase); }
         static Item folded(String t, String phase) { return new Item(FOLDED, t, null, phase); }
         static Item slot(Slot s) { return new Item(SLOT, null, s, null); }
+        static Item addFile(String phase) { return new Item(ADD_FILE, null, null, phase); }
         static Item newPhase(String t) { return new Item(NEW_PHASE, t, null, null); }
     }
 
@@ -72,7 +74,8 @@ public class SlotBoardAdapter extends RecyclerView.Adapter<RecyclerView.ViewHold
     public GridLayoutManager.SpanSizeLookup spanLookup() {
         return new GridLayoutManager.SpanSizeLookup() {
             @Override public int getSpanSize(int position) {
-                return items.get(position).type == SLOT ? 1 : 3;
+                int t = items.get(position).type;
+                return t == SLOT || t == ADD_FILE ? 1 : 3;
             }
         };
     }
@@ -84,7 +87,7 @@ public class SlotBoardAdapter extends RecyclerView.Adapter<RecyclerView.ViewHold
     @Override
     public RecyclerView.ViewHolder onCreateViewHolder(@NonNull ViewGroup parent, int viewType) {
         LayoutInflater inf = LayoutInflater.from(parent.getContext());
-        if (viewType == SLOT) return new SlotHolder(inf.inflate(R.layout.item_doc_slot, parent, false));
+        if (viewType == SLOT || viewType == ADD_FILE) return new SlotHolder(inf.inflate(R.layout.item_doc_slot, parent, false));
         // 접힌 줄은 카드 모양이라 레이아웃이 따로다. 글자 칸 id 는 같아서 LabelHolder 를 같이 쓴다
         if (viewType == FOLDED) return new LabelHolder(inf.inflate(R.layout.item_doc_folded, parent, false));
         return new LabelHolder(inf.inflate(R.layout.item_doc_label, parent, false));
@@ -109,7 +112,22 @@ public class SlotBoardAdapter extends RecyclerView.Adapter<RecyclerView.ViewHold
             else { tv.setOnClickListener(null); tv.setClickable(false); }
             return;
         }
+        if (it.type == ADD_FILE) { bindAddFile((SlotHolder) holder, it.phase); return; }
         bindSlot((SlotHolder) holder, it.slot);
+    }
+
+    /** 폴더 맨 끝의 "+ 파일 링크" 칸. 칸과 같은 모양을 쓰되 사람 · 날짜는 숨긴다 (v1.6) */
+    private void bindAddFile(SlotHolder h, String phase) {
+        Context c = h.itemView.getContext();
+        h.root.setBackgroundResource(R.drawable.bg_dashed);
+        styleTop(h.tvTop, c.getString(R.string.doc_plus), 0, R.color.primary);
+        h.tvCheck.setVisibility(View.GONE);
+        h.tvTitle.setText(R.string.doc_add_file_tile);
+        h.tvAvatar.setVisibility(View.GONE);
+        h.tvBottom.setText("");
+        h.root.setOnClickListener(v -> listener.onAddFile(phase));
+        h.root.setOnLongClickListener(null);
+        h.root.setLongClickable(false);
     }
 
     private void bindSlot(SlotHolder h, Slot s) {

@@ -35,6 +35,11 @@
     <string name="home_selected_mark">✓</string>
     <string name="home_invite_members">＋ 팀원 초대</string>
     <string name="home_invite_code">초대 코드 %1$s 복사 · 공유</string>
+    <string name="home_nickname">닉네임 %1$s ✎</string>
+    <string name="home_nickname_title">%1$s 에서 쓸 닉네임</string>
+    <string name="home_nickname_hint">이 프로젝트에서 보일 이름 (12자까지)</string>
+    <string name="home_nickname_saved">닉네임을 바꿨어요</string>
+    <string name="err_nickname">닉네임을 1~12자로 적어 주세요</string>
     <string name="home_invite_copied">초대 코드를 복사했어요</string>
     <string name="error_generic">문제가 생겼어요</string>
     <string name="notice_title">알림</string>

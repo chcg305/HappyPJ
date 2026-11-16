@@ -23,6 +23,7 @@ import com.google.firebase.firestore.SetOptions;
 import com.google.firebase.firestore.Transaction;
 import com.google.firebase.firestore.WriteBatch;
 import com.kookmin.happyproject.R;
+import com.kookmin.happyproject.model.ChatRoom;
 import com.kookmin.happyproject.model.Condition;
 import com.kookmin.happyproject.model.DelayRequest;
 import com.kookmin.happyproject.model.MeetingPoll;
@@ -1341,6 +1342,201 @@ final class RealBackend {
                     cb.onResult(c);
                 })
                 .addOnFailureListener(e -> cb.onError(asRepo(e)));
+    }
+
+    // ───────────────────────── 채팅방 (11/16) ─────────────────────────
+    // "전체" 방은 위의 messages(teamId) 를 그대로 쓴다. 여기는 그 밖의 방만 다룬다.
+    //   teams/{teamId}/chatMeta/rooms            { activeRoomIds: [방 ID …] }  ← 5개 제한을 지키는 문서
+    //   teams/{teamId}/rooms/{roomId}            ChatRoom
+    //   teams/{teamId}/rooms/{roomId}/messages   Message
+
+    private static final int TX_FULL = 6, TX_NOT_MEMBER = 7, TX_NOT_JOINED = 8;
+    // 한 번에 지우는 글 수. 묶음 쓰기 한도(500)보다 작게 잡는다
+    private static final int PURGE_PAGE = 400;
+    // 같은 방의 글 지우기가 겹쳐 돌지 않게 한다 (지우기 직후와 방 목록 구독이 함께 부를 수 있다)
+    private final java.util.Set<String> purging = new java.util.HashSet<>();
+
+    private com.google.firebase.firestore.CollectionReference rooms(String teamId) {
+        return team(teamId).collection("rooms");
+    }
+
+    private DocumentReference roomMeta(String teamId) {
+        return team(teamId).collection("chatMeta").document("rooms");
+    }
+
+    private com.google.firebase.firestore.CollectionReference roomMessages(String teamId, String roomId) {
+        return rooms(teamId).document(roomId).collection("messages");
+    }
+
+    private DocumentReference memberRef(String teamId, String uid) {
+        return team(teamId).collection("members").document(uid);
+    }
+
+    private static ChatRoom toRoom(DocumentSnapshot d) {
+        ChatRoom r = d.toObject(ChatRoom.class);
+        if (r == null) return null;
+        r.roomId = d.getId();
+        if (r.name == null) r.name = "";
+        if (r.creatorUid == null) r.creatorUid = "";
+        if (r.participantUids == null) r.participantUids = new ArrayList<>();
+        return r;
+    }
+
+    @SuppressWarnings("unchecked")
+    private static List<String> activeRoomIds(DocumentSnapshot meta) {
+        Object raw = meta.exists() ? meta.get("activeRoomIds") : null;
+        return raw instanceof List ? new ArrayList<>((List<String>) raw) : new ArrayList<String>();
+    }
+
+    private static Map<String, Object> metaOf(List<String> ids) {
+        Map<String, Object> m = new HashMap<>();
+        m.put("activeRoomIds", ids);
+        return m;
+    }
+
+    /** 지우는 중인 방은 빼고 만든 순서로 준다. 내가 지우다 만 방이 있으면 남은 글을 마저 지운다 */
+    Subscription listenRooms(String teamId, String uid, RepoCallback<List<ChatRoom>> cb) {
+        ListenerRegistration reg = rooms(teamId).addSnapshotListener(com.google.firebase.firestore.MetadataChanges.INCLUDE, (snap, e) -> {
+            if (e != null) { cb.onError(asRepo(e)); return; }
+            if (snap == null || snap.getMetadata().isFromCache()) return;
+            List<ChatRoom> out = new ArrayList<>();
+            for (DocumentSnapshot d : snap.getDocuments()) {
+                ChatRoom r = toRoom(d);
+                if (r == null) continue;
+                if (r.deletedAt != null) {
+                    if (uid.equals(r.creatorUid)) purgeRoom(teamId, r.roomId);
+                    continue;
+                }
+                out.add(r);
+            }
+            Collections.sort(out, (a, b) -> {
+                if (a.createdAt == null || b.createdAt == null) return a.createdAt == null ? (b.createdAt == null ? 0 : -1) : 1;
+                return a.createdAt.compareTo(b.createdAt);
+            });
+            cb.onResult(out);
+        });
+        return reg::remove;
+    }
+
+    /**
+     * 방 수를 세는 문서(chatMeta/rooms)를 트랜잭션으로 읽고 쓴다. 두 사람이 동시에 다섯째 방을 만들어도
+     * 같은 문서를 건드리므로 한쪽이 다시 돌고, 그때는 이미 다 차 있어 막힌다.
+     */
+    void createRoom(String teamId, String name, String uid, RepoCallback<ChatRoom> cb) {
+        ChatRoom r = new ChatRoom();
+        r.roomId = rooms(teamId).document().getId();   // 트랜잭션이 다시 돌아도 같은 ID 를 쓰도록 밖에서 정한다
+        r.name = name;
+        r.creatorUid = uid;
+        r.participantUids = new ArrayList<>(Collections.singletonList(uid));   // 만든 사람은 바로 들어간 것으로
+        r.createdAt = Timestamp.now();
+        DocumentReference metaRef = roomMeta(teamId), roomRef = rooms(teamId).document(r.roomId), me = memberRef(teamId, uid);
+        db.runTransaction((Transaction.Function<Integer>) tx -> {
+            if (!tx.get(me).exists()) return TX_NOT_MEMBER;
+            List<String> ids = activeRoomIds(tx.get(metaRef));
+            if (ids.size() >= FirestoreRepo.MAX_ROOMS) return TX_FULL;
+            ids.add(r.roomId);
+            tx.set(roomRef, r);
+            tx.set(metaRef, metaOf(ids));
+            return TX_OK;
+        }).addOnSuccessListener(code -> {
+            if (code == TX_OK) cb.onResult(r);
+            else cb.onError(new RepoException(code == TX_FULL ? R.string.err_room_full : R.string.err_room_not_member));
+        }).addOnFailureListener(e -> cb.onError(asRepo(e)));
+    }
+
+    /** 이미 들어와 있어도 성공이다 (arrayUnion). 지워진 방에는 들어갈 수 없다 */
+    void joinRoom(String teamId, String roomId, String uid, RepoCallback<Void> cb) {
+        DocumentReference roomRef = rooms(teamId).document(roomId), me = memberRef(teamId, uid);
+        db.runTransaction((Transaction.Function<Integer>) tx -> {
+            if (!tx.get(me).exists()) return TX_NOT_MEMBER;
+            DocumentSnapshot room = tx.get(roomRef);
+            if (!room.exists() || room.get("deletedAt") != null) return TX_MISSING;
+            tx.update(roomRef, "participantUids", FieldValue.arrayUnion(uid));
+            return TX_OK;
+        }).addOnSuccessListener(code -> {
+            if (code == TX_OK) cb.onResult(null);
+            else cb.onError(new RepoException(code == TX_MISSING ? R.string.err_room_missing : R.string.err_room_not_member));
+        }).addOnFailureListener(e -> cb.onError(asRepo(e)));
+    }
+
+    /**
+     * 만든 사람만. 트랜잭션으로 방에 "지우는 중" 표시를 하고 방 수에서 빼면 그 순간부터 목록 · 쓰기에서 사라지고 자리가 난다.
+     * Firestore 는 문서를 지워도 그 아래 글이 남으므로, 글과 방 문서는 그 뒤에 나눠서 지운다 (purgeRoom).
+     * 중간에 끊기면 만든 사람의 기기가 방 목록을 다시 구독할 때 이어서 지운다.
+     */
+    void deleteRoom(String teamId, String roomId, String uid, RepoCallback<Void> cb) {
+        DocumentReference metaRef = roomMeta(teamId), roomRef = rooms(teamId).document(roomId);
+        db.runTransaction((Transaction.Function<Integer>) tx -> {
+            DocumentSnapshot room = tx.get(roomRef);
+            if (!room.exists()) return TX_MISSING;
+            if (!uid.equals(room.getString("creatorUid"))) return TX_REFUSED;
+            List<String> ids = activeRoomIds(tx.get(metaRef));
+            ids.remove(roomId);
+            if (room.get("deletedAt") == null) tx.update(roomRef, "deletedAt", Timestamp.now());
+            tx.set(metaRef, metaOf(ids));
+            return TX_OK;
+        }).addOnSuccessListener(code -> {
+            if (code == TX_OK) { cb.onResult(null); purgeRoom(teamId, roomId); return; }
+            cb.onError(new RepoException(code == TX_MISSING ? R.string.err_room_missing : R.string.err_room_not_creator));
+        }).addOnFailureListener(e -> cb.onError(asRepo(e)));
+    }
+
+    /** 지우는 중인 방의 글을 한 묶음씩 지우고, 다 지우면 방 문서를 지운다. 실패하면 다음 구독 때 다시 한다 */
+    private void purgeRoom(String teamId, String roomId) {
+        final String key = teamId + "/" + roomId;
+        if (!purging.add(key)) return;
+        purgePage(teamId, roomId, key);
+    }
+
+    private void purgePage(String teamId, String roomId, String key) {
+        roomMessages(teamId, roomId).limit(PURGE_PAGE).get(com.google.firebase.firestore.Source.SERVER).addOnSuccessListener(snap -> {
+            if (snap.isEmpty()) {
+                rooms(teamId).document(roomId).delete().addOnCompleteListener(t -> purging.remove(key));
+                return;
+            }
+            WriteBatch b = db.batch();
+            for (DocumentSnapshot d : snap.getDocuments()) b.delete(d.getReference());
+            b.commit()
+                    .addOnSuccessListener(v -> purgePage(teamId, roomId, key))
+                    .addOnFailureListener(e -> purging.remove(key));
+        }).addOnFailureListener(e -> purging.remove(key));
+    }
+
+    Subscription listenRoomMessages(String teamId, String roomId, RepoCallback<List<Message>> cb) {
+        ListenerRegistration reg = roomMessages(teamId, roomId).orderBy("createdAt", Query.Direction.ASCENDING)
+                .addSnapshotListener((snap, e) -> {
+                    if (e != null) { cb.onError(asRepo(e)); return; }
+                    if (snap != null) cb.onResult(toMessages(snap));
+                });
+        return reg::remove;
+    }
+
+    /**
+     * 들어온 사람만 쓴다. 방이 지워지는 것과 겹쳐도 지워진 방에 글이 남지 않도록,
+     * 방 문서를 읽는 것과 글을 쓰는 것을 트랜잭션 하나로 묶는다.
+     */
+    @SuppressWarnings("unchecked")
+    void sendRoomMessage(String teamId, String roomId, String senderUid, String body, RepoCallback<Message> cb) {
+        Message m = new Message();
+        m.msgId = roomMessages(teamId, roomId).document().getId();
+        m.senderUid = senderUid;
+        m.body = body;
+        m.createdAt = Timestamp.now();
+        DocumentReference roomRef = rooms(teamId).document(roomId), me = memberRef(teamId, senderUid);
+        DocumentReference msgRef = roomMessages(teamId, roomId).document(m.msgId);
+        db.runTransaction((Transaction.Function<Integer>) tx -> {
+            if (!tx.get(me).exists()) return TX_NOT_MEMBER;
+            DocumentSnapshot room = tx.get(roomRef);
+            if (!room.exists() || room.get("deletedAt") != null) return TX_MISSING;
+            Object joined = room.get("participantUids");
+            if (!(joined instanceof List) || !((List<Object>) joined).contains(senderUid)) return TX_NOT_JOINED;
+            tx.set(msgRef, m);
+            return TX_OK;
+        }).addOnSuccessListener(code -> {
+            if (code == TX_OK) { cb.onResult(m); return; }
+            cb.onError(new RepoException(code == TX_MISSING ? R.string.err_room_missing
+                    : code == TX_NOT_JOINED ? R.string.err_room_need_join : R.string.err_room_not_member));
+        }).addOnFailureListener(e -> cb.onError(asRepo(e)));
     }
 
     // ───────────────────────── 거울과 오류 ─────────────────────────

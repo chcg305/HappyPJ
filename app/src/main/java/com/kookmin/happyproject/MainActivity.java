@@ -16,6 +16,7 @@ import androidx.fragment.app.FragmentManager;
 import com.google.android.material.bottomnavigation.BottomNavigationView;
 import com.kookmin.happyproject.auth.LoginActivity;
 import com.kookmin.happyproject.chat.ChatFragment;
+import com.kookmin.happyproject.chat.ChatPrefs;
 import com.kookmin.happyproject.data.CurrentProject;
 import com.kookmin.happyproject.data.FirestoreRepo;
 import com.kookmin.happyproject.data.RepoCallback;
@@ -120,6 +121,8 @@ public class MainActivity extends AppCompatActivity {
      */
     private void openChatTab() {
         if (bottomNav == null) return;
+        // 시스템 소식은 전체 방에만 있다. 마지막에 다른 방을 보고 있었어도 전체 방을 열게 한다 (대화 F-69, 11/16)
+        ChatPrefs.openMainRoomNext(this, CurrentProject.get(this));
         if (bottomNav.getSelectedItemId() == R.id.nav_chat) showFragment(new ChatFragment());
         else bottomNav.setSelectedItemId(R.id.nav_chat);
     }

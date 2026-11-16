@@ -62,4 +62,12 @@
     <string name="doc_phase_folded_format">%1$s · 빈 칸 %2$d ▾</string>
     <string name="doc_phase_open_format">%1$s ▴</string>
     <string name="doc_empty_board">아직 제출 칸이 없어요. 역할 탭에서 업무를 만들면 여기에 칸이 생겨요</string>
+
+    <!-- S-12 칸 추천 (공유 받기) -->
+    <string name="doc_share_title">어느 칸에 넣을까요?</string>
+    <string name="doc_share_recommend">추천</string>
+    <string name="doc_share_unplaced">미배치</string>
+    <string name="doc_share_btn_save">여기에 넣기</string>
+    <string name="doc_share_error">칸을 불러오지 못했어요</string>
+    <string name="doc_share_link_only">지금은 링크만 넣을 수 있어요</string>
 </resources>

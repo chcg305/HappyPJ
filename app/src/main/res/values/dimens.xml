@@ -16,6 +16,8 @@
     <dimen name="bubble_max_width">260dp</dimen>
     <!-- 로그인처럼 가운데 정렬 한 장짜리 화면만 쓰는 넓은 여백 (UI 규격 결정 ⑤) -->
     <dimen name="screen_margin_wide">24dp</dimen>
+    <!-- 대화 탭 방 줄의 칩 높이 — 손가락으로 고르는 줄이라 고르는 칩(32dp)보다 조금 높다 (11/16) -->
+    <dimen name="chat_room_chip_height">40dp</dimen>
 
     <!-- 글자 크기 -->
     <dimen name="text_screen_title">24sp</dimen>
@@ -32,4 +34,5 @@
     <dimen name="text_display">28sp</dimen>
     <!-- 참여 화면의 숨은 입력칸 — 글자는 칸 여섯 개에 따로 그린다 -->
     <dimen name="text_hidden">1sp</dimen>
+    <dimen name="chat_join_padding">10dp</dimen>
 </resources>

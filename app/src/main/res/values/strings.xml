@@ -634,4 +634,31 @@
     <string name="credit_note_blank_hours">예상 시간 빈 값 · 1시간으로 계산</string>
     <string name="credit_note_join">%1$s / %2$s</string>
     <string name="credit_err_load">크레딧을 불러오지 못했어요</string>
+    <!-- 대화 — 채팅방 (11/16). "전체"는 지울 수 없는 고정 방, 그 밖은 프로젝트마다 5개까지 -->
+    <string name="chat_room_main">전체</string>
+    <string name="chat_room_add">＋</string>
+    <string name="chat_room_add_cd">방 만들기</string>
+    <string name="chat_room_new_title">방 만들기</string>
+    <string name="chat_room_name_hint">방 이름 (%d자까지)</string>
+    <string name="chat_room_create">만들기</string>
+    <string name="chat_room_cancel">취소</string>
+    <string name="chat_room_name_empty">방 이름을 적어 주세요</string>
+    <string name="chat_room_name_dup">같은 이름의 방이 있어요. 다른 이름을 적어 주세요</string>
+    <string name="chat_room_full_format">방은 프로젝트마다 %d개까지 만들 수 있어요. 안 쓰는 방을 지우면 새로 만들 수 있어요</string>
+    <string name="chat_room_join_hint">읽기만 하는 중이에요. 글을 쓰려면 방에 들어가 주세요</string>
+    <string name="chat_room_join">들어가기</string>
+    <string name="chat_room_delete_title_format">%s 방을 지울까요?</string>
+    <string name="chat_room_delete_message">이 방의 글도 모두 지워져요. 되돌릴 수 없어요</string>
+    <string name="chat_room_delete">방 지우기</string>
+    <string name="chat_room_deleted">방을 지웠어요</string>
+    <string name="chat_room_gone">보던 방이 지워져서 전체 방으로 옮겼어요</string>
+    <string name="chat_room_delete_not_mine">방은 만든 사람만 지울 수 있어요</string>
+    <string name="chat_room_empty_sub">이 방의 첫 메시지를 보내 보세요</string>
+    <string name="chat_room_cd_format">%s 방</string>
+    <string name="err_room_full">방이 이미 다 찼어요. 안 쓰는 방을 지우면 새로 만들 수 있어요</string>
+    <string name="err_room_missing">방을 찾지 못했어요. 지워진 방일 수 있어요</string>
+    <string name="err_room_need_join">방에 들어간 뒤에 글을 쓸 수 있어요</string>
+    <string name="err_room_not_creator">방은 만든 사람만 지울 수 있어요</string>
+    <string name="err_room_name">방 이름을 1~20자로 적어 주세요</string>
+    <string name="err_room_not_member">이 프로젝트의 팀원만 할 수 있어요</string>
 </resources>

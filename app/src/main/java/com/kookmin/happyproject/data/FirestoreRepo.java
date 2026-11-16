@@ -7,6 +7,7 @@ import androidx.annotation.StringRes;
 
 import com.google.firebase.Timestamp;
 import com.kookmin.happyproject.R;
+import com.kookmin.happyproject.model.ChatRoom;
 import com.kookmin.happyproject.model.Condition;
 import com.kookmin.happyproject.model.DelayRequest;
 import com.kookmin.happyproject.model.MeetingPoll;
@@ -75,6 +76,8 @@ public class FirestoreRepo {
         final List<TaskEditLog> taskEditLogs = new ArrayList<>();        // 팀장이 처리한 기록 (v1.6)
         final Map<String, Notice> notices = new LinkedHashMap<>();
         final List<Message> messages = new ArrayList<>();
+        final Map<String, ChatRoom> rooms = new LinkedHashMap<>();               // "전체"를 뺀 방 (11/16)
+        final Map<String, List<Message>> roomMessages = new HashMap<>();         // roomId → 그 방의 글
         final Map<String, String> leaderVotes = new HashMap<>();
         final Map<String, Condition> conditions = new HashMap<>();
         MeetingPoll poll;
@@ -1003,6 +1006,112 @@ public class FirestoreRepo {
         Message m = message(box, currentUid, body.trim(), Timestamp.now());
         ok(cb, m);
         changed("messages:" + teamId);
+    }
+
+    // ───────────────────────── 채팅방 (11/16) ─────────────────────────
+    // "전체" 방은 위의 loadMessages · listenMessages · sendMessage 를 그대로 쓴다. 아래는 그 밖의 방이다.
+
+    /** "전체"를 뺀 방은 프로젝트마다 이만큼까지 */
+    public static final int MAX_ROOMS = 5;
+    /** 방 이름 글자 수. 방 줄의 칩 하나에 들어가는 길이 */
+    public static final int ROOM_NAME_MAX = 20;
+
+    /** 지워지지 않은 방을 만든 순서로. "전체"는 들어 있지 않다 */
+    public Subscription listenRooms(String teamId, RepoCallback<List<ChatRoom>> cb) {
+        if (real != null) return real.listenRooms(teamId, currentUid(), cb);
+        return listen("rooms:" + teamId, cb, () -> {
+            TeamBox box = teams.get(teamId);
+            List<ChatRoom> out = new ArrayList<>();
+            if (box != null) for (ChatRoom r : box.rooms.values()) out.add(copyRoom(r));
+            ok(cb, out);
+        });
+    }
+
+    /** 팀원 누구나. 만든 사람은 바로 들어간 것으로 한다. 다섯 개가 차 있으면 onError */
+    public void createRoom(String teamId, String name, RepoCallback<ChatRoom> cb) {
+        String clean = name == null ? "" : name.trim();
+        if (clean.isEmpty() || clean.length() > ROOM_NAME_MAX) { fail(cb, R.string.err_room_name); return; }
+        if (real != null) { real.createRoom(teamId, clean, currentUid(), cb); return; }
+        TeamBox box = teams.get(teamId);
+        if (box == null || !box.members.containsKey(currentUid)) { fail(cb, R.string.err_room_not_member); return; }
+        if (box.rooms.size() >= MAX_ROOMS) { fail(cb, R.string.err_room_full); return; }
+        ChatRoom r = new ChatRoom();
+        r.roomId = id();
+        r.name = clean;
+        r.creatorUid = currentUid;
+        r.participantUids.add(currentUid);
+        r.createdAt = Timestamp.now();
+        box.rooms.put(r.roomId, r);
+        ok(cb, copyRoom(r));
+        changed("rooms:" + teamId);
+    }
+
+    /** 누구나 언제든. 이미 들어와 있어도 성공이다. 나가기는 없다 */
+    public void joinRoom(String teamId, String roomId, RepoCallback<Void> cb) {
+        if (real != null) { real.joinRoom(teamId, roomId, currentUid(), cb); return; }
+        TeamBox box = teams.get(teamId);
+        if (box == null || !box.members.containsKey(currentUid)) { fail(cb, R.string.err_room_not_member); return; }
+        ChatRoom r = box.rooms.get(roomId);
+        if (r == null) { fail(cb, R.string.err_room_missing); return; }
+        if (!r.participantUids.contains(currentUid)) r.participantUids.add(currentUid);
+        ok(cb, null);
+        changed("rooms:" + teamId);
+    }
+
+    /** 만든 사람만. 그 방의 글도 함께 지운다 */
+    public void deleteRoom(String teamId, String roomId, RepoCallback<Void> cb) {
+        if (real != null) { real.deleteRoom(teamId, roomId, currentUid(), cb); return; }
+        TeamBox box = teams.get(teamId);
+        ChatRoom r = box == null ? null : box.rooms.get(roomId);
+        if (r == null) { fail(cb, R.string.err_room_missing); return; }
+        if (!currentUid.equals(r.creatorUid)) { fail(cb, R.string.err_room_not_creator); return; }
+        box.rooms.remove(roomId);
+        box.roomMessages.remove(roomId);
+        ok(cb, null);
+        changed("rooms:" + teamId);
+        changed("roomMessages:" + teamId + ":" + roomId);
+    }
+
+    /** 들어가지 않은 사람도 읽을 수 있다 */
+    public Subscription listenRoomMessages(String teamId, String roomId, RepoCallback<List<Message>> cb) {
+        if (real != null) return real.listenRoomMessages(teamId, roomId, cb);
+        return listen("roomMessages:" + teamId + ":" + roomId, cb, () -> {
+            TeamBox box = teams.get(teamId);
+            List<Message> list = box == null ? null : box.roomMessages.get(roomId);
+            ok(cb, list == null ? new ArrayList<>() : new ArrayList<>(list));
+        });
+    }
+
+    /** 들어온 사람만. 안 들어왔거나 방이 지워졌으면 onError */
+    public void sendRoomMessage(String teamId, String roomId, String body, RepoCallback<Message> cb) {
+        if (real != null) { real.sendRoomMessage(teamId, roomId, currentUid(), body.trim(), cb); return; }
+        TeamBox box = teams.get(teamId);
+        if (box == null || !box.members.containsKey(currentUid)) { fail(cb, R.string.err_room_not_member); return; }
+        ChatRoom r = box.rooms.get(roomId);
+        if (r == null) { fail(cb, R.string.err_room_missing); return; }
+        if (!r.participantUids.contains(currentUid)) { fail(cb, R.string.err_room_need_join); return; }
+        Message m = new Message();
+        m.msgId = id();
+        m.senderUid = currentUid;
+        m.body = body.trim();
+        m.createdAt = Timestamp.now();
+        List<Message> list = box.roomMessages.get(roomId);
+        if (list == null) { list = new ArrayList<>(); box.roomMessages.put(roomId, list); }
+        list.add(m);
+        ok(cb, m);
+        changed("roomMessages:" + teamId + ":" + roomId);
+    }
+
+    // 화면이 받은 방을 고쳐도 저장소 값이 바뀌지 않게 한다 (실제 Firestore 는 늘 새 객체를 준다)
+    private static ChatRoom copyRoom(ChatRoom r) {
+        ChatRoom c = new ChatRoom();
+        c.roomId = r.roomId;
+        c.name = r.name;
+        c.creatorUid = r.creatorUid;
+        c.participantUids = new ArrayList<>(r.participantUids);
+        c.createdAt = r.createdAt;
+        c.deletedAt = r.deletedAt;
+        return c;
     }
 
     public void loadNotices(String teamId, RepoCallback<List<Notice>> cb) {

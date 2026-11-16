@@ -41,11 +41,29 @@
     <string name="home_nickname_saved">닉네임을 바꿨어요</string>
     <string name="err_nickname">닉네임을 1~12자로 적어 주세요</string>
     <string name="home_invite_copied">초대 코드를 복사했어요</string>
+    <!-- 홈 카드 ⋮ 메뉴 · 프로젝트 삭제 (11/16) -->
+    <string name="home_card_more">⋮</string>
+    <string name="home_card_more_desc">%1$s 메뉴</string>
+    <string name="home_card_menu_settings">프로젝트 설정</string>
+    <string name="home_card_menu_delete">프로젝트 삭제</string>
+    <string name="project_delete_title">프로젝트 삭제</string>
+    <string name="project_delete_message">%1$s 프로젝트를 지울까요? 업무·대화·문서 기록이 모두 사라지고 되돌릴 수 없어요</string>
+    <string name="project_delete_files">드롭박스에 올린 파일은 드롭박스에 그대로 남아요</string>
+    <string name="project_delete_confirm">삭제</string>
+    <string name="project_delete_cancel">취소</string>
+    <string name="project_delete_running">지우는 중이에요…</string>
+    <string name="project_deleted">프로젝트를 지웠어요</string>
     <string name="error_generic">문제가 생겼어요</string>
     <string name="notice_title">알림</string>
     <string name="notice_back">←</string>
     <string name="notice_read_all">모두 읽음</string>
     <string name="notice_subtitle">모든 프로젝트에서 온 소식이에요</string>
+    <!-- 알림함 범위 [이 프로젝트 | 전체] (11/16) -->
+    <string name="notice_subtitle_project">%1$s에서 온 소식이에요</string>
+    <string name="notice_seg_project">이 프로젝트</string>
+    <string name="notice_seg_all">전체</string>
+    <string name="notice_seg_unread">%1$s · 안 읽음 %2$d</string>
+    <string name="notice_empty_project">이 프로젝트에는 아직 온 소식이 없어요</string>
     <string name="notice_section_today">오늘</string>
     <string name="notice_section_before">이전</string>
     <string name="notice_empty">아직 온 소식이 없어요</string>
@@ -359,6 +377,7 @@
     <string name="err_member_missing">팀원을 찾지 못했어요</string>
     <string name="err_project_missing">프로젝트를 찾지 못했어요</string>
     <string name="err_leader_only">회의 확정은 팀장이 해요</string>
+    <string name="err_delete_needs_leader">프로젝트는 팀장만 지울 수 있어요</string>
     <string name="err_poll_missing">회의를 찾지 못했어요</string>
     <string name="err_bad_slot">회의 시간을 다시 골라 주세요</string>
     <string name="err_leader_self">내가 팀장이에요. 팀 전체로 보내 주세요</string>
@@ -634,4 +653,5 @@
     <string name="credit_note_blank_hours">예상 시간 빈 값 · 1시간으로 계산</string>
     <string name="credit_note_join">%1$s / %2$s</string>
     <string name="credit_err_load">크레딧을 불러오지 못했어요</string>
+    <string name="err_project_delete_busy">프로젝트에 변경이 계속되고 있어요. 잠시 뒤 다시 삭제해 주세요.</string>
 </resources>

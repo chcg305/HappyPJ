@@ -28,6 +28,11 @@ class NoticeAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
         Member sender;             // 없으면 소식 종류 점 (F-33a)
         boolean acked;
         Row(String header, Notice notice) { this.header = header; this.notice = notice; }
+
+        /** 같은 소식인가. 범위를 바꾸면 줄을 새로 만들기 때문에, 늦게 온 응답은 줄 객체가 아니라 이것으로 지금 줄을 찾는다 */
+        boolean is(String teamId, String noticeId) {
+            return notice != null && notice.teamId.equals(teamId) && notice.noticeId.equals(noticeId);
+        }
     }
 
     interface Actions {

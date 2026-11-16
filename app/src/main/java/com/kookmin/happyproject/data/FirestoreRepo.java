@@ -208,9 +208,11 @@ public class FirestoreRepo {
         List<Team> out = new ArrayList<>();
         User me = users.get(currentUid);
         if (me != null) {
-            for (String id : me.teamIds) {
+            // 지워진 팀은 내 목록에서 스스로 걷어 낸다 (v1.9 — deleteTeam 은 남의 teamIds 를 고치지 않는다)
+            for (String id : new ArrayList<>(me.teamIds)) {
                 TeamBox box = teams.get(id);
                 if (box != null) out.add(box.team);
+                else me.teamIds.remove(id);
             }
         }
         ok(cb, out);
@@ -255,6 +257,32 @@ public class FirestoreRepo {
         }
         if (me.uid.equals(box.team.leaderUid)) box.team.leaderUid = "";
         return true;
+    }
+
+    /**
+     * 팀장만. 프로젝트를 통째로 지운다 (v1.9) — 하위 문서 전부, 팀원 문서, 내 teamIds, 팀 문서.
+     * 다른 팀원의 teamIds 는 고치지 않고 그 사람의 loadMyTeams 가 스스로 정리한다.
+     * 이미 지워진 프로젝트면 성공으로 돌려준다. 올린 파일(Dropbox)은 여기서 지우지 않는다.
+     */
+    public void deleteTeam(String teamId, RepoCallback<Void> cb) {
+        if (real != null) {
+            real.deleteTeam(teamId, currentUid(), new RepoCallback<Void>() {
+                @Override public void onResult(Void v) { deleteLocally(teamId); cb.onResult(null); }
+                @Override public void onError(Exception e) { cb.onError(e); }
+            });
+            return;
+        }
+        TeamBox box = teams.get(teamId);
+        if (box != null && !currentUid.equals(box.team.leaderUid)) { fail(cb, R.string.err_delete_needs_leader); return; }
+        deleteLocally(teamId);
+        ok(cb, null);
+    }
+
+    /** 앱 메모리 쪽에서도 팀을 뺀다. 남겨 두면 알림함(loadMyNotices)이 지운 팀의 소식을 계속 찾는다 */
+    private void deleteLocally(String teamId) {
+        teams.remove(teamId);
+        User me = users.get(currentUid);
+        if (me != null && me.teamIds != null) me.teamIds.remove(teamId);
     }
 
     public void addPhase(String teamId, String phase, RepoCallback<Void> cb) {

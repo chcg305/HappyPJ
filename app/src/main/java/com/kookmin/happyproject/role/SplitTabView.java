@@ -18,6 +18,7 @@ import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 
 import com.kookmin.happyproject.R;
+import com.kookmin.happyproject.ui.DisplayText;
 import com.kookmin.happyproject.data.CurrentProject;
 import com.kookmin.happyproject.data.FirestoreRepo;
 import com.kookmin.happyproject.data.RepoCallback;
@@ -280,7 +281,7 @@ class SplitTabView implements RoleFragment.Tab {
             lines.add(c.getString(R.string.role_edit_change_difficulty,
                     CreateTaskSheet.difficultyLabel(c, CreditScore.written(t)), CreateTaskSheet.difficultyLabel(c, e.difficulty)));
         }
-        if (!same(t.priority, e.priority)) lines.add(c.getString(R.string.role_edit_change_priority, nz(t.priority), nz(e.priority)));
+        if (!same(t.priority, e.priority)) lines.add(c.getString(R.string.role_edit_change_priority, DisplayText.priority(c, t.priority), DisplayText.priority(c, e.priority)));
         String oldDue = due(c, t.dueDate), newDue = due(c, e.dueDate);
         if (!oldDue.equals(newDue)) lines.add(c.getString(R.string.role_edit_change_due, oldDue, newDue));
         if (!same(t.detail, e.detail)) {

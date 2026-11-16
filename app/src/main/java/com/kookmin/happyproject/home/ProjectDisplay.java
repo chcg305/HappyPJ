@@ -31,7 +31,7 @@ final class ProjectDisplay {
 
     static String date(Context context, Timestamp due, int unset) {
         return due == null ? context.getString(unset)
-                : Ui.formatKo(context.getString(R.string.date_format_md), due.toDate());
+                : Ui.formatKo(context, context.getString(R.string.date_format_md), due.toDate());
     }
 
     static int compareDates(Timestamp a, Timestamp b) {

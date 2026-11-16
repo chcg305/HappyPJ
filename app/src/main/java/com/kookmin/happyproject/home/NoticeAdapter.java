@@ -98,7 +98,7 @@ class NoticeAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
             // 읽음은 사람마다 따로다. 안 읽은 카드만 점과 primary 테두리를 갖는다 (F-35)
             card.setSelected(isUnread);
             unread.setVisibility(isUnread ? View.VISIBLE : View.INVISIBLE);
-            body.setText(n.body);
+            body.setText(com.kookmin.happyproject.ui.NoticeText.body(c, n));
             team.setText(row.teamName);
             ago.setText(agoText(c, n));
             if (row.sender != null) {

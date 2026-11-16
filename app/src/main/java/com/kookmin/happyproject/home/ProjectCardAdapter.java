@@ -12,6 +12,7 @@ import androidx.core.content.ContextCompat;
 import androidx.recyclerview.widget.RecyclerView;
 
 import com.kookmin.happyproject.R;
+import com.kookmin.happyproject.ui.DisplayText;
 import com.kookmin.happyproject.model.Member;
 import com.kookmin.happyproject.model.Slot;
 import com.kookmin.happyproject.model.Task;
@@ -89,7 +90,7 @@ final class ProjectCardAdapter extends RecyclerView.Adapter<ProjectCardAdapter.H
         h.current.setVisibility(selected ? View.VISIBLE : View.GONE);
         h.dday.setText(ProjectDisplay.dday(context, card.team.dueDate));
         h.dday.setTextColor(ContextCompat.getColor(context, ProjectDisplay.dueColor(card.team.dueDate)));
-        h.meta.setText(context.getString(R.string.home_project_meta, card.team.template,
+        h.meta.setText(context.getString(R.string.home_project_meta, DisplayText.template(context, card.team.template),
                 ProjectDisplay.date(context, card.team.dueDate, R.string.home_due_unset)));
         h.members.setText(context.getString(R.string.home_member_count, card.members.size()));
         for (int i = 0; i < h.avatars.length; i++) {

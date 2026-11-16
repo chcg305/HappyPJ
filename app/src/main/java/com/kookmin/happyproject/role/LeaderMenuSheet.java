@@ -16,6 +16,7 @@ import androidx.fragment.app.Fragment;
 import com.google.android.material.bottomsheet.BottomSheetBehavior;
 import com.google.android.material.bottomsheet.BottomSheetDialog;
 import com.kookmin.happyproject.R;
+import com.kookmin.happyproject.ui.DisplayText;
 import com.kookmin.happyproject.data.FirestoreRepo;
 import com.kookmin.happyproject.data.RepoCallback;
 import com.kookmin.happyproject.model.Member;
@@ -290,7 +291,7 @@ class LeaderMenuSheet {
             ((TextView) r.findViewById(R.id.tvRowTitle)).setText(t.title);
             TextView sub = r.findViewById(R.id.tvRowSub);
             sub.setVisibility(View.VISIBLE);
-            String line = c.getString(R.string.leader_task_sub, name(byUid, uid), nz(t.status), t.estHours);
+            String line = c.getString(R.string.leader_task_sub, name(byUid, uid), DisplayText.status(c, t.status), t.estHours);
             if (t.dueDate != null) {
                 line = c.getString(R.string.leader_task_sub_due, line,
                         DateFormat.format(c.getString(R.string.date_format_md), t.dueDate.toDate()));

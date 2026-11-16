@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="delay_back">←</string>
+    <string name="delay_task_tag_format">%1$s · %2$s</string>
+    <string name="delay_task_sub_format">%1$s · %2$s · %3$s लाई तोकियो</string>
+    <string name="delay_due_none">कुनै समयसीमा छैन</string>
+    <string name="delay_q_when">तपाईं कहिले समाप्त गर्न सक्नुहुन्छ?</string>
+    <string name="delay_now_due_format">हालको म्याद %1$s हो</string>
+    <string name="delay_chip_format">%1$s\n%2$s</string>
+    <string name="delay_chip_selected_format">%1$s\n%2$s · + %3$d दिन</string>
+    <string name="delay_chip_day">d</string>
+    <string name="delay_chip_week">E</string>
+    <string name="delay_q_reason">कारण छान्नुहोस् (वैकल्पिक)</string>
+    <string name="delay_reason_exam">अन्य विषय परीक्षण</string>
+    <string name="delay_reason_job">अंशकालिक काम·E बाह्य गतिविधिहरू</string>
+    <string name="delay_reason_personal">व्यक्तिगत परिस्थितिहरू</string>
+    <string name="delay_reason_wait">अगाडिको कामको लागि पर्खनुहोस्</string>
+    <string name="delay_reason_note">🔒 तपाईंले विवरणहरू साझेदारी गर्न आवश्यक छैन</string>
+    <string name="delay_q_scope">कसलाई सूचित गर्नुपर्छ?</string>
+    <string name="delay_scope_team">सम्पूर्ण टोली</string>
+    <string name="delay_scope_leader">टोली प्रमुख मात्र</string>
+    <string name="delay_btn_send">समय सीमा परिवर्तन अनुरोध पठाउनुहोस्</string>
+    <string name="delay_btn_send_no_reason">बिना कारण मिति मात्र पठाउनुहोस्</string>
+    <string name="delay_sending">पठाउँदै...</string>
+    <string name="delay_need_date">कृपया नयाँ म्याद चयन गर्नुहोस्</string>
+    <string name="delay_need_later">कृपया हालको म्याद पछिको मिति छान्नुहोस्</string>
+    <string name="delay_no_leader_ask">अहिलेसम्म टोलीको नेतृत्व छैन । सम्पूर्ण टोलीलाई पठाउने?</string>
+    <string name="delay_btn_to_team">सम्पूर्ण टोलीलाई पठाउनुहोस्</string>
+    <string name="delay_btn_cancel">रद्द गर्नुहोस्</string>
+    <string name="delay_sent">समय सीमा परिवर्तन अनुरोध पठाइयो</string>
+    <string name="delay_not_found">यो कार्य फेला पार्न सकेन। कृपया यसलाई गृह मा फेरि चयन गर्नुहोस्</string>
+    <string name="delay_no_due">यो कार्यको कुनै समयसीमा छैन। कृपया गृह मा अर्को कार्य चयन गर्नुहोस्</string>
+    <string name="delay_btn_home">गृह मा जानुहोस्</string>
+    <string name="delay_read_error">कार्य लोड गर्न सकिएन</string>
+    <string name="delay_dday_format">D-%1$d</string>
+    <string name="delay_dday_today">D-day</string>
+    <string name="delay_dday_over">D+%1$d</string>
+</resources>

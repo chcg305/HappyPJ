@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="delay_back">←</string>
+    <string name="delay_task_tag_format">%1$s · %2$s</string>
+    <string name="delay_task_sub_format">%1$s · %2$s ·-д %3$s-ийн улмаас томилогдсон</string>
+    <string name="delay_due_none">Эцсийн хугацаа байхгүй</string>
+    <string name="delay_q_when">Та хэзээ дуусгах вэ?</string>
+    <string name="delay_now_due_format">Одоогийн эцсийн хугацаа нь %1$s</string>
+    <string name="delay_chip_format">%1$s\n%2$s</string>
+    <string name="delay_chip_selected_format">%1$s\n%2$s · + %3$d хоног</string>
+    <string name="delay_chip_day">d</string>
+    <string name="delay_chip_week">E</string>
+    <string name="delay_q_reason">Шалтгааныг сонгоно уу (заавал биш)</string>
+    <string name="delay_reason_exam">бусад хичээлийн тестүүд</string>
+    <string name="delay_reason_job">Цагийн ажил·Гадаад үйл ажиллагаа</string>
+    <string name="delay_reason_personal">хувийн нөхцөл байдал</string>
+    <string name="delay_reason_wait">Цаашид ажлаа хүлээж байгаарай</string>
+    <string name="delay_reason_note">🔒 Та дэлгэрэнгүй мэдээллийг хуваалцах шаардлагагүй</string>
+    <string name="delay_q_scope">Хэнд мэдэгдэх ёстой вэ?</string>
+    <string name="delay_scope_team">Бүхэл бүтэн баг</string>
+    <string name="delay_scope_leader">Зөвхөн багийн ахлагч</string>
+    <string name="delay_btn_send">Эцсийн хугацааг өөрчлөх хүсэлт илгээх</string>
+    <string name="delay_btn_send_no_reason">Шалтгаангүйгээр зөвхөн огноог илгээнэ үү</string>
+    <string name="delay_sending">Илгээж байна...</string>
+    <string name="delay_need_date">Шинэ эцсийн хугацааг сонгоно уу</string>
+    <string name="delay_need_later">Одоогийн эцсийн хугацаанаас хойш огноог сонгоно уу</string>
+    <string name="delay_no_leader_ask">Одоогоор багийн ахлагч алга. Бүхэл бүтэн баг руу явуулах уу?</string>
+    <string name="delay_btn_to_team">Бүх баг руу илгээнэ үү</string>
+    <string name="delay_btn_cancel">Цуцлах</string>
+    <string name="delay_sent">Эцсийн хугацааг өөрчлөх хүсэлт илгээсэн</string>
+    <string name="delay_not_found">Энэ ажлыг олж чадсангүй. Үүнийг Нүүр дээр дахин сонгоно уу</string>
+    <string name="delay_no_due">Энэ даалгаварт эцсийн хугацаа байхгүй. Нүүр дээр өөр ажил сонгоно уу</string>
+    <string name="delay_btn_home">Нүүр руу очно уу</string>
+    <string name="delay_read_error">Даалгаврыг ачаалж чадсангүй</string>
+    <string name="delay_dday_format">D-%1$d</string>
+    <string name="delay_dday_today">D-day</string>
+    <string name="delay_dday_over">D+%1$d</string>
+</resources>

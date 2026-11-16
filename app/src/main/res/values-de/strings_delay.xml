@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="delay_back">←</string>
+    <string name="delay_task_tag_format">%1$s · %2$s</string>
+    <string name="delay_task_sub_format">%1$s · Zugeordnet zu %2$s · Fällig %3$s</string>
+    <string name="delay_due_none">Keine Frist</string>
+    <string name="delay_q_when">Bis wann können Sie fertig sein?</string>
+    <string name="delay_now_due_format">Die aktuelle Frist ist %1$s</string>
+    <string name="delay_chip_format">%1$s\n%2$s</string>
+    <string name="delay_chip_selected_format">%1$s\n%2$s · + %3$d Tage</string>
+    <string name="delay_chip_day">d</string>
+    <string name="delay_chip_week">E</string>
+    <string name="delay_q_reason">Wählen Sie einen Grund (optional)</string>
+    <string name="delay_reason_exam">andere Fachtests</string>
+    <string name="delay_reason_job">Teilzeitjob·Externe Tätigkeiten</string>
+    <string name="delay_reason_personal">persönliche Umstände</string>
+    <string name="delay_reason_wait">Warten Sie auf die bevorstehende Arbeit</string>
+    <string name="delay_reason_note">🔒 Sie müssen keine Details weitergeben</string>
+    <string name="delay_q_scope">Wer sollte benachrichtigt werden?</string>
+    <string name="delay_scope_team">Ganzes Team</string>
+    <string name="delay_scope_leader">Nur Teamleiter</string>
+    <string name="delay_btn_send">Friständerung anfragen</string>
+    <string name="delay_btn_send_no_reason">Nur Datum senden</string>
+    <string name="delay_sending">Senden…</string>
+    <string name="delay_need_date">Bitte wählen Sie einen neuen Termin</string>
+    <string name="delay_need_later">Bitte wählen Sie ein Datum nach der aktuellen Frist</string>
+    <string name="delay_no_leader_ask">Es gibt noch keinen Teamleiter. An das gesamte Team senden?</string>
+    <string name="delay_btn_to_team">An das gesamte Team senden</string>
+    <string name="delay_btn_cancel">Abbrechen</string>
+    <string name="delay_sent">Anfrage zur Friständerung gesendet</string>
+    <string name="delay_not_found">Diese Aufgabe konnte nicht gefunden werden. Bitte wählen Sie es erneut unter Start aus</string>
+    <string name="delay_no_due">Für diese Aufgabe gibt es keine Frist. Bitte wählen Sie eine andere Aufgabe auf Start aus</string>
+    <string name="delay_btn_home">Zu Start</string>
+    <string name="delay_read_error">Die Aufgabe konnte nicht geladen werden</string>
+    <string name="delay_dday_format">D-%1$d</string>
+    <string name="delay_dday_today">D-day</string>
+    <string name="delay_dday_over">D+%1$d</string>
+</resources>

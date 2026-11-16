@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="delay_back">←</string>
+    <string name="delay_task_tag_format">%1$s · %2$s</string>
+    <string name="delay_task_sub_format">%1$s · 担当 %2$s · %3$sまで</string>
+    <string name="delay_due_none">期限なし</string>
+    <string name="delay_q_when">いつまでに終えられそうですか？</string>
+    <string name="delay_now_due_format">現在の期限は%1$sです</string>
+    <string name="delay_chip_format">%1$s\n%2$s</string>
+    <string name="delay_chip_selected_format">%1$s\n%2$s · +%3$d日</string>
+    <string name="delay_chip_day">d日</string>
+    <string name="delay_chip_week">EEEE</string>
+    <string name="delay_q_reason">理由を選んでください（任意）</string>
+    <string name="delay_reason_exam">その他の科目試験</string>
+    <string name="delay_reason_job">アルバ·対外活動</string>
+    <string name="delay_reason_personal">個人射精</string>
+    <string name="delay_reason_wait">前の仕事を待ってください。</string>
+    <string name="delay_reason_note">🔒 詳しい事情を書く必要はありません</string>
+    <string name="delay_q_scope">誰に知らせますか？</string>
+    <string name="delay_scope_team">チーム全員</string>
+    <string name="delay_scope_leader">チームリーダーのみ</string>
+    <string name="delay_btn_send">変更リクエストを送る</string>
+    <string name="delay_btn_send_no_reason">理由なしで日付だけ送る</string>
+    <string name="delay_sending">送信中…</string>
+    <string name="delay_need_date">新しい期限を選んでください</string>
+    <string name="delay_need_later">現在の期限より後の日を選んでください</string>
+    <string name="delay_no_leader_ask">チームリーダーがまだいません。チーム全員に送りますか？</string>
+    <string name="delay_btn_to_team">チーム全員に送る</string>
+    <string name="delay_btn_cancel">キャンセル</string>
+    <string name="delay_sent">変更リクエストを送りました</string>
+    <string name="delay_not_found">タスクが見つかりません。ホームで選び直してください</string>
+    <string name="delay_no_due">期限のないタスクです。ホームで別のタスクを選んでください</string>
+    <string name="delay_btn_home">ホームへ</string>
+    <string name="delay_read_error">タスクを読み込めませんでした</string>
+    <string name="delay_dday_format">D-%1$d</string>
+    <string name="delay_dday_today">D-day</string>
+    <string name="delay_dday_over">D+%1$d</string>
+</resources>

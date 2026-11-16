@@ -9,6 +9,10 @@ import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
 import android.text.InputFilter;
+import android.text.SpannableString;
+import android.text.Spanned;
+import android.text.style.ForegroundColorSpan;
+import android.view.Menu;
 import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.TextView;
@@ -17,6 +21,9 @@ import android.widget.Toast;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.appcompat.app.AlertDialog;
+import androidx.appcompat.widget.PopupMenu;
+import androidx.core.content.ContextCompat;
+import androidx.lifecycle.Lifecycle;
 import androidx.fragment.app.Fragment;
 import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
@@ -41,6 +48,7 @@ import java.util.function.Consumer;
  * 오른쪽 위 종(F-23, F-38)은 다섯 탭이 함께 쓰게 되어 몸통의 TopActions 가 맡는다 (11/16).
  */
 public class HomeFragment extends Fragment {
+    private static final int MENU_SETTINGS = 1, MENU_DELETE = 2;
     private int generation;
     private View progress, empty, error, content, guide;
     private TextView errorText, count;
@@ -50,6 +58,11 @@ public class HomeFragment extends Fragment {
     private TextView doneToggle;
     private boolean doneExpanded;
     private AlertDialog tasksDialog;
+    // 카드 ⋮ 메뉴와 삭제 확인 창. 화면이 멈추면 닫는다 (창이 화면보다 오래 남으면 새는 창이 된다)
+    private PopupMenu cardMenu;
+    private AlertDialog deleteDialog;
+    // 저장소가 준 순서 그대로의 내 팀. 지운 프로젝트가 보는 중이었을 때 넘어갈 팀을 고르는 데 쓴다
+    private List<Team> myTeams = new ArrayList<>();
     @Nullable @Override
     public View onCreateView(@NonNull LayoutInflater inflater, @Nullable ViewGroup container,
                              @Nullable Bundle savedInstanceState) {
@@ -77,14 +90,22 @@ public class HomeFragment extends Fragment {
                 startActivity(new Intent(requireContext(), TeamJoinActivity.class)));
     }
 
+    // 다른 홈(다시 만들어지기 전의 나)이 시작한 삭제가 끝났을 때 목록을 다시 읽는다
+    private final Runnable deleteWatcher = () -> { if (isResumed() && getView() != null) loadAll(); };
+
     @Override public void onResume() {
         super.onResume();
+        ProjectDelete.watch(deleteWatcher);
         loadAll();
     }
 
     @Override public void onStop() {
+        ProjectDelete.unwatch(deleteWatcher);
         generation++;
         if (tasksDialog != null) { tasksDialog.dismiss(); tasksDialog = null; }
+        if (cardMenu != null) { cardMenu.dismiss(); cardMenu = null; }
+        // 지우는 중이어도 창만 닫는다. 삭제는 저장소에서 계속 돌고, 끝나면 기기 값만 치운 뒤 돌아올 때 onResume 이 목록을 다시 읽는다
+        if (deleteDialog != null) { deleteDialog.dismiss(); deleteDialog = null; }
         super.onStop();
     }
 
@@ -152,6 +173,7 @@ public class HomeFragment extends Fragment {
     }
 
     private void bind(List<ProjectCardAdapter.Card> cards, List<Team> teams) {
+        myTeams = new ArrayList<>(teams);
         String current = CurrentProject.get(requireContext());
         boolean found = false;
         for (Team team : teams) if (team.teamId.equals(current)) found = true;
@@ -178,6 +200,7 @@ public class HomeFragment extends Fragment {
             @Override public void openTasks(ProjectCardAdapter.Card card) { showTasks(card); }
             @Override public void invite(ProjectCardAdapter.Card card) { shareInvite(card.team); }
             @Override public void nickname(ProjectCardAdapter.Card card) { editNickname(card); }
+            @Override public void more(ProjectCardAdapter.Card card, View anchor) { showCardMenu(card, anchor); }
         };
         adapter = new ProjectCardAdapter(active, current, actions);
         doneAdapter = new ProjectCardAdapter(finished, current, actions);
@@ -197,6 +220,50 @@ public class HomeFragment extends Fragment {
         doneList.setVisibility(any && doneExpanded ? View.VISIBLE : View.GONE);
         doneToggle.setText(getString(R.string.home_done_toggle, doneAdapter == null ? 0 : doneAdapter.getItemCount())
                 + (doneExpanded ? " ▴" : " ▾"));
+    }
+
+    /** 카드 ⋮ — [프로젝트 설정], 팀장에게만 [프로젝트 삭제]. 팀장인지는 저장소가 한 번 더 확인한다 */
+    private void showCardMenu(ProjectCardAdapter.Card card, View anchor) {
+        if (cardMenu != null) cardMenu.dismiss();
+        Context context = requireContext();
+        PopupMenu menu = new PopupMenu(context, anchor);
+        menu.getMenu().add(Menu.NONE, MENU_SETTINGS, Menu.NONE, R.string.home_card_menu_settings);
+        if (FirestoreRepo.get().currentUid().equals(card.team.leaderUid)) {
+            // 되돌릴 수 없는 동작이라 다른 줄과 색으로 구별한다 (late 는 경고 글자에 쓰는 상태색)
+            SpannableString delete = new SpannableString(getString(R.string.home_card_menu_delete));
+            delete.setSpan(new ForegroundColorSpan(ContextCompat.getColor(context, R.color.late)),
+                    0, delete.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            menu.getMenu().add(Menu.NONE, MENU_DELETE, Menu.NONE, delete);
+        }
+        menu.setOnMenuItemClickListener(item -> {
+            if (item.getItemId() == MENU_SETTINGS) {
+                startActivity(ProjectSettingsActivity.intent(requireContext(), card.team.teamId));
+            } else if (item.getItemId() == MENU_DELETE) {
+                confirmDelete(card.team);
+            }
+            return true;
+        });
+        menu.setOnDismissListener(m -> { if (cardMenu == m) cardMenu = null; });
+        cardMenu = menu;
+        menu.show();
+    }
+
+    private void confirmDelete(Team team) {
+        if (deleteDialog != null && deleteDialog.isShowing()) return;
+        // 지운 것이 보는 중이던 프로젝트면 넘어갈 팀 — 홈이 기본으로 고르는 것과 같게 저장소 순서의 첫 팀 (E-7)
+        String next = "";
+        for (Team t : myTeams) if (!t.teamId.equals(team.teamId)) { next = t.teamId; break; }
+        deleteDialog = ProjectDelete.confirm(requireContext(), team, next, new ProjectDelete.Host() {
+            // 다른 화면에 가려진 홈은 isAdded() 여도 다시 읽지 않는다. 돌아오면 onResume 이 읽는다
+            @Override public boolean alive() {
+                return isAdded() && getView() != null
+                        && getLifecycle().getCurrentState().isAtLeast(Lifecycle.State.STARTED);
+            }
+            @Override public void onDeleted() {
+                deleteDialog = null;
+                loadAll();
+            }
+        });
     }
 
     /** 이 프로젝트에서만 쓸 내 닉네임을 고친다. 저장하면 대화 · 할당 · 문서 · 일정에 이 이름으로 보인다 */

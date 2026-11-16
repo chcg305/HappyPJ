@@ -11,6 +11,15 @@
         <TextView android:id="@+id/tvCurrentProject" style="@style/Tag.Primary"
             android:layout_width="wrap_content" android:layout_height="wrap_content"
             android:layout_marginStart="@dimen/card_gap" android:text="@string/home_current_project" />
+        <!-- ⋮ — 프로젝트 설정 · (팀장만) 삭제. 카드 눌림(프로젝트 고르기)과 따로 동작한다.
+             누르는 자리는 48dp 로 두되 카드 안쪽 여백만큼 오른쪽으로 당겨 이름 줄 높이가 덜 늘게 한다 -->
+        <TextView android:id="@+id/tvProjectMore" style="@style/Text.Section"
+            android:layout_width="@dimen/button_height" android:layout_height="@dimen/button_height"
+            android:layout_marginEnd="@dimen/card_more_pull" android:layout_marginTop="@dimen/card_more_pull"
+            android:layout_marginBottom="@dimen/card_more_pull"
+            android:gravity="center" android:text="@string/home_card_more" android:textColor="@color/sub"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:clickable="true" android:focusable="true" />
     </LinearLayout>
     <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
         android:layout_marginTop="@dimen/gap_inline" android:gravity="center_vertical"

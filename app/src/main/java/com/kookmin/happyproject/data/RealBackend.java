@@ -20,6 +20,7 @@ import com.google.firebase.firestore.Query;
 import com.google.firebase.firestore.FirebaseFirestore;
 import com.google.firebase.firestore.QuerySnapshot;
 import com.google.firebase.firestore.SetOptions;
+import com.google.firebase.firestore.Source;
 import com.google.firebase.firestore.Transaction;
 import com.google.firebase.firestore.WriteBatch;
 import com.kookmin.happyproject.R;
@@ -215,32 +216,60 @@ final class RealBackend {
                 final List<String> ids = fresh == null || fresh.teamIds == null ? new ArrayList<String>() : fresh.teamIds;
                 me.teamIds = new ArrayList<>(ids);
                 if (ids.isEmpty()) { cb.onResult(new ArrayList<>()); return; }
-                loadTeamsByIds(ids, cb);
+                loadTeamsByIds(me.uid, ids, cb);
             }).addOnFailureListener(e -> cb.onError(asRepo(e)));
         });
     }
 
-    private void loadTeamsByIds(List<String> ids, RepoCallback<List<Team>> cb) {
+    private void loadTeamsByIds(String myUid, List<String> ids, RepoCallback<List<Team>> cb) {
         // whereIn 은 한 번에 열 개까지만 받는다
         final List<Team> out = new ArrayList<>();
         final int[] pending = {0};
         final boolean[] failed = {false};
+        // 캐시에서 온 답은 "없다"의 근거가 못 된다 — 오프라인에서 멀쩡한 팀을 내 목록에서 빼지 않으려고 따로 적어 둔다
+        final boolean[] fromServer = {true};
         for (int i = 0; i < ids.size(); i += 10) pending[0]++;
         for (int i = 0; i < ids.size(); i += 10) {
             List<String> chunk = ids.subList(i, Math.min(i + 10, ids.size()));
             db.collection("teams").whereIn(FieldPath.documentId(), chunk).get()
                     .addOnSuccessListener((QuerySnapshot snap) -> {
+                        if (snap.getMetadata().isFromCache()) fromServer[0] = false;
                         for (DocumentSnapshot d : snap.getDocuments()) out.add(mirrorTeam(d));
                         if (--pending[0] == 0 && !failed[0]) {
                             // 가입한 순서(teamIds 순서)를 지킨다
                             List<Team> sorted = new ArrayList<>();
                             for (String id : ids) for (Team t : out) if (t.teamId.equals(id)) sorted.add(t);
+                            if (fromServer[0]) forgetDeletedTeams(myUid, ids, sorted);
                             cb.onResult(sorted);
                         }
                     })
                     .addOnFailureListener(e -> {
                         if (!failed[0]) { failed[0] = true; cb.onError(asRepo(e)); }
                     });
+        }
+    }
+
+    /**
+     * 팀장이 지운 프로젝트를 내 목록에서 스스로 걷어 낸다 (v1.9). deleteTeam 은 다른 팀원의 users 문서를 고치지 않으므로
+     * 내 teamIds 에 남은 ID 는 그 사람의 기기가 목록을 읽을 때 여기서 정리한다. 서버가 "그 팀 문서는 없다"고 답한 것만 뺀다.
+     * 내 문서 정리는 덧붙이는 일이라 실패해도 목록을 막지 않는다 — 다음에 읽을 때 다시 한다.
+     */
+    private void forgetDeletedTeams(String myUid, List<String> ids, List<Team> found) {
+        // 목록을 읽기 시작한 계정으로 끝까지 간다. 기다리는 사이 로그아웃하면 uid() 가 빈 글자라 문서 경로가 깨지고,
+        // 다른 계정으로 바뀌었으면 앞 계정의 목록으로 새 계정을 정리하게 된다 — 그때는 아무것도 하지 않는다
+        if (myUid.isEmpty() || !myUid.equals(uid())) return;
+        List<String> gone = new ArrayList<>();
+        for (String id : ids) {
+            boolean has = false;
+            for (Team t : found) if (t.teamId.equals(id)) has = true;
+            if (!has) gone.add(id);
+        }
+        if (gone.isEmpty()) return;
+        db.collection("users").document(myUid).update("teamIds", FieldValue.arrayRemove(gone.toArray()));
+        User me = repo.users.get(myUid);
+        for (String id : gone) {
+            repo.teams.remove(id);
+            if (me != null && me.teamIds != null) me.teamIds.remove(id);
         }
     }
 
@@ -282,6 +311,124 @@ final class RealBackend {
         if (wasLeader) b.update(db.collection("teams").document(teamId), "leaderUid", "");
         b.commit()
                 .addOnSuccessListener(v -> cb.onResult(null))
+                .addOnFailureListener(e -> cb.onError(asRepo(e)));
+    }
+
+    // ───────────────────────── 프로젝트 삭제 (v1.9) ─────────────────────────
+
+    /** 배치 하나에 500건까지만 들어간다. 여유를 두고 나눈다 */
+    private static final int BATCH_LIMIT = 450;
+
+    /**
+     * 팀 문서 바로 아래 하위 컬렉션 (마스터 8.1). Firestore 는 팀 문서를 지워도 이것들을 지워 주지 않아 deleteTeam 이 하나씩 비운다.
+     * 팀 아래에 새 하위 컬렉션을 만들면 **여기에 이름 한 줄을 더한다.** members 는 지우는 순서가 달라 따로 다룬다.
+     */
+    static final String[] TEAM_SUBCOLLECTIONS = {
+            "tasks", "slots", "messages", "notices", "delays", "files",
+            "taskEdits", "taskEditLogs", "notes", "leaderVotes", "conditions", "chatMeta"};
+
+    /**
+     * 한 단계 더 내려가는 것 — {부모 컬렉션, 그 문서마다 달린 자식 컬렉션}. 자식을 먼저 지우고 부모를 지운다.
+     * 채팅방을 합치면 {"rooms", "〈방 안 글 컬렉션 이름〉"} 한 줄을 더한다.
+     */
+    static final String[][] TEAM_NESTED_SUBCOLLECTIONS = {
+            {"polls", "votes"}, {"rooms", "messages"}};
+
+    /**
+     * 팀장만. 프로젝트를 통째로 지운다 (v1.9). 하위 문서 수에 끝이 없어 한 트랜잭션으로 묶지 못하고 배치를 나눠 커밋한다.
+     * 순서: ① 하위 문서(자식 → 부모) ② 팀원 문서 · 내 teamIds · 팀 문서를 마지막 한 묶음으로.
+     * 팀장의 소속과 팀 문서를 맨 끝에 지워야, 중간에 실패해도 팀장 홈에 카드가 남아 다시 [삭제]를 누를 수 있다. 어느 단계든 다시 돌려도 안전하다.
+     * 다른 팀원의 users 문서는 건드리지 않는다 — 남은 teamIds 는 그 사람의 loadMyTeams 가 스스로 정리한다(forgetDeletedTeams).
+     * 이미 지워진 팀이면 내 teamIds 만 정리하고 성공으로 돌려준다(응답을 못 받고 다시 누른 경우).
+     */
+    void deleteTeam(String teamId, String uid, RepoCallback<Void> cb) {
+        if (uid.isEmpty()) { cb.onError(new RepoException(R.string.err_need_login)); return; }
+        DocumentReference teamRef = db.collection("teams").document(teamId);
+        // 팀장인지는 서버 값으로만 본다. 캐시가 낡았으면 이미 팀장을 넘긴 사람이 지우게 된다
+        teamRef.get(Source.SERVER).addOnSuccessListener(team -> {
+            if (!team.exists()) {
+                db.collection("users").document(uid).update("teamIds", FieldValue.arrayRemove(teamId))
+                        .addOnSuccessListener(v -> cb.onResult(null))
+                        .addOnFailureListener(e -> cb.onError(asRepo(e)));
+                return;
+            }
+            if (!uid.equals(team.getString("leaderUid"))) { cb.onError(new RepoException(R.string.err_delete_needs_leader)); return; }
+            sweepTeam(teamRef, uid, DELETE_SWEEPS, cb);
+        }).addOnFailureListener(e -> cb.onError(asRepo(e)));
+    }
+
+    /**
+     * 지우는 사이 다른 팀원이 글 · 업무를 더하면 처음 읽은 목록에 없어 남는다. 그래서 하위 문서가 하나도 안 나올 때까지
+     * 다시 훑고(많아야 DELETE_SWEEPS 번) 나서 마지막 묶음으로 간다. 쓰기 자체를 막는 잠금은 아니라, 마지막 훑기와 팀 문서 삭제 사이에
+     * 들어온 글은 남을 수 있다 — 그 문서는 팀 문서가 없어 어느 화면에도 보이지 않는다.
+     */
+    private static final int DELETE_SWEEPS = 3;
+
+    /** ① 하위 문서(자식 → 부모)를 찾아 지운다 */
+    private void sweepTeam(DocumentReference teamRef, String uid, int sweepsLeft, RepoCallback<Void> cb) {
+        // 지울 문서를 찾는 읽기도 서버로만 한다. 캐시만 보고 지우면 다른 기기가 만든 문서가 남는다
+        List<com.google.android.gms.tasks.Task<QuerySnapshot>> reads = new ArrayList<>();
+        for (String sub : TEAM_SUBCOLLECTIONS) reads.add(teamRef.collection(sub).get(Source.SERVER));
+        for (String[] nested : TEAM_NESTED_SUBCOLLECTIONS) reads.add(teamRef.collection(nested[0]).get(Source.SERVER));
+        com.google.android.gms.tasks.Tasks.whenAllSuccess(reads).addOnSuccessListener(subs -> {
+            List<com.google.android.gms.tasks.Task<QuerySnapshot>> childReads = new ArrayList<>();
+            for (int i = 0; i < TEAM_NESTED_SUBCOLLECTIONS.length; i++) {
+                QuerySnapshot parents = (QuerySnapshot) subs.get(TEAM_SUBCOLLECTIONS.length + i);
+                for (DocumentSnapshot p : parents.getDocuments()) {
+                    childReads.add(p.getReference().collection(TEAM_NESTED_SUBCOLLECTIONS[i][1]).get(Source.SERVER));
+                }
+            }
+            com.google.android.gms.tasks.Tasks.whenAllSuccess(childReads).addOnSuccessListener(children -> {
+                List<DocumentReference> refs = new ArrayList<>();
+                // 자식을 부모보다 먼저 지운다. 부모가 먼저 사라지면 다음 시도에서 자식을 찾을 길이 없다
+                for (Object snap : children) for (DocumentSnapshot d : ((QuerySnapshot) snap).getDocuments()) refs.add(d.getReference());
+                for (Object snap : subs) for (DocumentSnapshot d : ((QuerySnapshot) snap).getDocuments()) refs.add(d.getReference());
+                if (refs.isEmpty()) {
+                    deleteTeamLast(teamRef, uid, cb);
+                } else if (sweepsLeft <= 1) {
+                    cb.onError(new RepoException(R.string.err_project_delete_busy));
+                } else {
+                    deleteChunks(refs, 0, cb, () -> sweepTeam(teamRef, uid, sweepsLeft - 1, cb));
+                }
+            }).addOnFailureListener(e -> cb.onError(asRepo(e)));
+        }).addOnFailureListener(e -> cb.onError(asRepo(e)));
+    }
+
+    /** ② 팀원 문서 · 내 teamIds · 팀 문서 */
+    private void deleteTeamLast(DocumentReference teamRef, String uid, RepoCallback<Void> cb) {
+        String teamId = teamRef.getId();
+        teamRef.collection("members").get(Source.SERVER).addOnSuccessListener(members -> {
+            List<DocumentReference> others = new ArrayList<>();
+            for (DocumentSnapshot m : members.getDocuments()) if (!uid.equals(m.getId())) others.add(m.getReference());
+            // 다른 팀원 문서까지 마지막 묶음에 함께 넣으면 "팀 문서는 남았는데 팀원이 없는" 상태가 생기지 않는다.
+            // 팀원이 묶음 하나에 안 들어갈 만큼 많을 때만 넘치는 만큼을 먼저 지운다
+            int room = BATCH_LIMIT - 3;
+            int early = Math.max(0, others.size() - room);
+            deleteChunks(others.subList(0, early), 0, cb, () -> {
+                db.runTransaction((Transaction.Function<Boolean>) tx -> {
+                    DocumentSnapshot current = tx.get(teamRef);
+                    if (!current.exists() || !uid.equals(current.getString("leaderUid")))
+                        return false;
+                    for (DocumentReference ref : others.subList(early, others.size())) tx.delete(ref);
+                    tx.delete(teamRef.collection("members").document(uid));
+                    tx.update(db.collection("users").document(uid), "teamIds", FieldValue.arrayRemove(teamId));
+                    tx.delete(teamRef);
+                    return true;
+                }).addOnSuccessListener(ok -> {
+                    if (ok) cb.onResult(null);
+                    else cb.onError(new RepoException(R.string.err_delete_needs_leader));
+                }).addOnFailureListener(e -> cb.onError(asRepo(e)));
+            });
+        }).addOnFailureListener(e -> cb.onError(asRepo(e)));
+    }
+
+    /** 문서를 BATCH_LIMIT 건씩 차례로 지운다. 한 묶음이 실패하면 거기서 멈추고 오류를 돌려준다 */
+    private void deleteChunks(List<DocumentReference> refs, int from, RepoCallback<?> cb, Runnable done) {
+        if (from >= refs.size()) { done.run(); return; }
+        int to = Math.min(refs.size(), from + BATCH_LIMIT);
+        WriteBatch b = db.batch();
+        for (int i = from; i < to; i++) b.delete(refs.get(i));
+        b.commit().addOnSuccessListener(v -> deleteChunks(refs, to, cb, done))
                 .addOnFailureListener(e -> cb.onError(asRepo(e)));
     }
 

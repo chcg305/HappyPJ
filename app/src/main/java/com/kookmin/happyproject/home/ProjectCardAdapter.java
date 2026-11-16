@@ -52,6 +52,7 @@ final class ProjectCardAdapter extends RecyclerView.Adapter<ProjectCardAdapter.H
         void openTasks(Card card);
         void invite(Card card);
         void nickname(Card card);
+        void more(Card card, View anchor);
     }
 
     private final List<Card> cards;
@@ -117,6 +118,8 @@ final class ProjectCardAdapter extends RecyclerView.Adapter<ProjectCardAdapter.H
             h.nick.setText(context.getString(R.string.home_nickname, card.me.name == null ? "" : card.me.name));
             h.nick.setOnClickListener(v -> actions.nickname(card));
         }
+        h.more.setContentDescription(context.getString(R.string.home_card_more_desc, card.team.name));
+        h.more.setOnClickListener(v -> actions.more(card, v));
         h.itemView.setOnClickListener(v -> actions.select(card));
     }
 
@@ -131,6 +134,7 @@ final class ProjectCardAdapter extends RecyclerView.Adapter<ProjectCardAdapter.H
 
     static final class Holder extends RecyclerView.ViewHolder {
         final TextView name, current, dday, meta, members, summary, myTasks, invite, nick;
+        final View more;
         final TextView[] avatars;
         final View done, doing, remaining;
 
@@ -145,6 +149,7 @@ final class ProjectCardAdapter extends RecyclerView.Adapter<ProjectCardAdapter.H
             myTasks = view.findViewById(R.id.tvProjectMyTasks);
             invite = view.findViewById(R.id.tvProjectInvite);
             nick = view.findViewById(R.id.tvProjectNick);
+            more = view.findViewById(R.id.tvProjectMore);
             avatars = new TextView[]{view.findViewById(R.id.tvProjectAvatar1),
                     view.findViewById(R.id.tvProjectAvatar2), view.findViewById(R.id.tvProjectAvatar3)};
             done = view.findViewById(R.id.viewProjectDone);

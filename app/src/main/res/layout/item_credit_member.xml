@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- 크레딧 — 팀원 한 명 -->
+<!-- 크레딧 — 팀원 한 명. 카드를 누르면 맡은 업무(llCreditTasks)가 펼쳐진다 -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     style="@style/Card"
     android:layout_width="match_parent"
@@ -59,6 +59,14 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:textColor="@color/primary" />
+        <!-- 누르면 맡은 업무가 펼쳐진다는 표시. 맡은 업무가 없으면 코드가 숨긴다 -->
+        <TextView
+            android:id="@+id/tvCreditChevron"
+            style="@style/Text.Caption"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="@dimen/card_gap"
+            android:text="@string/role_chevron_down" />
     </LinearLayout>
 
     <TextView
@@ -67,4 +75,12 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginTop="8dp" />
+    <!-- 펼쳤을 때: 이 사람이 맡은 업무와 상태 -->
+    <LinearLayout
+        android:id="@+id/llCreditTasks"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="@dimen/card_gap"
+        android:orientation="vertical"
+        android:visibility="gone" />
 </LinearLayout>

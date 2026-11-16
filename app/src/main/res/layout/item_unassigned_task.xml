@@ -54,6 +54,29 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="4dp" />
+
+        <!-- 업무 내용 한 줄 요약 (v1.7) -->
+        <TextView
+            android:id="@+id/tvDetail"
+            style="@style/Text.Caption"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="2dp"
+            android:ellipsize="end"
+            android:maxLines="2"
+            android:textColor="@color/ink"
+            android:visibility="gone" />
+
+        <TextView
+            android:id="@+id/tvEdit"
+            style="@style/Text.Caption"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:paddingTop="6dp"
+            android:paddingEnd="12dp"
+            android:paddingBottom="2dp"
+            android:text="@string/role_btn_edit"
+            android:textColor="@color/primary" />
     </LinearLayout>
 
     <androidx.appcompat.widget.AppCompatButton

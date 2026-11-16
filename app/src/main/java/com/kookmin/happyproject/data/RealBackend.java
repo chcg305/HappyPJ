@@ -31,6 +31,8 @@ import com.kookmin.happyproject.model.Member;
 import com.kookmin.happyproject.model.Notice;
 import com.kookmin.happyproject.model.Slot;
 import com.kookmin.happyproject.model.Task;
+import com.kookmin.happyproject.model.TaskEdit;
+import com.kookmin.happyproject.model.TaskEditLog;
 import com.kookmin.happyproject.model.Team;
 import com.kookmin.happyproject.model.User;
 
@@ -366,6 +368,7 @@ final class RealBackend {
             t.assigneeUid = task.assigneeUid == null ? "" : task.assigneeUid;
             t.status = "대기";
             t.dueDate = task.dueDate;
+            t.detail = task.detail;
             t.dependsOn = new ArrayList<>();
             Slot s = new Slot();
             s.slotId = slots(teamId).document().getId();
@@ -385,7 +388,7 @@ final class RealBackend {
         }).addOnFailureListener(e -> cb.onError(asRepo(e)));
     }
 
-    private static final int TX_OK = 0, TX_MISSING = 1, TX_REFUSED = 2;
+    private static final int TX_OK = 0, TX_MISSING = 1, TX_REFUSED = 2, TX_CONFIRMED = 3;
 
     /**
      * 주인 없는 업무를 가져간다. 읽고 → 확인하고 → 쓰는 것을 트랜잭션 하나로 묶어,
@@ -414,11 +417,12 @@ final class RealBackend {
         db.runTransaction((Transaction.Function<Integer>) tx -> {
             DocumentSnapshot d = tx.get(ref);
             if (!d.exists() || !uid.equals(d.getString("assigneeUid"))) return TX_REFUSED;
+            if (Boolean.TRUE.equals(d.getBoolean("confirmed"))) return TX_CONFIRMED;   // 확정된 업무는 되돌릴 수 없다 (v1.7)
             tx.update(ref, "assigneeUid", "", "status", "대기");
             return TX_OK;
         }).addOnSuccessListener(code -> {
             if (code == TX_OK) cb.onResult(null);
-            else cb.onError(new RepoException(R.string.err_not_my_task));
+            else cb.onError(new RepoException(code == TX_CONFIRMED ? R.string.err_task_confirmed : R.string.err_not_my_task));
         }).addOnFailureListener(e -> cb.onError(asRepo(e)));
     }
 
@@ -426,6 +430,275 @@ final class RealBackend {
         tasks(teamId).document(taskId).update("status", status)
                 .addOnSuccessListener(v -> cb.onResult(null))
                 .addOnFailureListener(e -> cb.onError(missingOr(e, R.string.err_task_missing)));
+    }
+
+    // ───────────────────────── 업무 고치기 · 수정 요청 (v1.6) ─────────────────────────
+
+    private com.google.firebase.firestore.CollectionReference taskEdits(String teamId) {
+        return db.collection("teams").document(teamId).collection("taskEdits");
+    }
+
+    private com.google.firebase.firestore.CollectionReference taskEditLogs(String teamId) {
+        return db.collection("teams").document(teamId).collection("taskEditLogs");
+    }
+
+    // 고치기 전의 업무 값과 견줘 기록을 만든다. 승인이면 업무를 고치는 묶음에 함께 넣는다
+    private static TaskEditLog logOf(DocumentSnapshot task, TaskEdit e, String taskId, String deciderUid, String result) {
+        Long hours = task.getLong("estHours");
+        String title = task.getString("title");
+        TaskEditLog l = new TaskEditLog();
+        l.taskId = taskId;
+        l.taskTitle = title == null ? e.title : title;
+        l.requesterUid = e.requesterUid;
+        l.deciderUid = deciderUid;
+        l.result = result;
+        l.changes = FirestoreRepo.editSummary(title, task.getString("phase"), hours == null ? 0 : hours.intValue(),
+                task.getString("priority"), task.getTimestamp("dueDate"), task.getString("detail"), e);
+        l.requestedAt = e.createdAt;
+        l.decidedAt = Timestamp.now();
+        return l;
+    }
+
+    void loadTaskEditLogs(String teamId, RepoCallback<List<TaskEditLog>> cb) {
+        taskEditLogs(teamId).get()
+                .addOnSuccessListener(snap -> {
+                    List<TaskEditLog> out = new ArrayList<>();
+                    for (DocumentSnapshot d : snap.getDocuments()) {
+                        TaskEditLog l = d.toObject(TaskEditLog.class);
+                        if (l == null || l.decidedAt == null) continue;
+                        l.logId = d.getId();
+                        out.add(l);
+                    }
+                    Collections.sort(out, (a, b) -> b.decidedAt.compareTo(a.decidedAt));   // 최근 것부터
+                    cb.onResult(out);
+                })
+                .addOnFailureListener(e -> cb.onError(asRepo(e)));
+    }
+
+    /** 팀장만. 담당 풀기 · 기다리던 요청 지우기 · 맡았던 사람에게 가는 "담당해제" 소식을 한 묶음으로 쓴다 */
+    void unassignTask(String teamId, String taskId, String uid, RepoCallback<Void> cb) {
+        team(teamId).get().addOnSuccessListener(team -> {
+            if (!uid.equals(leaderOf(team))) { cb.onError(new RepoException(R.string.err_edit_needs_leader)); return; }
+            tasks(teamId).document(taskId).get().addOnSuccessListener(task -> {
+                if (!task.exists()) { cb.onError(new RepoException(R.string.err_task_missing)); return; }
+                String owner = task.getString("assigneeUid");
+                String title = task.getString("title");
+                WriteBatch b = db.batch();
+                b.update(tasks(teamId).document(taskId), "assigneeUid", "", "status", "대기", "confirmed", false);
+                b.delete(taskEdits(teamId).document(taskId));
+                if (owner != null && !owner.isEmpty() && !owner.equals(uid)) {
+                    Notice n = newNotice(teamId, "담당해제", owner, "팀장이 " + (title == null ? "업무" : title) + " 담당을 풀었어요", uid, taskId);
+                    b.set(notices(teamId).document(n.noticeId), n);
+                }
+                b.commit()
+                        .addOnSuccessListener(v -> cb.onResult(null))
+                        .addOnFailureListener(e -> cb.onError(asRepo(e)));
+            }).addOnFailureListener(e -> cb.onError(asRepo(e)));
+        }).addOnFailureListener(e -> cb.onError(asRepo(e)));
+    }
+
+    /** 팀장만. 맡은 업무를 확정하거나 확정을 푼다. 확정되면 맡은 사람의 [되돌리기]가 서버에서도 막힌다 (v1.7) */
+    void confirmTask(String teamId, String taskId, boolean confirmed, String uid, RepoCallback<Void> cb) {
+        team(teamId).get().addOnSuccessListener(team -> {
+            if (!uid.equals(leaderOf(team))) { cb.onError(new RepoException(R.string.err_edit_needs_leader)); return; }
+            tasks(teamId).document(taskId).get().addOnSuccessListener(task -> {
+                if (!task.exists()) { cb.onError(new RepoException(R.string.err_task_missing)); return; }
+                String owner = task.getString("assigneeUid");
+                if (owner == null || owner.isEmpty()) { cb.onError(new RepoException(R.string.err_confirm_no_owner)); return; }
+                String title = task.getString("title");
+                WriteBatch b = db.batch();
+                b.update(tasks(teamId).document(taskId), "confirmed", confirmed);
+                if (confirmed && !owner.equals(uid)) {
+                    Notice n = newNotice(teamId, "업무확정", owner, "팀장이 " + (title == null ? "업무" : title) + "을(를) 확정했어요", uid, taskId);
+                    b.set(notices(teamId).document(n.noticeId), n);
+                }
+                b.commit()
+                        .addOnSuccessListener(v -> cb.onResult(null))
+                        .addOnFailureListener(e -> cb.onError(asRepo(e)));
+            }).addOnFailureListener(e -> cb.onError(asRepo(e)));
+        }).addOnFailureListener(e -> cb.onError(asRepo(e)));
+    }
+
+    // ───────────────────────── 나의 업무노트 (v1.7) ─────────────────────────
+
+    private DocumentReference noteRef(String teamId, String uid) {
+        return db.collection("teams").document(teamId).collection("notes").document(uid);
+    }
+
+    void loadMyNote(String teamId, String uid, RepoCallback<com.kookmin.happyproject.model.WorkNote> cb) {
+        noteRef(teamId, uid).get()
+                .addOnSuccessListener(d -> {
+                    com.kookmin.happyproject.model.WorkNote n = d.exists() ? d.toObject(com.kookmin.happyproject.model.WorkNote.class) : null;
+                    cb.onResult((n == null ? new com.kookmin.happyproject.model.WorkNote() : n).normalized());
+                })
+                .addOnFailureListener(e -> cb.onError(asRepo(e)));
+    }
+
+    void saveMyNote(String teamId, String uid, com.kookmin.happyproject.model.WorkNote note, RepoCallback<Void> cb) {
+        note.normalized();
+        note.updatedAt = Timestamp.now();
+        noteRef(teamId, uid).set(note)
+                .addOnSuccessListener(v -> cb.onResult(null))
+                .addOnFailureListener(e -> cb.onError(asRepo(e)));
+    }
+
+    private DocumentReference team(String teamId) {
+        return db.collection("teams").document(teamId);
+    }
+
+    private static String leaderOf(DocumentSnapshot team) {
+        String leader = team.getString("leaderUid");
+        return leader == null ? "" : leader;
+    }
+
+    /**
+     * 업무 값 · 이어진 문서 칸 이름 · 기다리던 요청 지우기를 한 묶음에 담는다.
+     * 업무 이름만 바뀌고 칸 이름이 옛 이름으로 남는 어긋남을 막는다.
+     */
+    private void putEdit(WriteBatch b, String teamId, String taskId, QuerySnapshot linkedSlots,
+                         String title, String phase, int estHours, String priority, Timestamp dueDate, String detail) {
+        Map<String, Object> f = new HashMap<>();
+        f.put("title", title);
+        f.put("detail", detail);
+        f.put("phase", phase);
+        f.put("estHours", estHours);
+        f.put("priority", priority == null ? "보통" : priority);
+        f.put("dueDate", dueDate);
+        b.update(tasks(teamId).document(taskId), f);
+        for (DocumentSnapshot sl : linkedSlots.getDocuments()) b.update(sl.getReference(), "title", title);
+        b.delete(taskEdits(teamId).document(taskId));
+    }
+
+    /** 주인 없는 업무는 누구나, 주인 있는 업무는 팀장만 바로 고친다. 팀장 여부는 서버의 팀 문서에서 읽는다 */
+    void updateTask(String teamId, Task edited, String uid, RepoCallback<Void> cb) {
+        tasks(teamId).document(edited.taskId).get().addOnSuccessListener(task -> {
+            if (!task.exists()) { cb.onError(new RepoException(R.string.err_task_missing)); return; }
+            String owner = task.getString("assigneeUid");
+            boolean owned = owner != null && !owner.isEmpty();
+            team(teamId).get().addOnSuccessListener(team -> {
+                if (owned && !uid.equals(leaderOf(team))) { cb.onError(new RepoException(R.string.err_edit_needs_leader)); return; }
+                slots(teamId).whereEqualTo("taskId", edited.taskId).get().addOnSuccessListener(linked -> {
+                    WriteBatch b = db.batch();
+                    putEdit(b, teamId, edited.taskId, linked, edited.title, edited.phase, edited.estHours, edited.priority, edited.dueDate, edited.detail);
+                    b.commit()
+                            .addOnSuccessListener(v -> cb.onResult(null))
+                            .addOnFailureListener(e -> cb.onError(asRepo(e)));
+                }).addOnFailureListener(e -> cb.onError(asRepo(e)));
+            }).addOnFailureListener(e -> cb.onError(asRepo(e)));
+        }).addOnFailureListener(e -> cb.onError(asRepo(e)));
+    }
+
+    /** 요청 기록과 팀장에게 가는 "수정요청" 소식을 한 묶음으로 쓴다. 업무는 건드리지 않는다 */
+    void requestTaskEdit(String teamId, TaskEdit edit, String uid, RepoCallback<Void> cb) {
+        tasks(teamId).document(edit.taskId).get().addOnSuccessListener(task -> {
+            if (!task.exists()) { cb.onError(new RepoException(R.string.err_task_missing)); return; }
+            if (!uid.equals(task.getString("assigneeUid"))) { cb.onError(new RepoException(R.string.err_edit_not_mine)); return; }
+            team(teamId).get().addOnSuccessListener(team -> {
+                String leader = leaderOf(team);
+                if (leader.isEmpty()) { cb.onError(new RepoException(R.string.err_edit_no_leader)); return; }
+                team(teamId).collection("members").document(uid).get().addOnSuccessListener(me -> {
+                    String name = me.getString("name");
+                    String title = task.getString("title");
+                    edit.requesterUid = uid;
+                    edit.createdAt = Timestamp.now();
+                    WriteBatch b = db.batch();
+                    b.set(taskEdits(teamId).document(edit.taskId), edit);
+                    Notice n = newNotice(teamId, "수정요청", leader,
+                            (name == null ? "누군가" : name) + "님이 " + (title == null ? "" : title) + (edit.isRelease() ? " 되돌리기를 요청했어요" : " 수정을 요청했어요"), uid, edit.taskId);
+                    b.set(notices(teamId).document(n.noticeId), n);
+                    b.commit()
+                            .addOnSuccessListener(v -> cb.onResult(null))
+                            .addOnFailureListener(e -> cb.onError(asRepo(e)));
+                }).addOnFailureListener(e -> cb.onError(asRepo(e)));
+            }).addOnFailureListener(e -> cb.onError(asRepo(e)));
+        }).addOnFailureListener(e -> cb.onError(asRepo(e)));
+    }
+
+    void loadTaskEdits(String teamId, RepoCallback<List<TaskEdit>> cb) {
+        taskEdits(teamId).get()
+                .addOnSuccessListener(snap -> {
+                    List<TaskEdit> out = new ArrayList<>();
+                    for (DocumentSnapshot d : snap.getDocuments()) {
+                        TaskEdit e = d.toObject(TaskEdit.class);
+                        if (e == null) continue;
+                        e.taskId = d.getId();
+                        if (e.requesterUid == null) e.requesterUid = "";
+                        out.add(e);
+                    }
+                    cb.onResult(out);
+                })
+                .addOnFailureListener(e -> cb.onError(asRepo(e)));
+    }
+
+    /** 팀장만 승인한다. 업무 반영 · 요청 지우기 · 요청한 사람에게 가는 "수정승인" 소식을 한 묶음으로 쓴다 */
+    void approveTaskEdit(String teamId, String taskId, String uid, RepoCallback<Void> cb) {
+        taskEdits(teamId).document(taskId).get().addOnSuccessListener(req -> {
+            TaskEdit e = req.exists() ? req.toObject(TaskEdit.class) : null;
+            if (e == null) { cb.onError(new RepoException(R.string.err_edit_missing)); return; }
+            team(teamId).get().addOnSuccessListener(team -> {
+                if (!uid.equals(leaderOf(team))) { cb.onError(new RepoException(R.string.err_edit_needs_leader)); return; }
+                tasks(teamId).document(taskId).get().addOnSuccessListener(task -> {
+                    if (!task.exists()) {
+                        // 그 사이 업무가 없어졌으면 요청만 치운다
+                        taskEdits(teamId).document(taskId).delete();
+                        cb.onError(new RepoException(R.string.err_task_missing));
+                        return;
+                    }
+                    if (e.isRelease()) {
+                        // 되돌리기 요청을 승인하면 업무가 주인 없는 업무로 돌아간다 (v1.7)
+                        WriteBatch b = db.batch();
+                        b.update(tasks(teamId).document(taskId), "assigneeUid", "", "status", "대기", "confirmed", false);
+                        b.delete(taskEdits(teamId).document(taskId));
+                        b.set(taskEditLogs(teamId).document(), logOf(task, e, taskId, uid, "승인"));
+                        String t0 = task.getString("title");
+                        Notice n = newNotice(teamId, "수정승인", e.requesterUid, (t0 == null ? "업무" : t0) + " 되돌리기가 승인됐어요", uid, taskId);
+                        b.set(notices(teamId).document(n.noticeId), n);
+                        b.commit()
+                                .addOnSuccessListener(v -> cb.onResult(null))
+                                .addOnFailureListener(x -> cb.onError(asRepo(x)));
+                        return;
+                    }
+                    slots(teamId).whereEqualTo("taskId", taskId).get().addOnSuccessListener(linked -> {
+                        WriteBatch b = db.batch();
+                        putEdit(b, teamId, taskId, linked, e.title, e.phase, e.estHours, e.priority, e.dueDate, e.detail);
+                        b.set(taskEditLogs(teamId).document(), logOf(task, e, taskId, uid, "승인"));
+                        Notice n = newNotice(teamId, "수정승인", e.requesterUid, e.title + " 수정이 승인됐어요", uid, taskId);
+                        b.set(notices(teamId).document(n.noticeId), n);
+                        b.commit()
+                                .addOnSuccessListener(v -> cb.onResult(null))
+                                .addOnFailureListener(x -> cb.onError(asRepo(x)));
+                    }).addOnFailureListener(x -> cb.onError(asRepo(x)));
+                }).addOnFailureListener(x -> cb.onError(asRepo(x)));
+            }).addOnFailureListener(x -> cb.onError(asRepo(x)));
+        }).addOnFailureListener(x -> cb.onError(asRepo(x)));
+    }
+
+    /** 팀장이 거절하거나 요청한 사람이 거둔다. 팀장이 거절했을 때만 요청한 사람에게 알린다 */
+    void rejectTaskEdit(String teamId, String taskId, String uid, RepoCallback<Void> cb) {
+        taskEdits(teamId).document(taskId).get().addOnSuccessListener(req -> {
+            if (!req.exists()) { cb.onError(new RepoException(R.string.err_edit_missing)); return; }
+            String requester = req.getString("requesterUid");
+            TaskEdit asked = req.toObject(TaskEdit.class);
+            team(teamId).get().addOnSuccessListener(team -> {
+                boolean leader = uid.equals(leaderOf(team));
+                boolean mine = uid.equals(requester);
+                if (!leader && !mine) { cb.onError(new RepoException(R.string.err_edit_needs_leader)); return; }
+                tasks(teamId).document(taskId).get().addOnSuccessListener(task -> {
+                    String title = task.getString("title");
+                    WriteBatch b = db.batch();
+                    b.delete(taskEdits(teamId).document(taskId));
+                    if (!mine) {
+                        if (asked != null && task.exists()) b.set(taskEditLogs(teamId).document(), logOf(task, asked, taskId, uid, "거절"));
+                        Notice n = newNotice(teamId, "수정거절", requester,
+                                (title == null ? "업무" : title) + " 수정 요청이 거절됐어요", uid, taskId);
+                        b.set(notices(teamId).document(n.noticeId), n);
+                    }
+                    b.commit()
+                            .addOnSuccessListener(v -> cb.onResult(null))
+                            .addOnFailureListener(x -> cb.onError(asRepo(x)));
+                }).addOnFailureListener(x -> cb.onError(asRepo(x)));
+            }).addOnFailureListener(x -> cb.onError(asRepo(x)));
+        }).addOnFailureListener(x -> cb.onError(asRepo(x)));
     }
 
     void loadSlots(String teamId, List<String> phaseOrder, RepoCallback<List<Slot>> cb) {
@@ -465,6 +738,32 @@ final class RealBackend {
             Notice n = newNotice(teamId, "문서등록", "", bodyOf.apply(title == null ? "" : title), uid, "");
             b.set(notices(teamId).document(n.noticeId), n);
             b.commit()
+                    .addOnSuccessListener(v -> cb.onResult(null))
+                    .addOnFailureListener(e -> cb.onError(asRepo(e)));
+        }).addOnFailureListener(e -> cb.onError(asRepo(e)));
+    }
+
+    /** 파일 칸과 "…님이 ○○을 올렸어요" 소식을 한 묶음으로 쓴다 (v1.6) */
+    void addFileLink(String teamId, Slot slot, String body, RepoCallback<Void> cb) {
+        WriteBatch b = db.batch();
+        b.set(slots(teamId).document(slot.slotId), slot);
+        Notice n = newNotice(teamId, "문서등록", "", body, slot.assigneeUid, "");
+        b.set(notices(teamId).document(n.noticeId), n);
+        b.commit()
+                .addOnSuccessListener(v -> cb.onResult(null))
+                .addOnFailureListener(e -> cb.onError(asRepo(e)));
+    }
+
+    /** 업무와 이어진 칸은 지우면 업무가 칸을 잃으므로 여기서 한 번 더 막는다 (v1.6) */
+    void deleteFileSlot(String teamId, String slotId, RepoCallback<Void> cb) {
+        com.google.firebase.firestore.DocumentReference ref = slots(teamId).document(slotId);
+        ref.get().addOnSuccessListener(d -> {
+            String taskId = d.getString("taskId");
+            if (!d.exists() || (taskId != null && !taskId.isEmpty())) {
+                cb.onError(new RepoException(R.string.err_slot_missing));
+                return;
+            }
+            ref.delete()
                     .addOnSuccessListener(v -> cb.onResult(null))
                     .addOnFailureListener(e -> cb.onError(asRepo(e)));
         }).addOnFailureListener(e -> cb.onError(asRepo(e)));
@@ -703,7 +1002,7 @@ final class RealBackend {
         }).addOnFailureListener(e -> cb.onError(asRepo(e)));
     }
 
-    /** 내 팀원 문서의 역할 두 칸만 고친다. 다른 사람 것은 고치지 않는다 (v1.5) */
+    /** 팀원 문서 하나의 역할 두 칸만 고친다. 누가 고쳐도 되는지는 부르는 쪽(updateMemberRole)이 확인한다 (v1.5) */
     void updateMyRole(String teamId, String uid, String roleName, String roleDetail, RepoCallback<Void> cb) {
         java.util.Map<String, Object> fields = new java.util.HashMap<>();
         fields.put("roleName", roleName);
@@ -716,6 +1015,45 @@ final class RealBackend {
                     cb.onResult(null);
                 })
                 .addOnFailureListener(e -> cb.onError(asRepo(e)));
+    }
+
+    /** 내 것은 누구나, 다른 사람 것은 팀장만 고친다. 팀장 여부는 서버의 팀 문서에서 읽는다 (v1.6) */
+    void updateMemberRole(String teamId, String uid, String me, String roleName, String roleDetail, RepoCallback<Void> cb) {
+        if (uid.equals(me)) { updateMyRole(teamId, uid, roleName, roleDetail, cb); return; }
+        team(teamId).get().addOnSuccessListener(team -> {
+            if (!me.equals(leaderOf(team))) { cb.onError(new RepoException(R.string.err_role_needs_leader)); return; }
+            updateMyRole(teamId, uid, roleName, roleDetail, cb);
+        }).addOnFailureListener(e -> cb.onError(asRepo(e)));
+    }
+
+    /**
+     * 이 프로젝트에서 쓸 내 이름(닉네임)을 고친다. 팀원 문서의 name 한 칸이라 다른 프로젝트 이름은 그대로다.
+     * 소식 글은 "〈이름〉님이 …" 로 굳어 저장되므로, 예전 소식의 옛 이름도 같은 묶음에서 새 이름으로 바꾼다.
+     * 서버에 저장하므로 다른 팀원 화면에도 새 이름으로 보인다
+     */
+    void updateMyName(String teamId, String uid, String name, RepoCallback<Void> cb) {
+        DocumentReference memberRef = db.collection("teams").document(teamId).collection("members").document(uid);
+        memberRef.get().addOnSuccessListener(me -> {
+            if (!me.exists()) { cb.onError(new RepoException(R.string.err_member_missing)); return; }
+            String old = me.getString("name");
+            notices(teamId).get().addOnSuccessListener(snap -> {
+                WriteBatch b = db.batch();
+                b.update(memberRef, "name", name);
+                int writes = 1;
+                for (DocumentSnapshot d : snap.getDocuments()) {
+                    if (writes >= 450) break;   // 한 묶음 500건 제한. 넘는 옛 소식은 옛 이름으로 남는다
+                    String fixed = FirestoreRepo.renamedBody(d.getString("body"), d.getString("type"),
+                            uid.equals(d.getString("senderUid")), old, name);
+                    if (fixed != null) { b.update(d.getReference(), "body", fixed); writes++; }
+                }
+                b.commit().addOnSuccessListener(v -> {
+                    FirestoreRepo.TeamBox box = repo.teams.get(teamId);
+                    Member m = box == null ? null : box.members.get(uid);
+                    if (m != null) m.name = name;
+                    cb.onResult(null);
+                }).addOnFailureListener(e -> cb.onError(asRepo(e)));
+            }).addOnFailureListener(e -> cb.onError(asRepo(e)));
+        }).addOnFailureListener(e -> cb.onError(asRepo(e)));
     }
 
     /** 팀장 자리 · 모든 팀원의 역할 · "팀장확정" 소식을 한 묶음으로 바꾼다 (한 팀에 팀장은 한 명) */

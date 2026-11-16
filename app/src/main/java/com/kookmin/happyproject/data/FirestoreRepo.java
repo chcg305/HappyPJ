@@ -15,6 +15,8 @@ import com.kookmin.happyproject.model.Message;
 import com.kookmin.happyproject.model.Notice;
 import com.kookmin.happyproject.model.Slot;
 import com.kookmin.happyproject.model.Task;
+import com.kookmin.happyproject.model.TaskEdit;
+import com.kookmin.happyproject.model.TaskEditLog;
 import com.kookmin.happyproject.model.Team;
 import com.kookmin.happyproject.model.User;
 
@@ -69,6 +71,8 @@ public class FirestoreRepo {
         final Map<String, Task> tasks = new LinkedHashMap<>();
         final Map<String, Slot> slots = new LinkedHashMap<>();
         final Map<String, DelayRequest> delays = new LinkedHashMap<>();
+        final Map<String, TaskEdit> taskEdits = new LinkedHashMap<>();   // taskId → 기다리는 수정 요청 (v1.6)
+        final List<TaskEditLog> taskEditLogs = new ArrayList<>();        // 팀장이 처리한 기록 (v1.6)
         final Map<String, Notice> notices = new LinkedHashMap<>();
         final List<Message> messages = new ArrayList<>();
         final Map<String, String> leaderVotes = new HashMap<>();
@@ -282,6 +286,7 @@ public class FirestoreRepo {
                 task.priority == null ? "보통" : task.priority);
         t.assigneeUid = task.assigneeUid == null ? "" : task.assigneeUid;
         t.dueDate = task.dueDate;
+        t.detail = task.detail;
         // 만들기와 제출이 한 흐름이 되도록 빈 칸을 "미배치"로 함께 만든다 (v1.3)
         newSlot(box, t.title, "", countUnplaced(box)).taskId = t.taskId;
         ok(cb, t);
@@ -302,6 +307,7 @@ public class FirestoreRepo {
         if (real != null) { real.releaseTask(teamId, taskId, uid, cb); return; }
         Task t = task(teamId, taskId);
         if (t == null || !uid.equals(t.assigneeUid)) { fail(cb, R.string.err_not_my_task); return; }
+        if (t.confirmed) { fail(cb, R.string.err_task_confirmed); return; }   // 확정된 업무는 되돌릴 수 없다 (v1.7)
         t.assigneeUid = "";
         t.status = "대기";
         ok(cb, null);
@@ -320,6 +326,208 @@ public class FirestoreRepo {
         if (t == null) { fail(cb, R.string.err_task_missing); return; }
         t.status = status;
         ok(cb, null);
+    }
+
+    // ───────────────────────── 업무 고치기 · 수정 요청 (v1.6) ─────────────────────────
+
+    /**
+     * 업무를 바로 고친다. 주인 없는 업무는 팀원 누구나, 주인 있는 업무는 팀장만 고칠 수 있다.
+     * 주인 있는 업무를 팀원이 고치려면 requestTaskEdit 으로 팀장 승인을 받는다 (v1.6)
+     */
+    public void updateTask(String teamId, Task edited, RepoCallback<Void> cb) {
+        if (real != null) { real.updateTask(teamId, edited, currentUid(), cb); return; }
+        TeamBox box = teams.get(teamId);
+        Task t = box == null ? null : box.tasks.get(edited.taskId);
+        if (t == null) { fail(cb, R.string.err_task_missing); return; }
+        if (!t.assigneeUid.isEmpty() && !currentUid.equals(box.team.leaderUid)) { fail(cb, R.string.err_edit_needs_leader); return; }
+        applyEdit(box, t, edited.title, edited.phase, edited.estHours, edited.priority, edited.dueDate, edited.detail);
+        box.taskEdits.remove(t.taskId);   // 팀장이 직접 고쳤으면 기다리던 요청은 뜻이 없다
+        ok(cb, null);
+    }
+
+    /** 내가 맡은 업무를 고쳐 달라고 팀장에게 요청한다. 승인 전에는 업무가 그대로다 (v1.6) */
+    public void requestTaskEdit(String teamId, TaskEdit edit, RepoCallback<Void> cb) {
+        if (real != null) { real.requestTaskEdit(teamId, edit, currentUid(), cb); return; }
+        TeamBox box = teams.get(teamId);
+        Task t = box == null ? null : box.tasks.get(edit.taskId);
+        if (t == null) { fail(cb, R.string.err_task_missing); return; }
+        if (!currentUid.equals(t.assigneeUid)) { fail(cb, R.string.err_edit_not_mine); return; }
+        String leader = box.team.leaderUid == null ? "" : box.team.leaderUid;
+        if (leader.isEmpty()) { fail(cb, R.string.err_edit_no_leader); return; }
+        edit.requesterUid = currentUid;
+        edit.createdAt = Timestamp.now();
+        box.taskEdits.put(edit.taskId, edit);
+        notice(box, "수정요청", leader, nameOf(box, currentUid) + "님이 " + t.title + (edit.isRelease() ? " 되돌리기를 요청했어요" : " 수정을 요청했어요")).refId = edit.taskId;
+        ok(cb, null);
+    }
+
+    public void loadTaskEdits(String teamId, RepoCallback<List<TaskEdit>> cb) {
+        if (real != null) { real.loadTaskEdits(teamId, cb); return; }
+        TeamBox box = teams.get(teamId);
+        ok(cb, box == null ? new ArrayList<>() : new ArrayList<>(box.taskEdits.values()));
+    }
+
+    /** 팀장이 승인한다. 요청한 값이 업무에 들어가고 요청은 사라진다 (v1.6) */
+    public void approveTaskEdit(String teamId, String taskId, RepoCallback<Void> cb) {
+        if (real != null) { real.approveTaskEdit(teamId, taskId, currentUid(), cb); return; }
+        TeamBox box = teams.get(teamId);
+        TaskEdit e = box == null ? null : box.taskEdits.get(taskId);
+        if (e == null) { fail(cb, R.string.err_edit_missing); return; }
+        if (!currentUid.equals(box.team.leaderUid)) { fail(cb, R.string.err_edit_needs_leader); return; }
+        Task t = box.tasks.get(taskId);
+        box.taskEdits.remove(taskId);
+        if (t == null) { fail(cb, R.string.err_task_missing); return; }
+        box.taskEditLogs.add(logOf(t, e, "승인"));   // 고치기 전 값과 견줘야 해서 applyEdit 보다 먼저
+        if (e.isRelease()) {
+            // 되돌리기 요청을 승인하면 업무가 주인 없는 업무로 돌아간다 (v1.7)
+            t.assigneeUid = "";
+            t.status = "대기";
+            t.confirmed = false;
+            notice(box, "수정승인", e.requesterUid, t.title + " 되돌리기가 승인됐어요").refId = taskId;
+        } else {
+            applyEdit(box, t, e.title, e.phase, e.estHours, e.priority, e.dueDate, e.detail);
+            notice(box, "수정승인", e.requesterUid, t.title + " 수정이 승인됐어요").refId = taskId;
+        }
+        ok(cb, null);
+    }
+
+    /** 팀장이 거절하거나 요청한 사람이 거둔다. 업무는 그대로다 (v1.6) */
+    public void rejectTaskEdit(String teamId, String taskId, RepoCallback<Void> cb) {
+        if (real != null) { real.rejectTaskEdit(teamId, taskId, currentUid(), cb); return; }
+        TeamBox box = teams.get(teamId);
+        TaskEdit e = box == null ? null : box.taskEdits.get(taskId);
+        if (e == null) { fail(cb, R.string.err_edit_missing); return; }
+        boolean leader = currentUid.equals(box.team.leaderUid);
+        if (!leader && !currentUid.equals(e.requesterUid)) { fail(cb, R.string.err_edit_needs_leader); return; }
+        box.taskEdits.remove(taskId);
+        Task t = box.tasks.get(taskId);
+        // 내가 거둔 것은 나에게 알릴 필요가 없다
+        if (leader && !currentUid.equals(e.requesterUid)) {
+            if (t != null) box.taskEditLogs.add(logOf(t, e, "거절"));
+            notice(box, "수정거절", e.requesterUid, (t == null ? "업무" : t.title) + " 수정 요청이 거절됐어요").refId = taskId;
+        }
+        ok(cb, null);
+    }
+
+    /** 팀장이 처리한 수정 요청 기록. 최근 것부터 (v1.6) */
+    public void loadTaskEditLogs(String teamId, RepoCallback<List<TaskEditLog>> cb) {
+        if (real != null) { real.loadTaskEditLogs(teamId, cb); return; }
+        TeamBox box = teams.get(teamId);
+        List<TaskEditLog> out = box == null ? new ArrayList<>() : new ArrayList<>(box.taskEditLogs);
+        Collections.reverse(out);
+        ok(cb, out);
+    }
+
+    /**
+     * 팀장이 다른 팀원의 업무 담당을 푼다. 업무는 "주인 없는 업무"로 돌아가고, 맡았던 사람에게 "담당해제" 소식이 간다.
+     * 기다리던 수정 요청도 함께 사라진다 — 맡은 사람이 없으면 요청도 뜻이 없다 (v1.6)
+     */
+    public void unassignTask(String teamId, String taskId, RepoCallback<Void> cb) {
+        if (real != null) { real.unassignTask(teamId, taskId, currentUid(), cb); return; }
+        TeamBox box = teams.get(teamId);
+        Task t = box == null ? null : box.tasks.get(taskId);
+        if (t == null) { fail(cb, R.string.err_task_missing); return; }
+        if (!currentUid.equals(box.team.leaderUid)) { fail(cb, R.string.err_edit_needs_leader); return; }
+        String owner = t.assigneeUid;
+        t.assigneeUid = "";
+        t.status = "대기";
+        t.confirmed = false;
+        box.taskEdits.remove(taskId);
+        if (!owner.isEmpty() && !owner.equals(currentUid)) {
+            notice(box, "담당해제", owner, "팀장이 " + t.title + " 담당을 풀었어요").refId = taskId;
+        }
+        ok(cb, null);
+    }
+
+    /**
+     * 팀장이 맡은 업무를 확정하거나(true) 확정을 푼다(false). 확정되면 맡은 사람이 [되돌리기]를 못 하고,
+     * 바꾸려면 수정 요청(정보수정 · 되돌리기)을 보내 팀장 승인을 받아야 한다 (v1.7)
+     */
+    public void confirmTask(String teamId, String taskId, boolean confirmed, RepoCallback<Void> cb) {
+        if (real != null) { real.confirmTask(teamId, taskId, confirmed, currentUid(), cb); return; }
+        TeamBox box = teams.get(teamId);
+        Task t = box == null ? null : box.tasks.get(taskId);
+        if (t == null) { fail(cb, R.string.err_task_missing); return; }
+        if (!currentUid.equals(box.team.leaderUid)) { fail(cb, R.string.err_edit_needs_leader); return; }
+        if (t.assigneeUid.isEmpty()) { fail(cb, R.string.err_confirm_no_owner); return; }
+        t.confirmed = confirmed;
+        ok(cb, null);
+    }
+
+    // ───────────────────────── 나의 업무노트 (v1.7) ─────────────────────────
+
+    private final Map<String, com.kookmin.happyproject.model.WorkNote> fakeNotes = new HashMap<>();
+
+    /** 내 업무노트를 읽는다. 아직 없으면 빈 노트를 준다 */
+    public void loadMyNote(String teamId, RepoCallback<com.kookmin.happyproject.model.WorkNote> cb) {
+        if (real != null) { real.loadMyNote(teamId, currentUid(), cb); return; }
+        com.kookmin.happyproject.model.WorkNote n = fakeNotes.get(teamId + "/" + currentUid);
+        ok(cb, (n == null ? new com.kookmin.happyproject.model.WorkNote() : n).normalized());
+    }
+
+    /** 내 업무노트를 통째로 저장한다 */
+    public void saveMyNote(String teamId, com.kookmin.happyproject.model.WorkNote note, RepoCallback<Void> cb) {
+        if (real != null) { real.saveMyNote(teamId, currentUid(), note, cb); return; }
+        note.updatedAt = Timestamp.now();
+        fakeNotes.put(teamId + "/" + currentUid, note);
+        ok(cb, null);
+    }
+
+    private TaskEditLog logOf(Task t, TaskEdit e, String result) {
+        TaskEditLog l = new TaskEditLog();
+        l.logId = id();
+        l.taskId = t.taskId;
+        l.taskTitle = t.title;
+        l.requesterUid = e.requesterUid;
+        l.deciderUid = currentUid;
+        l.result = result;
+        l.changes = editSummary(t.title, t.phase, t.estHours, t.priority, t.dueDate, t.detail, e);
+        l.requestedAt = e.createdAt;
+        l.decidedAt = Timestamp.now();
+        return l;
+    }
+
+    /**
+     * 지금 값과 요청한 값이 다른 칸만 "이름: A → B" 꼴로 한 줄씩 적는다. 기록에 저장되는 글이라 strings.xml 이 아니라 여기서 만든다.
+     * 화면(요청 카드)과 기록이 같은 글을 쓰도록 한곳에 둔다.
+     */
+    public static String editSummary(String title, String phase, int estHours, String priority, Timestamp dueDate, String detail, TaskEdit e) {
+        if (e.isRelease()) return "되돌리기 요청 — 승인하면 주인 없는 업무로 돌아가요";
+        List<String> lines = new ArrayList<>();
+        if (!nz(title).equals(nz(e.title))) lines.add("이름: " + nz(title) + " → " + nz(e.title));
+        if (!nz(phase).equals(nz(e.phase))) lines.add("단계: " + nz(phase) + " → " + nz(e.phase));
+        if (estHours != e.estHours) lines.add("예상 시간: " + estHours + "시간 → " + e.estHours + "시간");
+        if (!nz(priority).equals(nz(e.priority))) lines.add("우선순위: " + nz(priority) + " → " + nz(e.priority));
+        String oldDue = dueText(dueDate), newDue = dueText(e.dueDate);
+        if (!oldDue.equals(newDue)) lines.add("마감: " + oldDue + " → " + newDue);
+        if (!nz(detail).equals(nz(e.detail))) lines.add("내용: " + (nz(detail).isEmpty() ? "없음" : nz(detail)) + " → " + (nz(e.detail).isEmpty() ? "없음" : nz(e.detail)));
+        if (lines.isEmpty()) return "바뀐 내용이 없어요";
+        StringBuilder sb = new StringBuilder();
+        for (String l : lines) {
+            if (sb.length() > 0) sb.append('\n');
+            sb.append(l);
+        }
+        return sb.toString();
+    }
+
+    private static String dueText(Timestamp ts) {
+        if (ts == null) return "없음";
+        return new java.text.SimpleDateFormat("M월 d일", java.util.Locale.KOREA).format(ts.toDate());
+    }
+
+    private static String nz(String s) {
+        return s == null ? "" : s;
+    }
+
+    // 업무 이름이 바뀌면 문서 탭의 칸 이름도 따라 바꾼다. 안 그러면 같은 업무가 두 이름으로 보인다
+    private void applyEdit(TeamBox box, Task t, String title, String phase, int estHours, String priority, Timestamp dueDate, String detail) {
+        t.title = title;
+        t.detail = detail;
+        t.phase = phase;
+        t.estHours = estHours;
+        t.priority = priority == null ? "보통" : priority;
+        t.dueDate = dueDate;
+        for (Slot s : box.slots.values()) if (t.taskId.equals(s.taskId)) s.title = title;
     }
 
     public void voteLeader(String teamId, String candidateUid, RepoCallback<Void> cb) {
@@ -360,6 +568,51 @@ public class FirestoreRepo {
         m.roleName = roleName;
         m.roleDetail = roleDetail;
         ok(cb, null);
+    }
+
+    /** 팀원의 역할을 고친다. 내 것은 누구나, 다른 사람 것은 팀장만 고칠 수 있다 (v1.6 — 11/09 회의) */
+    public void updateMemberRole(String teamId, String uid, String roleName, String roleDetail, RepoCallback<Void> cb) {
+        String me = currentUid();
+        if (real != null) { real.updateMemberRole(teamId, uid, me, roleName, roleDetail, cb); return; }
+        TeamBox box = teams.get(teamId);
+        Member m = box == null ? null : box.members.get(uid);
+        if (m == null) { fail(cb, R.string.err_member_missing); return; }
+        if (!uid.equals(me) && !me.equals(box.team.leaderUid)) { fail(cb, R.string.err_role_needs_leader); return; }
+        m.roleName = roleName;
+        m.roleDetail = roleDetail;
+        ok(cb, null);
+    }
+
+    /** 이 프로젝트에서 보일 내 이름(닉네임)을 바꾼다. 프로젝트마다 따로라 계정 이름(users)은 건드리지 않는다 */
+    public void updateMyName(String teamId, String name, RepoCallback<Void> cb) {
+        String clean = name == null ? "" : name.trim();
+        if (clean.isEmpty() || clean.length() > NICKNAME_MAX) { fail(cb, R.string.err_nickname); return; }
+        String uid = currentUid();
+        if (real != null) { real.updateMyName(teamId, uid, clean, cb); return; }
+        TeamBox box = teams.get(teamId);
+        Member m = box == null ? null : box.members.get(uid);
+        if (m == null) { fail(cb, R.string.err_member_missing); return; }
+        for (Notice n : box.notices.values()) {
+            String fixed = renamedBody(n.body, n.type, uid.equals(n.senderUid), m.name, clean);
+            if (fixed != null) n.body = fixed;
+        }
+        m.name = clean;
+        changed("notices:" + teamId);
+        ok(cb, null);
+    }
+
+    public static final int NICKNAME_MAX = 12;
+
+    /**
+     * 옛 이름으로 시작하는 소식 글을 새 이름으로 바꾼 글. 바꿀 게 없으면 null.
+     * 소식 글은 모두 "〈이름〉님이 …" 꼴이다. 내가 일으킨 소식만 바꾸되, "팀장확정"은 확정한 사람이
+     * 보낸 사람으로 남으므로 글의 이름만 보고 바꾼다 (같은 이름의 팀원이 있으면 그 사람 소식도 바뀔 수 있다)
+     */
+    static String renamedBody(String body, String type, boolean mine, String oldName, String newName) {
+        if (body == null || oldName == null || oldName.isEmpty() || oldName.equals(newName)) return null;
+        if (!mine && !"팀장확정".equals(type)) return null;
+        String prefix = oldName + "님이 ";
+        return body.startsWith(prefix) ? newName + body.substring(oldName.length()) : null;
     }
 
     public void setLeader(String teamId, String uid, RepoCallback<Void> cb) {
@@ -417,6 +670,39 @@ public class FirestoreRepo {
         s.assigneeUid = currentUid;
         s.filledAt = Timestamp.now();
         notice(box, "문서등록", "", nameOf(box, currentUid) + "님이 " + withObjectParticle(s.title) + " 올렸어요");
+        ok(cb, null);
+    }
+
+    /**
+     * 폴더 안에 파일 링크(드롭박스 등)를 바로 넣는다. 업무 없이 생기는 칸이라 taskId 는 "" 이고 처음부터 채워져 있다.
+     * 대화 탭 소식은 saveSlotLink 와 같은 "문서등록" (v1.6)
+     */
+    public void addFileLink(String teamId, String phase, String title, String linkUrl, int order, RepoCallback<Void> cb) {
+        TeamBox box = teams.get(teamId);
+        String uid = currentUid();
+        String body = nameOf(box, uid) + "님이 " + withObjectParticle(title) + " 올렸어요";
+        Slot s = new Slot();
+        s.slotId = id();
+        s.title = title;
+        s.phase = phase;
+        s.order = order;
+        s.assigneeUid = uid;
+        s.fileId = "";
+        s.linkUrl = linkUrl;
+        s.taskId = "";
+        s.filledAt = Timestamp.now();
+        if (real != null) { real.addFileLink(teamId, s, body, cb); return; }
+        if (box == null) { fail(cb, R.string.err_slot_missing); return; }
+        box.slots.put(s.slotId, s);
+        notice(box, "문서등록", "", body);
+        ok(cb, null);
+    }
+
+    /** 업무 없이 넣은 파일 칸을 통째로 지운다. 업무에서 생긴 칸은 지우지 않고 clearSlotLink 로 비운다 (v1.6) */
+    public void deleteFileSlot(String teamId, String slotId, RepoCallback<Void> cb) {
+        if (real != null) { real.deleteFileSlot(teamId, slotId, cb); return; }
+        TeamBox box = teams.get(teamId);
+        if (box == null || box.slots.remove(slotId) == null) { fail(cb, R.string.err_slot_missing); return; }
         ok(cb, null);
     }
 

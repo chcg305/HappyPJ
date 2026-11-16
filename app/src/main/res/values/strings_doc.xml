@@ -16,7 +16,7 @@
     <string name="doc_empty_phase">아직 칸이 없어요</string>
 
     <string name="doc_sheet_title_format">%1$s 칸 채우기</string>
-    <string name="doc_sheet_desc">노션 · 구글 문서 · 드라이브 링크를 붙여 넣어요</string>
+    <string name="doc_sheet_desc">드롭박스 · 노션 · 구글 문서 링크를 붙여 넣어요</string>
     <string name="doc_sheet_hint">https://</string>
     <string name="doc_sheet_btn_save">이 칸에 올리기</string>
     <string name="doc_sheet_note">올리면 대화 탭에 알려져요</string>
@@ -27,7 +27,7 @@
     <string name="doc_btn_change">바꾸기</string>
     <string name="doc_btn_cancel">닫기</string>
     <string name="doc_sheet_link_option">링크 붙여넣기</string>
-    <string name="doc_sheet_link_option_sub">노션 · 구글 문서 · 드라이브 주소</string>
+    <string name="doc_sheet_link_option_sub">드롭박스 · 노션 · 구글 문서 주소</string>
     <string name="doc_sheet_saved">저장된 링크</string>
     <string name="doc_sheet_change_note">비워 두고 올리면 이 칸이 빈 칸으로 돌아가요</string>
     <string name="doc_open_fail">링크를 열 수 있는 앱이 없어요</string>
@@ -70,4 +70,15 @@
     <string name="doc_share_btn_save">여기에 넣기</string>
     <string name="doc_share_error">칸을 불러오지 못했어요</string>
     <string name="doc_share_link_only">지금은 링크만 넣을 수 있어요</string>
+
+    <!-- 폴더에 파일 링크 넣기 (v1.6) -->
+    <string name="doc_add_file_tile">파일 링크 넣기</string>
+    <string name="doc_add_file_title_format">%1$s 폴더에 파일 넣기</string>
+    <string name="doc_add_file_name_hint">파일 이름 (예: 발표 자료 최종)</string>
+    <string name="doc_add_file_link_hint">드롭박스 공유 링크 https://</string>
+    <string name="doc_add_file_note">드롭박스 앱에서 공유 → 링크 복사 후 붙여 넣어요. 올리면 대화 탭에 알려져요</string>
+    <string name="doc_add_file_btn">넣기</string>
+    <string name="doc_need_file_name">파일 이름을 적어 주세요</string>
+    <string name="doc_file_added">파일을 넣었어요</string>
+    <string name="doc_sheet_delete_note">비워 두고 올리면 이 파일이 폴더에서 지워져요</string>
 </resources>

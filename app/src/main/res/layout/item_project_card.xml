@@ -62,10 +62,21 @@
             android:layout_marginStart="@dimen/card_gap" android:textColor="@color/muted"
             android:background="?attr/selectableItemBackground" android:clickable="true" android:focusable="true" />
     </LinearLayout>
-    <!-- 초대 코드는 홈에서도 바로 복사 · 공유한다. 카드 눌림(프로젝트 고르기)과 따로 동작한다 -->
-    <TextView android:id="@+id/tvProjectInvite" style="@style/Text.Caption"
-        android:layout_width="match_parent" android:layout_height="wrap_content"
-        android:minHeight="@dimen/button_height" android:gravity="center_vertical"
-        android:textColor="@color/primary" android:textStyle="bold"
-        android:background="?attr/selectableItemBackground" android:clickable="true" android:focusable="true" />
+    <!-- 초대 코드는 홈에서도 바로 복사 · 공유한다. 카드 눌림(프로젝트 고르기)과 따로 동작한다.
+         오른쪽 아래는 이 프로젝트에서 쓸 내 닉네임 — 누르면 고친다 -->
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:gravity="center_vertical" android:orientation="horizontal">
+        <TextView android:id="@+id/tvProjectInvite" style="@style/Text.Caption"
+            android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
+            android:minHeight="@dimen/button_height" android:gravity="center_vertical"
+            android:textColor="@color/primary" android:textStyle="bold"
+            android:background="?attr/selectableItemBackground" android:clickable="true" android:focusable="true" />
+        <TextView android:id="@+id/tvProjectNick" style="@style/Text.Caption"
+            android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:layout_marginStart="@dimen/card_gap" android:maxWidth="160dp"
+            android:paddingHorizontal="@dimen/gap_inline" android:paddingVertical="@dimen/card_gap"
+            android:maxLines="1" android:ellipsize="end"
+            android:background="@drawable/bg_input" android:textColor="@color/primary"
+            android:clickable="true" android:focusable="true" />
+    </LinearLayout>
 </LinearLayout>

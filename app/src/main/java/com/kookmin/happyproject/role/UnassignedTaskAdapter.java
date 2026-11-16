@@ -22,6 +22,7 @@ public class UnassignedTaskAdapter extends RecyclerView.Adapter<UnassignedTaskAd
 
     public interface Listener {
         void onTake(Task task);
+        void onEdit(Task task);     // 잘못 만든 업무 고치기 (v1.6)
     }
 
     private final List<Task> items = new ArrayList<>();
@@ -62,6 +63,9 @@ public class UnassignedTaskAdapter extends RecyclerView.Adapter<UnassignedTaskAd
 
         h.tvTitle.setText(task.title);
         h.tvPriority.setVisibility("높음".equals(task.priority) ? View.VISIBLE : View.GONE);
+        String detail = task.detail == null ? "" : task.detail.trim();
+        h.tvDetail.setVisibility(detail.isEmpty() ? View.GONE : View.VISIBLE);
+        h.tvDetail.setText(detail);
         String phase = task.phase == null ? "" : task.phase;
         h.tvSub.setText(c.getString(isNew ? R.string.role_task_sub_new : R.string.role_task_sub,
                 phase, task.estHours));
@@ -72,6 +76,8 @@ public class UnassignedTaskAdapter extends RecyclerView.Adapter<UnassignedTaskAd
 
         h.btnTake.setEnabled(!busy);
         h.btnTake.setOnClickListener(v -> listener.onTake(task));
+        h.tvEdit.setEnabled(!busy);
+        h.tvEdit.setOnClickListener(v -> listener.onEdit(task));
     }
 
     @Override
@@ -81,7 +87,7 @@ public class UnassignedTaskAdapter extends RecyclerView.Adapter<UnassignedTaskAd
 
     static class ViewHolder extends RecyclerView.ViewHolder {
         final LinearLayout llCard;
-        final TextView tvNew, tvTitle, tvPriority, tvSub;
+        final TextView tvNew, tvTitle, tvPriority, tvSub, tvEdit, tvDetail;
         final Button btnTake;
 
         ViewHolder(@NonNull View itemView) {
@@ -92,6 +98,8 @@ public class UnassignedTaskAdapter extends RecyclerView.Adapter<UnassignedTaskAd
             tvPriority = itemView.findViewById(R.id.tvPriority);
             tvSub = itemView.findViewById(R.id.tvSub);
             btnTake = itemView.findViewById(R.id.btnTake);
+            tvEdit = itemView.findViewById(R.id.tvEdit);
+            tvDetail = itemView.findViewById(R.id.tvDetail);
         }
     }
 }

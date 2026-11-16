@@ -28,6 +28,7 @@
         <activity android:name=".delay.DelayRequestActivity" />
         <activity android:name=".home.NoticeActivity" />
         <activity android:name=".home.ProjectSettingsActivity" />
+        <activity android:name=".role.WorkNoteActivity" />
 
         <!-- S-12 칸 추천 (이슬롬벡). 1차는 링크만 받으므로 text/plain 하나만 건다 — */* 를 넣지 않는다 (문서 스펙 7.4) -->
         <activity

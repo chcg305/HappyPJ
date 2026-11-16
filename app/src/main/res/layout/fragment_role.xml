@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- 역할 탭 (v2 「③ 역할」).  담당 : 아이게림
-     위: 프로젝트 이름 + 제목 + 세그 4개 / 아래: 고른 세그의 화면이 flRoleContent 에 들어간다 -->
+     위: 프로젝트 이름 + 제목 + 세그 3개(업무 · 역할 · 크레딧) / 아래: 고른 세그의 화면이 flRoleContent 에 들어간다 -->
 <LinearLayout
     xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
@@ -38,12 +38,58 @@
                 android:textColor="@color/sub" />
         </LinearLayout>
 
-        <TextView
-            style="@style/Text.ScreenTitle"
-            android:layout_width="wrap_content"
+        <!-- 제목 + 팀장에게만 보이는 [♚ 팀장 메뉴] 알약 (v1.6). 기다리는 수정 요청 수를 빨간 숫자로 붙인다 -->
+        <LinearLayout
+            android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="4dp"
-            android:text="@string/role_title" />
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <TextView
+                style="@style/Text.ScreenTitle"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:text="@string/role_title" />
+
+            <LinearLayout
+                android:id="@+id/llLeaderMenu"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:background="@drawable/bg_btn_tonal"
+                android:gravity="center_vertical"
+                android:orientation="horizontal"
+                android:paddingStart="14dp"
+                android:paddingTop="8dp"
+                android:paddingEnd="14dp"
+                android:paddingBottom="8dp"
+                android:visibility="gone">
+
+                <TextView
+                    style="@style/Text.Body"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="@string/leader_menu_button"
+                    android:textColor="@color/primary"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:id="@+id/tvLeaderBadge"
+                    style="@style/Text.Label"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="6dp"
+                    android:background="@drawable/bg_badge"
+                    android:gravity="center"
+                    android:minWidth="18dp"
+                    android:paddingStart="5dp"
+                    android:paddingEnd="5dp"
+                    android:textColor="@color/on_primary"
+                    android:textStyle="bold"
+                    android:visibility="gone" />
+            </LinearLayout>
+        </LinearLayout>
 
         <!-- 세그 — 고른 칸이 흰 알약으로 떠오른다 (bg_segment + bg_segment_item) -->
         <LinearLayout
@@ -67,30 +113,6 @@
                 android:text="@string/role_seg_split" />
 
             <TextView
-                android:id="@+id/tvSegWorkload"
-                style="@style/Text.Body"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:background="@drawable/bg_segment_item"
-                android:gravity="center"
-                android:paddingTop="8dp"
-                android:paddingBottom="8dp"
-                android:text="@string/role_seg_workload" />
-
-            <TextView
-                android:id="@+id/tvSegProgress"
-                style="@style/Text.Body"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:background="@drawable/bg_segment_item"
-                android:gravity="center"
-                android:paddingTop="8dp"
-                android:paddingBottom="8dp"
-                android:text="@string/role_seg_progress" />
-
-            <TextView
                 android:id="@+id/tvSegLeader"
                 style="@style/Text.Body"
                 android:layout_width="0dp"
@@ -101,6 +123,18 @@
                 android:paddingTop="8dp"
                 android:paddingBottom="8dp"
                 android:text="@string/role_seg_leader" />
+
+            <TextView
+                android:id="@+id/tvSegCredit"
+                style="@style/Text.Body"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:background="@drawable/bg_segment_item"
+                android:gravity="center"
+                android:paddingTop="8dp"
+                android:paddingBottom="8dp"
+                android:text="@string/role_seg_credit" />
         </LinearLayout>
     </LinearLayout>
 

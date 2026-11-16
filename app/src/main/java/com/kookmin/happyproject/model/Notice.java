@@ -7,7 +7,7 @@ import java.util.List;
 public class Notice {
     public String noticeId;
     public String teamId;    // 알림함은 여러 팀의 소식을 섞어 보여 주므로 필요하다 (v1.4)
-    public String type;      // "지연요청" | "회의확정" | "문서등록" | "팀장확정"
+    public String type;      // "지연요청" | "회의확정" | "문서등록" | "팀장확정" | "수정요청" | "수정승인" | "수정거절" | "담당해제" (v1.6)
     public String targetUid;
     public String senderUid; // 소식을 일으킨 사람. 알림함 아바타에 쓴다 (v1.4)
     public String refId;     // 관련 문서 ID. 지연요청이면 reqId — 알림함에서 그 자리 [괜찮아요]에 필요하다 (v1.4)

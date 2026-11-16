@@ -2,7 +2,7 @@
 <!-- 문서 탭(이슬롬벡) 글자. strings.xml 끝줄 충돌을 피하려고 모듈 파일로 나눴다 — 접두사 규칙(doc_)은 그대로 -->
 <resources>
     <string name="doc_fill_format">%1$d칸 중 %2$d칸 채웠어요</string>
-    <string name="doc_unplaced_format">미배치 %1$d · 길게 눌러 원하는 폴더로 옮겨요</string>
+    <string name="doc_unplaced_format">미배치 %1$d · 길게 눌러 고르거나 끌어서 폴더로 옮겨요</string>
     <string name="doc_plus">+</string>
     <string name="doc_new_badge">NEW</string>
     <string name="doc_filled_badge">제출</string>

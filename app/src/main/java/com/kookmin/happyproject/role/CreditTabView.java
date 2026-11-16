@@ -29,12 +29,21 @@ import java.util.Map;
  * 지분 = 끝낸("완료") 업무의 예상 시간 합계의 비율. 예상 시간이 0 이면 1시간으로 센다.
  * 도넛 그래프 안에 팀이 끝낸 업무 수와 시간을 적고, 사람마다 끝낸 건수와 시간을 아래에 적는다.
  * 순위표처럼 보이되 낙인이 되지 않게, 글은 사실만 적는다. 읽기만 한다.
+ *
+ * 사람 카드를 누르면 그 사람이 맡은 업무가 펼쳐진다 — 무엇을 가져갔고 그중 무엇이 끝났는지.
+ * 예전 업무량 세그에 있던 동작인데 합치면서 빠졌던 것을 되살렸다 (11/16).
  */
 class CreditTabView extends RoleTabView {
 
+    private static final int NARROW_DP = 360;
+
     private final TextView tvCenterBig, tvCenterSub, tvSummary, tvShareNote;
     private final DonutChartView donut;
-    private final LinearLayout llMembers;
+    private final LinearLayout llMembers, llLegend;
+    // 펼쳐 둔 사람. 다시 그려도(되돌아옴 · 새로 고침) 펼친 채로 둔다
+    private final java.util.Set<String> expanded = new java.util.HashSet<>();
+    private List<Row> lastRows = new ArrayList<>();
+    private int lastTotal, lastMax;
 
     CreditTabView(Fragment fragment, ViewGroup parent) {
         super(fragment, parent, R.layout.view_role_credit);
@@ -44,6 +53,16 @@ class CreditTabView extends RoleTabView {
         tvShareNote = root.findViewById(R.id.tvCreditShareNote);
         donut = root.findViewById(R.id.donutCredit);
         llMembers = root.findViewById(R.id.llCreditMembers);
+        llLegend = root.findViewById(R.id.llCreditLegend);
+        // 좁은 화면(360dp 미만)은 도넛 옆에 이름 쓸 자리가 없어 범례를 도넛 아래로 내린다
+        if (ctx().getResources().getConfiguration().screenWidthDp < NARROW_DP) {
+            ((LinearLayout) root.findViewById(R.id.llCreditShare)).setOrientation(LinearLayout.VERTICAL);
+            LinearLayout.LayoutParams lp = (LinearLayout.LayoutParams) llLegend.getLayoutParams();
+            lp.width = ViewGroup.LayoutParams.MATCH_PARENT;
+            lp.weight = 0;
+            lp.setMarginStart(0);
+            llLegend.setLayoutParams(lp);
+        }
     }
 
     @Override
@@ -78,6 +97,7 @@ class CreditTabView extends RoleTabView {
     private static class Row {
         final Member member;
         int hours, doneCount, ownedCount;   // hours: 끝낸 업무의 예상 시간 합계(0 이면 1로 센다)
+        final List<Task> tasks = new ArrayList<>();   // 이 사람이 맡은 업무 (펼쳤을 때 보인다)
 
         Row(Member m) { member = m; }
     }
@@ -97,6 +117,7 @@ class CreditTabView extends RoleTabView {
             Row r = byUid.get(owner);
             if (r == null) continue;               // 나간 사람의 업무는 센 곳이 없다
             r.ownedCount++;
+            r.tasks.add(t);
             if ("완료".equals(t.status)) {
                 r.doneCount++;
                 r.hours += Math.max(1, t.estHours);   // 예상 시간 0 도 1시간으로 센다
@@ -115,6 +136,13 @@ class CreditTabView extends RoleTabView {
         // 도넛 가운데: 팀이 끝낸 업무 수와 시간
         tvCenterBig.setText(ctx().getString(R.string.credit_center_count, teamDone));
         tvCenterSub.setText(ctx().getString(R.string.credit_center_hours, totalHours));
+        // 펼친 목록은 끝낸 것을 위로 — 크레딧은 끝낸 일을 보는 화면이다. 같은 상태끼리는 받은 순서 그대로
+        for (Row r : rows) {
+            List<Task> done = new ArrayList<>(), rest = new ArrayList<>();
+            for (Task t : r.tasks) ("완료".equals(t.status) ? done : rest).add(t);
+            r.tasks.clear(); r.tasks.addAll(done); r.tasks.addAll(rest);
+        }
+        lastRows = rows; lastTotal = totalHours; lastMax = max;
         renderShare(rows, totalHours);
         renderMembers(rows, totalHours, max);
     }
@@ -128,6 +156,18 @@ class CreditTabView extends RoleTabView {
             colors[i] = sliceColor(i);
         }
         donut.setData(values, colors);
+        // 도넛 오른쪽 범례 — 어느 색이 누구인지 아래 목록까지 내려가지 않고 알 수 있게 (11/16 스프린트 리뷰)
+        llLegend.removeAllViews();
+        LayoutInflater inf = LayoutInflater.from(ctx());
+        for (int i = 0; i < rows.size(); i++) {
+            Row r = rows.get(i);
+            View v = inf.inflate(R.layout.item_credit_legend, llLegend, false);
+            v.findViewById(R.id.vLegendDot).setBackground(dotOf(colors[i]));
+            ((TextView) v.findViewById(R.id.tvLegendName)).setText(nameOf(r.member));
+            int pct = totalHours == 0 ? 0 : Math.round(100f * r.hours / totalHours);
+            ((TextView) v.findViewById(R.id.tvLegendPct)).setText(ctx().getString(R.string.credit_legend_pct, pct));
+            llLegend.addView(v);
+        }
         tvShareNote.setText(totalHours <= 0 ? ctx().getString(R.string.credit_share_empty) : "");
         tvShareNote.setVisibility(totalHours <= 0 ? View.VISIBLE : View.GONE);
     }
@@ -138,10 +178,7 @@ class CreditTabView extends RoleTabView {
         for (int i = 0; i < rows.size(); i++) {
             Row r = rows.get(i);
             View v = inf.inflate(R.layout.item_credit_member, llMembers, false);
-            android.graphics.drawable.GradientDrawable dot = new android.graphics.drawable.GradientDrawable();
-            dot.setShape(android.graphics.drawable.GradientDrawable.OVAL);
-            dot.setColor(sliceColor(i));
-            v.findViewById(R.id.vCreditDot).setBackground(dot);
+            v.findViewById(R.id.vCreditDot).setBackground(dotOf(sliceColor(i)));
             Ui.bindAvatar((TextView) v.findViewById(R.id.tvCreditAvatar), r.member);
             ((TextView) v.findViewById(R.id.tvCreditName)).setText(markMe(r.member, nameOf(r.member)));
             // 가장 많이 끝낸 사람에게만 붙인다. 아직 아무도 없으면(0) 붙이지 않는다
@@ -155,8 +192,83 @@ class CreditTabView extends RoleTabView {
             } else {
                 sub.setText(ctx().getString(R.string.credit_sub, r.doneCount, r.hours, r.ownedCount));
             }
+            bindTasks(v, r);
             llMembers.addView(v);
         }
+    }
+
+    // 카드를 누르면 맡은 업무가 펼쳐지고 다시 누르면 접힌다. 맡은 업무가 없는 사람은 펼칠 것이 없어 누를 수 없다
+    private void bindTasks(View card, Row r) {
+        TextView chevron = card.findViewById(R.id.tvCreditChevron);
+        LinearLayout llTasks = card.findViewById(R.id.llCreditTasks);
+        String uid = r.member.uid == null ? "" : r.member.uid;
+        boolean can = !r.tasks.isEmpty();
+        boolean open = can && expanded.contains(uid);
+        chevron.setVisibility(can ? View.VISIBLE : View.GONE);
+        chevron.setText(open ? R.string.role_chevron_up : R.string.role_chevron_down);
+        // 화면 읽기 프로그램은 ▾ 를 뜻 없이 읽는다. 누르면 무슨 일이 일어나는지 말로 알려 준다
+        chevron.setContentDescription(ctx().getString(open ? R.string.credit_tasks_collapse : R.string.credit_tasks_expand));
+        llTasks.removeAllViews();
+        llTasks.setVisibility(open ? View.VISIBLE : View.GONE);
+        if (open) for (Task t : r.tasks) llTasks.addView(taskRow(llTasks, t));
+        bindChart(card, r, open);
+        if (!can) { card.setOnClickListener(null); card.setClickable(false); return; }
+        card.setOnClickListener(x -> {
+            if (!expanded.remove(uid)) expanded.add(uid);
+            renderMembers(lastRows, lastTotal, lastMax);
+        });
+    }
+
+    // 한 줄: 상태 태그 · 업무 이름 · 예상 시간. 끝낸 업무는 초록 태그라 한눈에 갈린다
+    private View taskRow(ViewGroup parent, Task t) {
+        View row = LayoutInflater.from(ctx()).inflate(R.layout.item_credit_task, parent, false);
+        boolean done = "완료".equals(t.status);
+        boolean doing = "진행".equals(t.status);
+        TextView tag = row.findViewById(R.id.tvCreditTaskStatus);
+        // 상태 값("완료" · "진행" · "대기")은 계약이 정한 글자라 그대로 보인다. 비어 있는 옛 업무만 대기로 적는다
+        tag.setText(t.status == null || t.status.isEmpty() ? ctx().getString(R.string.credit_status_waiting) : t.status);
+        tag.setBackgroundResource(done ? R.drawable.bg_tag_done : doing ? R.drawable.bg_tag_primary : R.drawable.bg_tag_muted);
+        tag.setTextColor(ContextCompat.getColor(ctx(), done ? R.color.done : doing ? R.color.primary : R.color.sub));
+        TextView title = row.findViewById(R.id.tvCreditTaskTitle);
+        title.setText(t.title == null ? "" : t.title);
+        title.setTextColor(ContextCompat.getColor(ctx(), done ? R.color.sub : R.color.ink));
+        ((TextView) row.findViewById(R.id.tvCreditTaskHours)).setText(ctx().getString(R.string.role_hours, t.estHours));
+        return row;
+    }
+
+    // 펼친 업무 목록 밑의 막대 — 맡은 업무가 완료 · 진행 · 대기로 얼마씩 나뉘는지 건수 비율로 보인다 (11/16 스프린트 리뷰)
+    private void bindChart(View card, Row r, boolean open) {
+        View box = card.findViewById(R.id.llCreditChart);
+        box.setVisibility(open ? View.VISIBLE : View.GONE);
+        if (!open) return;
+        int done = 0, doing = 0;
+        for (Task t : r.tasks) {
+            if ("완료".equals(t.status)) done++;
+            else if ("진행".equals(t.status)) doing++;
+        }
+        int waiting = r.tasks.size() - done - doing;   // 상태가 비어 있는 옛 업무도 대기로 센다
+        LinearLayout bar = card.findViewById(R.id.llCreditBar);
+        bar.removeAllViews();
+        addSegment(bar, done, R.color.done);
+        addSegment(bar, doing, R.color.primary);
+        addSegment(bar, waiting, R.color.border);
+        // 막대는 색으로만 말하므로 같은 숫자를 글로도 적는다 (화면 읽기 프로그램은 이 글을 읽는다)
+        ((TextView) card.findViewById(R.id.tvCreditChartNote))
+                .setText(ctx().getString(R.string.credit_chart_note, done, doing, waiting));
+    }
+
+    private void addSegment(LinearLayout bar, int count, int colorRes) {
+        if (count <= 0) return;
+        View seg = new View(ctx());
+        seg.setBackgroundColor(ContextCompat.getColor(ctx(), colorRes));
+        bar.addView(seg, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, count));
+    }
+
+    private static android.graphics.drawable.GradientDrawable dotOf(int color) {
+        android.graphics.drawable.GradientDrawable dot = new android.graphics.drawable.GradientDrawable();
+        dot.setShape(android.graphics.drawable.GradientDrawable.OVAL);
+        dot.setColor(color);
+        return dot;
     }
 
     private static String nameOf(Member m) {

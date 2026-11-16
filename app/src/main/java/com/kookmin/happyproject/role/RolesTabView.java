@@ -27,7 +27,7 @@ import java.util.List;
 /**
  * 할당 탭 역할 섹션 (S-05 v1.5 — 팀장 투표 대신).  담당 : 아이게림
  * 팀원마다 한 줄 역할과 [자세히]. 내 것만 고칠 수 있다 — 팀장도 남의 역할은 못 고친다.
- * 프로젝트를 만든 사람이 임시 팀장이고, 팀장은 [팀장 넘기기]로 다른 팀원에게 넘긴다.
+ * 프로젝트를 만든 사람이 임시 팀장이고, 팀장은 팀장 메뉴의 [팀장 넘기기]로 다른 팀원에게 넘긴다.
  * 팀장만 맨 위로 올리고 나머지는 팀원 순서 그대로 둔다 (순위를 매기지 않는다).
  */
 class RolesTabView extends RoleTabView {
@@ -119,12 +119,9 @@ class RolesTabView extends RoleTabView {
         }
         btnDetail.setOnClickListener(v -> openDetail(m, isMe || iAmLeader, isMe ? etSummary.getText().toString() : summary));
 
-        // 팀장은 다른 사람 줄에서 [팀장 넘기기]. 팀장이 없는 팀(예전에 만든 팀 · 팀장이 나간 팀)은 내 줄에 [팀장 맡기]
-        if (iAmLeader && !isMe) {
-            btnLeader.setVisibility(View.VISIBLE);
-            btnLeader.setText(R.string.role_btn_pass);
-            btnLeader.setOnClickListener(v -> askPass(m));
-        } else if (!hasLeader && isMe) {
+        // [팀장 넘기기]는 팀장 메뉴에만 둔다 — 줄마다 있으면 잘못 누르기 쉽다 (11/16 스프린트 리뷰).
+        // 팀장이 없는 팀(예전에 만든 팀 · 팀장이 나간 팀)은 팀장 메뉴를 열 사람이 없으므로 내 줄에 [팀장 맡기]를 남긴다
+        if (!hasLeader && isMe) {
             btnLeader.setVisibility(View.VISIBLE);
             btnLeader.setText(R.string.role_btn_take_leader);
             btnLeader.setOnClickListener(v -> askTake(m));
@@ -199,16 +196,6 @@ class RolesTabView extends RoleTabView {
                 render();
             }
         });
-    }
-
-    private void askPass(Member to) {
-        String name = nz(to.name);
-        new AlertDialog.Builder(ctx())
-                .setTitle(ctx().getString(R.string.role_pass_title, name))
-                .setMessage(ctx().getString(R.string.role_pass_message, name))
-                .setPositiveButton(R.string.role_btn_pass_confirm, (d, w) -> makeLeader(to.uid))
-                .setNegativeButton(R.string.role_btn_cancel, null)
-                .show();
     }
 
     private void askTake(Member me) {

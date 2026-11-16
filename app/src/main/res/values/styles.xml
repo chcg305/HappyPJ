@@ -52,7 +52,7 @@
     </style>
     <style name="Button.Primary">
         <item name="android:background">@drawable/bg_btn_primary</item>
-        <item name="android:textColor">@color/on_primary</item>
+        <item name="android:textColor">@color/on_primary_button</item>
     </style>
     <!-- 화면 맨 아래 고정 전체 폭 버튼 (목업 "저장하기" · "만들기"). 카드 안에서는 쓰지 않는다 -->
     <style name="Button.Primary.Large">

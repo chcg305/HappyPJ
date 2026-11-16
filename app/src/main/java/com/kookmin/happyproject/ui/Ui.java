@@ -70,7 +70,7 @@ public final class Ui {
         t.setGravity(Gravity.CENTER);
         t.setTextSize(TypedValue.COMPLEX_UNIT_SP, sizeDp * 0.4f);
         t.setTypeface(null, Typeface.BOLD);
-        t.setTextColor(ContextCompat.getColor(c, R.color.on_primary));
+        t.setTextColor(ContextCompat.getColor(c, R.color.on_avatar));
         paintAvatar(t, color);
         return t;
     }

@@ -57,6 +57,20 @@
     <string name="notice_ago_yesterday">어제</string>
     <string name="notice_ago_days">%1$d일 전</string>
     <string name="notice_bell_desc">알림</string>
+    <string name="notice_badge_many">9+</string>
+    <string name="notice_bell_desc_unread">알림, 안 읽은 소식 %1$d개</string>
+    <!-- 앱 설정 시트 (톱니). 프로젝트 설정(settings_*)과 다르다 -->
+    <string name="app_settings_desc">설정</string>
+    <string name="app_settings_title">설정</string>
+    <string name="app_settings_mode">화면 모드</string>
+    <string name="app_settings_mode_light">밝게</string>
+    <string name="app_settings_mode_dark">어둡게</string>
+    <string name="app_settings_mode_system">시스템 따름</string>
+    <string name="app_settings_mode_selected">%1$s, 선택됨</string>
+    <string name="app_settings_account">내 계정</string>
+    <string name="app_settings_email_unknown">이메일을 불러오지 못했어요</string>
+    <string name="app_settings_logout">로그아웃</string>
+    <string name="app_settings_logout_confirm">로그아웃할까요?</string>
     <string name="settings_title">프로젝트 설정</string>
     <string name="settings_section_info">기본 정보</string>
     <string name="settings_info_due">%1$s · %2$s</string>

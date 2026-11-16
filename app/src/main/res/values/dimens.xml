@@ -8,6 +8,7 @@
     <dimen name="bottom_nav_height">80dp</dimen>
     <dimen name="avatar_size">36dp</dimen>
     <dimen name="button_height">48dp</dimen>
+    <dimen name="icon_size">24dp</dimen>   <!-- 제목 줄의 설정 · 알림 아이콘 -->
     <dimen name="gap_inline">12dp</dimen>   <!-- 한 줄 안에서 버튼과 글 사이 -->
     <!-- 화면 맨 아래 고정하는 전체 폭 버튼만 (로그인 · 팀 만들기 · 회의 확정). 카드 안 버튼은 button_height (UI 규격 결정 ③) -->
     <dimen name="button_height_large">56dp</dimen>

@@ -138,9 +138,9 @@ public class TimeGridAdapter extends RecyclerView.Adapter<TimeGridAdapter.ViewHo
         holder.tvCount.setVisibility(numbered ? View.VISIBLE : View.GONE);
         if (numbered) {
             holder.tvCount.setText(String.valueOf(count));
-            // 진한 칸 위에는 흰 글자, 연한 칸 위에는 primary 글자
+            // 진한 칸 위에는 on_primary 글자, 연한 칸 위에는 primary 글자 (어두운 화면에서는 ink — grid_count_faint 토큰)
             holder.tvCount.setTextColor(ContextCompat.getColor(c,
-                    count * 2 >= memberCount ? R.color.on_primary : R.color.primary));
+                    count * 2 >= memberCount ? R.color.on_primary : R.color.grid_count_faint));
         }
         holder.itemView.setContentDescription(key);
         holder.itemView.setClickable(editable);

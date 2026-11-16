@@ -4,6 +4,13 @@
     <color name="primary_dark">#2F3BC2</color>
     <color name="primary_tint">#F0F2FF</color>
     <color name="on_primary">#FFFFFF</color>
+    <!-- 아바타 글자 — 아바타 바탕은 저장소에서 온 사람 색이라 밝은/어두운 화면에서 같다. 그래서 글자도 늘 흰색이다.
+         on_primary 는 어두운 화면에서 어두운 색으로 뒤집히므로 아바타에는 쓰지 않는다 (11/16 다크 모드) -->
+    <color name="on_avatar">#FFFFFF</color>
+
+    <!-- 회의 시간 격자에서 연하게 칠한 칸(절반 미만이 고른 칸) 위의 사람 수 글자. 밝은 화면에서는 primary 그대로다.
+         어두운 화면에서는 반투명 primary 바탕과 primary 글자가 붙어 안 읽혀서 ink 로 바꾼다 (11/16 다크 모드) -->
+    <color name="grid_count_faint">#4B5CF2</color>
 
     <color name="ink">#191B1F</color>
     <color name="sub">#5F6570</color>

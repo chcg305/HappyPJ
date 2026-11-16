@@ -97,6 +97,13 @@ public class FirestoreRepo {
         return currentUid;
     }
 
+    /** 로그인한 계정의 이메일. 설정 시트의 "내 계정"에 보인다. 로그인 안 했거나 모르면 "" (11/16) */
+    public String currentEmail() {
+        if (real != null) return real.email();
+        User me = users.get(currentUid);
+        return me == null || me.email == null ? "" : me.email;
+    }
+
     public void signUp(String name, String email, String password, RepoCallback<User> cb) {
         String key = email.trim().toLowerCase();
         if (real != null) {

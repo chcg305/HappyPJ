@@ -15,7 +15,7 @@
             android:background="@drawable/dot_primary" />
         <TextView android:id="@+id/tvAvatar"
             android:layout_width="@dimen/avatar_size" android:layout_height="@dimen/avatar_size"
-            android:gravity="center" android:textColor="@color/on_primary"
+            android:gravity="center" android:textColor="@color/on_avatar"
             android:textSize="@dimen/text_body" android:textStyle="bold" />
         <View android:id="@+id/vTypeDot"
             android:layout_width="@dimen/avatar_size" android:layout_height="@dimen/avatar_size"

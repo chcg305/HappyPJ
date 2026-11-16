@@ -38,7 +38,8 @@
                 android:textColor="@color/sub" />
         </LinearLayout>
 
-        <!-- 제목 + 팀장에게만 보이는 [♚ 팀장 메뉴] 알약 (v1.6). 기다리는 수정 요청 수를 빨간 숫자로 붙인다 -->
+        <!-- 제목 + 팀장에게만 보이는 [♚ 팀장 메뉴] 알약 (v1.6). 기다리는 수정 요청 수를 빨간 숫자로 붙인다.
+             그 오른쪽에 모든 팀원에게 보이는 설정 · 알림이 온다 -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
@@ -89,6 +90,9 @@
                     android:textStyle="bold"
                     android:visibility="gone" />
             </LinearLayout>
+
+            <!-- 팀장 메뉴 → 설정 → 알림 순서 (11/16 확정). 누름은 몸통이 묶는다 -->
+            <include layout="@layout/view_top_actions" />
         </LinearLayout>
 
         <!-- 세그 — 고른 칸이 흰 알약으로 떠오른다 (bg_segment + bg_segment_item) -->

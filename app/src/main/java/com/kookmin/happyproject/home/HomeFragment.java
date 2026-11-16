@@ -14,8 +14,6 @@ import android.widget.FrameLayout;
 import android.widget.TextView;
 import android.widget.Toast;
 
-import androidx.activity.result.ActivityResultLauncher;
-import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.appcompat.app.AlertDialog;
@@ -30,8 +28,6 @@ import com.kookmin.happyproject.data.CurrentProject;
 import com.kookmin.happyproject.data.FirestoreRepo;
 import com.kookmin.happyproject.data.RepoCallback;
 import com.kookmin.happyproject.delay.DelayRequestActivity;
-import com.google.android.material.bottomnavigation.BottomNavigationView;
-import com.kookmin.happyproject.model.Notice;
 import com.kookmin.happyproject.model.Task;
 import com.kookmin.happyproject.model.Team;
 import com.kookmin.happyproject.ui.Ui;
@@ -40,7 +36,10 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Consumer;
 
-/** S-04 내 프로젝트 목록. 화면을 떠난 뒤 오는 응답은 세대 번호로 버린다 (F-01, F-02). */
+/**
+ * S-04 내 프로젝트 목록. 화면을 떠난 뒤 오는 응답은 세대 번호로 버린다 (F-01, F-02).
+ * 오른쪽 위 종(F-23, F-38)은 다섯 탭이 함께 쓰게 되어 몸통의 TopActions 가 맡는다 (11/16).
+ */
 public class HomeFragment extends Fragment {
     private int generation;
     private View progress, empty, error, content, guide;
@@ -51,17 +50,6 @@ public class HomeFragment extends Fragment {
     private TextView doneToggle;
     private boolean doneExpanded;
     private AlertDialog tasksDialog;
-    private TextView bellBadge;
-
-    // [대화로] 로 돌아오면 그 팀이 이미 "보는 중"이므로 대화 탭만 연다 (F-38)
-    private final ActivityResultLauncher<Intent> noticeLauncher = registerForActivityResult(
-            new ActivityResultContracts.StartActivityForResult(), result -> {
-                Intent data = result.getData();
-                if (data == null || !data.getBooleanExtra(NoticeActivity.RESULT_OPEN_CHAT, false)) return;
-                BottomNavigationView nav = requireActivity().findViewById(R.id.bottomNav);
-                if (nav != null) nav.setSelectedItemId(R.id.nav_chat);
-            });
-
     @Nullable @Override
     public View onCreateView(@NonNull LayoutInflater inflater, @Nullable ViewGroup container,
                              @Nullable Bundle savedInstanceState) {
@@ -82,9 +70,6 @@ public class HomeFragment extends Fragment {
         doneList.setLayoutManager(new LinearLayoutManager(requireContext()));
         doneToggle = view.findViewById(R.id.tvDoneToggle);
         doneToggle.setOnClickListener(v -> { doneExpanded = !doneExpanded; refreshDoneVisibility(); });
-        bellBadge = view.findViewById(R.id.tvBellBadge);
-        view.findViewById(R.id.flBell).setOnClickListener(v ->
-                noticeLauncher.launch(new Intent(requireContext(), NoticeActivity.class)));
         view.findViewById(R.id.btnRetryHome).setOnClickListener(v -> loadAll());
         view.findViewById(R.id.btnCreateProject).setOnClickListener(v ->
                 startActivity(new Intent(requireContext(), TeamCreateActivity.class)));
@@ -111,7 +96,7 @@ public class HomeFragment extends Fragment {
         doneList = null;
         doneToggle = null;
         progress = empty = error = content = guide = null;
-        errorText = count = bellBadge = null;
+        errorText = count = null;
         projects = null;
         super.onDestroyView();
     }
@@ -126,8 +111,6 @@ public class HomeFragment extends Fragment {
         FirestoreRepo.get().loadMyTeams(new RepoCallback<List<Team>>() {
             @Override public void onResult(List<Team> teams) {
                 if (!alive(gen)) return;
-                // 내 팀 목록을 읽은 뒤에야 저장소가 내 teamIds 를 알아 소식을 모을 수 있다
-                loadBadge(gen);
                 List<ProjectCardAdapter.Card> cards = new ArrayList<>();
                 for (Team team : teams) cards.add(new ProjectCardAdapter.Card(team));
                 if (cards.isEmpty()) { bind(cards, teams); return; }
@@ -146,23 +129,6 @@ public class HomeFragment extends Fragment {
                 }
             }
             @Override public void onError(Exception e) { fail(gen, e); }
-        });
-    }
-
-    /** F-23: 안 읽은 소식 수를 종 배지에 보여 준다. 실패해도 카드 목록을 막지 않으려고 조용히 둔다 */
-    private void loadBadge(int gen) {
-        FirestoreRepo.get().loadMyNotices(new RepoCallback<List<Notice>>() {
-            @Override public void onResult(List<Notice> notices) {
-                if (!alive(gen) || bellBadge == null) return;
-                String uid = FirestoreRepo.get().currentUid();
-                int unread = 0;
-                for (Notice n : notices) {
-                    if (!n.readBy.contains(uid) && HomePrefs.noticeOn(requireContext(), n.teamId)) unread++;
-                }
-                bellBadge.setVisibility(unread > 0 ? View.VISIBLE : View.GONE);
-                bellBadge.setText(unread > 9 ? "9+" : String.valueOf(unread));
-            }
-            @Override public void onError(Exception e) { }
         });
     }
 

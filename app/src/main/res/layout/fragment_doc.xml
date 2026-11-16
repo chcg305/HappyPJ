@@ -38,12 +38,22 @@
                 android:textColor="@color/sub" />
         </LinearLayout>
 
-        <TextView
-            style="@style/Text.ScreenTitle"
-            android:layout_width="wrap_content"
+        <!-- 제목 + 오른쪽 위 설정 · 알림 (view_top_actions, 누름은 몸통이 묶는다) -->
+        <LinearLayout
+            android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="6dp"
-            android:text="@string/doc_title" />
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <TextView
+                style="@style/Text.ScreenTitle"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:text="@string/doc_title" />
+
+            <include layout="@layout/view_top_actions" />
+        </LinearLayout>
 
         <TextView
             android:id="@+id/tvFill"

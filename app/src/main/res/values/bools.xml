@@ -1,0 +1,4 @@
+<resources>
+    <!-- 시스템 바(상태 바 · 내비게이션 바) 아이콘을 어둡게 그릴지. 밝은 화면에서는 어둡게, 어두운 화면(values-night)에서는 밝게 -->
+    <bool name="light_system_bars">true</bool>
+</resources>

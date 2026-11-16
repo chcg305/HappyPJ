@@ -69,6 +69,12 @@ final class RealBackend {
         return u == null ? "" : u.getUid();
     }
 
+    /** 인증에 남아 있는 값이라 users 문서를 읽기 전에도 바로 안다 */
+    String email() {
+        FirebaseUser u = auth.getCurrentUser();
+        return u == null || u.getEmail() == null ? "" : u.getEmail();
+    }
+
     // ───────────────────────── 계정 ─────────────────────────
 
     void signUp(String name, String email, String password, RepoCallback<User> cb) {

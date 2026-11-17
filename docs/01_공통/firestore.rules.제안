@@ -11,6 +11,21 @@
 //   방 이름 중복, Dropbox 파일 삭제, 새 경로의 자동 발견은 해결하지 않는다.
 // - 입력 필드 전체의 타입/길이/상태 전이 검증은 별도 보완 대상이다. 승인된 난이도 위조는 막는다.
 //
+// 근거 (퍼플렉시티, Firebase 공식 문서, 2026-11-17 조사)
+// - 삭제: 상위 문서를 지워도 하위 컬렉션은 남는다. 클라이언트에서는 하위 문서를 읽어 작은 배치로 반복 삭제한 뒤
+//   상위 문서를 지운다(지금 RealBackend 방식과 같다). 읽기·삭제 비용이 들고 도중에 앱이 꺼지면 일부만 지워진다.
+//   공식 권장은 Callable Function 이지만 Cloud Functions 는 무료 요금제에서 못 쓴다.
+//   https://firebase.google.com/docs/firestore/manage-data/delete-data
+// - 방 5개: 규칙은 컬렉션 문서 수를 셀 수 없다. 상위 문서의 개수 필드를 같은 트랜잭션에서 함께 바꾸고
+//   규칙에서 getAfter() 로 "이전 값 + 1, 5 이하"를 검증하는 방식이 대안이다. 지금 코드의 chatMeta/rooms.activeRoomIds
+//   가 이 개수 문서 역할이므로, 규칙에서 방 생성 · 삭제와 activeRoomIds 증감을 getAfter() 로 함께 묶으면 된다.
+//   https://firebase.google.com/docs/firestore/manage-data/transactions
+// - 초대 코드: 팀원만 읽기와 함께 쓰려면 inviteCodes/{code} { teamId, expiresAt } 를 따로 두고, list 는 막고 get 만 허용,
+//   가입 때 본인 uid 의 members 문서만 만들 수 있게 하고 get(/inviteCodes/$(code)) 로 teamId · 만료를 검증한다.
+//   지금 findTeamByCode 는 teams 를 inviteCode 로 검색하므로 이 구조로 바꾸는 것이 위 2번 결정의 권장안이다.
+//   규칙의 get()/exists() 는 요청당 10회(배치 20회) 한도가 있고 호출마다 읽기 비용이 든다.
+//   https://firebase.google.com/docs/firestore/security/rules-structure
+//
 // 적용 전 반드시 결정/수정할 것:
 // 1. RealBackend.deleteTeam은 아직 팀 삭제 표시를 쓰지 않는다. 이 제안은 팀의 deletingAt
 //    (timestamp, 없거나 null이면 정상)을 먼저 팀장 트랜잭션으로 기록한 뒤 정리한다고 가정한다.

@@ -147,14 +147,33 @@ final class RealBackend {
 
     // ───────────────────────── 팀 ─────────────────────────
 
+    /** 팀을 만들기 전에 한도를 서버 값으로 확인한다 (data/Limits). 이름이 너무 길어도 막는다 */
+    void checkCanCreate(String name, RepoCallback<Void> cb) {
+        Limits lim = Limits.of(null);
+        if (name.trim().length() > lim.maxNameChars) { cb.onError(new RepoException(R.string.err_limit_text)); return; }
+        String uid = uid();
+        if (uid.isEmpty()) { cb.onError(new RepoException(R.string.err_need_login)); return; }
+        db.collection("users").document(uid).get().addOnSuccessListener(doc -> {
+            User u = doc.toObject(User.class);
+            int joined = u == null || u.teamIds == null ? 0 : u.teamIds.size();
+            int created = u == null ? 0 : u.createdCount;
+            if (joined >= lim.maxJoined) cb.onError(new RepoException(R.string.err_limit_joined));
+            else if (created >= lim.maxCreated) cb.onError(new RepoException(R.string.err_limit_created));
+            else cb.onResult(null);
+        }).addOnFailureListener(e -> cb.onError(asRepo(e)));
+    }
+
     /** 가짜 쪽에서 팀 틀(box)을 만들어 준 것을 Firestore에 쓴다. 팀 · 팀원 · 내 teamIds를 한 묶음(batch)으로 쓴다 (마스터 8.4) */
     void saveNewTeam(FirestoreRepo.TeamBox box, User me, RepoCallback<Team> cb) {
         Team team = box.team;
         Member m = box.members.get(me.uid);
+        team.plan = Limits.FREE_PLAN;
+        team.memberCount = 1;
         WriteBatch b = db.batch();
         b.set(db.collection("teams").document(team.teamId), team);
         b.set(db.collection("teams").document(team.teamId).collection("members").document(me.uid), m);
-        b.update(db.collection("users").document(me.uid), "teamIds", FieldValue.arrayUnion(team.teamId));
+        b.update(db.collection("users").document(me.uid), "teamIds", FieldValue.arrayUnion(team.teamId),
+                "createdCount", FieldValue.increment(1));
         // 템플릿 업무 · 제출 칸도 같은 묶음에 넣는다. 팀만 생기고 업무가 없는 어긋남을 막는다
         for (Task t : box.tasks.values()) b.set(tasks(team.teamId).document(t.taskId), t);
         for (Slot sl : box.slots.values()) b.set(slots(team.teamId).document(sl.slotId), sl);
@@ -187,6 +206,32 @@ final class RealBackend {
                 db.collection("teams").document(team.teamId).collection("members").document(me.uid);
         memberRef.get().addOnSuccessListener(existing -> {
             if (existing.exists()) { cb.onResult(team); return; }   // 이미 팀원이면 역할을 덮어쓰지 않는다
+            checkCanJoin(team, me.uid, new RepoCallback<Void>() {
+                @Override public void onResult(Void ok) { writeJoin(team, me, memberRef, cb); }
+                @Override public void onError(Exception e) { cb.onError(e); }
+            });
+        }).addOnFailureListener(e -> cb.onError(asRepo(e)));
+    }
+
+    /** 내가 참여한 프로젝트 수와 이 프로젝트의 인원을 서버 값으로 확인한다 (data/Limits) */
+    private void checkCanJoin(Team team, String uid, RepoCallback<Void> cb) {
+        Limits lim = Limits.of(team.plan);
+        db.collection("users").document(uid).get().addOnSuccessListener(doc -> {
+            User u = doc.toObject(User.class);
+            int joined = u == null || u.teamIds == null ? 0 : u.teamIds.size();
+            if (joined >= lim.maxJoined) { cb.onError(new RepoException(R.string.err_limit_joined)); return; }
+            // memberCount 가 없는 옛 팀이 있어서, 한 번만 members 를 직접 센다 (최대 한도만큼만 읽는다)
+            db.collection("teams").document(team.teamId).collection("members").limit(lim.maxMembers).get()
+                    .addOnSuccessListener(snap -> {
+                        if (snap.size() >= lim.maxMembers) cb.onError(new RepoException(R.string.err_limit_members));
+                        else cb.onResult(null);
+                    })
+                    .addOnFailureListener(e -> cb.onError(asRepo(e)));
+        }).addOnFailureListener(e -> cb.onError(asRepo(e)));
+    }
+
+    private void writeJoin(Team team, User me, DocumentReference memberRef, RepoCallback<Team> cb) {
+        {
             Member m = new Member();
             m.uid = me.uid;
             m.role = "팀원";
@@ -198,6 +243,7 @@ final class RealBackend {
             WriteBatch b = db.batch();
             b.set(memberRef, m);
             b.update(db.collection("users").document(me.uid), "teamIds", FieldValue.arrayUnion(team.teamId));
+            b.update(db.collection("teams").document(team.teamId), "memberCount", FieldValue.increment(1));
             b.commit()
                     .addOnSuccessListener(v -> {
                         FirestoreRepo.TeamBox box = repo.teams.get(team.teamId);
@@ -205,7 +251,7 @@ final class RealBackend {
                         cb.onResult(team);
                     })
                     .addOnFailureListener(e -> cb.onError(asRepo(e)));
-        }).addOnFailureListener(e -> cb.onError(asRepo(e)));
+        }
     }
 
     void loadMyTeams(RepoCallback<List<Team>> cb) {
@@ -308,6 +354,7 @@ final class RealBackend {
         WriteBatch b = db.batch();
         b.delete(db.collection("teams").document(teamId).collection("members").document(uid));
         b.update(db.collection("users").document(uid), "teamIds", FieldValue.arrayRemove(teamId));
+        b.update(db.collection("teams").document(teamId), "memberCount", FieldValue.increment(-1));
         if (wasLeader) b.update(db.collection("teams").document(teamId), "leaderUid", "");
         b.commit()
                 .addOnSuccessListener(v -> cb.onResult(null))
@@ -511,7 +558,15 @@ final class RealBackend {
 
     /** 업무와 "미배치" 빈 칸을 한 묶음으로 만든다 — 만들기와 제출이 한 흐름이다 (v1.3) */
     void createTask(String teamId, Task task, String uid, RepoCallback<Task> cb) {
+        Limits lim = Limits.of(repo.teams.get(teamId) == null ? null : repo.teams.get(teamId).team.plan);
+        if ((task.title != null && task.title.length() > lim.maxTitleChars)
+                || (task.detail != null && task.detail.length() > lim.maxDetailChars)) {
+            cb.onError(new RepoException(R.string.err_limit_text));
+            return;
+        }
         slots(teamId).get().addOnSuccessListener(snap -> {
+            // 업무마다 칸이 하나씩 생기므로 칸 수로 업무 수를 가늠한다 (읽기를 더 쓰지 않으려고)
+            if (snap.size() >= lim.maxTasks) { cb.onError(new RepoException(R.string.err_limit_tasks)); return; }
             int unplaced = 0;
             for (DocumentSnapshot d : snap.getDocuments()) {
                 String phase = d.getString("phase");
@@ -1379,23 +1434,36 @@ final class RealBackend {
         return out;
     }
 
+    /** 최근 것부터 받은 목록을 화면이 쓰는 오래된 것부터 순서로 뒤집는다 */
+    private static List<Message> oldestFirst(List<Message> newestFirst) {
+        List<Message> out = new ArrayList<>(newestFirst);
+        Collections.reverse(out);
+        return out;
+    }
+
     void loadMessages(String teamId, RepoCallback<List<Message>> cb) {
-        messages(teamId).orderBy("createdAt", Query.Direction.ASCENDING).get()
-                .addOnSuccessListener(snap -> cb.onResult(toMessages(snap)))
+        messages(teamId).orderBy("createdAt", Query.Direction.DESCENDING).limit(Limits.of(null).chatWindow).get()
+                .addOnSuccessListener(snap -> cb.onResult(oldestFirst(toMessages(snap))))
                 .addOnFailureListener(e -> cb.onError(asRepo(e)));
     }
 
     /** 다른 사람이 보내면 바로 내 화면에 나타나도록 스냅샷 리스너를 건다 */
     Subscription listenMessages(String teamId, RepoCallback<List<Message>> cb) {
-        ListenerRegistration reg = messages(teamId).orderBy("createdAt", Query.Direction.ASCENDING)
+        // 최근 메시지만 구독한다. 대화가 길어져도 열 때마다 전부 읽지 않게 하려는 것이다 (data/Limits)
+        ListenerRegistration reg = messages(teamId).orderBy("createdAt", Query.Direction.DESCENDING)
+                .limit(Limits.of(null).chatWindow)
                 .addSnapshotListener((snap, e) -> {
                     if (e != null) { cb.onError(asRepo(e)); return; }
-                    if (snap != null) cb.onResult(toMessages(snap));
+                    if (snap != null) cb.onResult(oldestFirst(toMessages(snap)));
                 });
         return reg::remove;
     }
 
     void sendMessage(String teamId, String senderUid, String body, RepoCallback<Message> cb) {
+        if (body != null && body.length() > Limits.of(null).maxChatChars) {
+            cb.onError(new RepoException(R.string.err_limit_text));
+            return;
+        }
         Message m = new Message();
         m.msgId = messages(teamId).document().getId();
         m.senderUid = senderUid;

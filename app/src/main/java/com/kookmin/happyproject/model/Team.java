@@ -11,6 +11,8 @@ public class Team {
     public String inviteCode;
     public Timestamp dueDate;
     public String template;
+    public String plan;              // 한도 표를 고르는 값. 없으면 free (data/Limits)
+    public int memberCount;          // 인원 한도 확인용. 없는 옛 팀은 0 이라 members 를 직접 센다
     public List<String> phases;      // 단계 목록의 정본. 팀이 새 단계를 더할 수 있다 (v1.3)
     // 기여도 양식 — 팀장이 켠 항목의 키 (v1.8, 11/16). null 이면 아직 정하지 않은 팀이라 네 항목 모두 켠 것으로 본다.
     // 빈 목록은 "모두 껐다"는 뜻이라 null 과 다르다

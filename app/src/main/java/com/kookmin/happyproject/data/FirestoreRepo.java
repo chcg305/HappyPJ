@@ -136,7 +136,19 @@ public class FirestoreRepo {
         currentUid = "";
     }
 
-    public void createTeam(String name, String template, Timestamp dueDate, RepoCallback<Team> cb) {
+    public void createTeam(final String name, final String template, final Timestamp dueDate, final RepoCallback<Team> cb) {
+        if (real != null) {
+            // 한도(프로젝트 수 · 이름 길이)를 서버 값으로 먼저 확인한다
+            real.checkCanCreate(name, new RepoCallback<Void>() {
+                @Override public void onResult(Void ok) { createTeamChecked(name, template, dueDate, cb); }
+                @Override public void onError(Exception e) { cb.onError(e); }
+            });
+            return;
+        }
+        createTeamChecked(name, template, dueDate, cb);
+    }
+
+    private void createTeamChecked(String name, String template, Timestamp dueDate, RepoCallback<Team> cb) {
         User me = users.get(currentUid());
         if (me == null) { fail(cb, R.string.err_need_login); return; }
         TeamBox box = newTeam(name.trim(), template, dueDate);

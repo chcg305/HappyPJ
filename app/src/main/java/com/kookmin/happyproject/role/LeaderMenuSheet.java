@@ -16,12 +16,14 @@ import androidx.fragment.app.Fragment;
 import com.google.android.material.bottomsheet.BottomSheetBehavior;
 import com.google.android.material.bottomsheet.BottomSheetDialog;
 import com.kookmin.happyproject.R;
+import com.kookmin.happyproject.ui.DisplayText;
 import com.kookmin.happyproject.data.FirestoreRepo;
 import com.kookmin.happyproject.data.RepoCallback;
 import com.kookmin.happyproject.model.Member;
 import com.kookmin.happyproject.model.Task;
 import com.kookmin.happyproject.model.TaskEdit;
 import com.kookmin.happyproject.model.TaskEditLog;
+import com.kookmin.happyproject.model.Team;
 import com.kookmin.happyproject.ui.Ui;
 
 import java.util.ArrayList;
@@ -42,6 +44,7 @@ class LeaderMenuSheet {
     // 시트에서 무엇이든 바뀌면 부른다. 아래 화면(세그 · 팀장 메뉴 숫자)을 다시 읽게 한다
     private final Runnable onChanged;
     private final BottomSheetDialog dialog;
+    private AlertDialog confirmationDialog;
 
     private View body, progress;
     private boolean busy;
@@ -51,6 +54,12 @@ class LeaderMenuSheet {
     private List<Member> members = new ArrayList<>();
     private List<TaskEdit> edits = new ArrayList<>();
     private List<TaskEditLog> logs = new ArrayList<>();
+    // 기여도 양식 (v1.8). team 은 서버에서 읽은 것, formDraft 는 팀장이 칩으로 고르는 중인 것(저장 전)
+    private Team team;
+    private java.util.Set<String> formDraft;
+    // 양식을 읽었을 때의 판 번호. team 객체에서 그때그때 읽지 않고 따로 둔다 — 메모리 저장소는 같은 객체를 돌려줘서
+    // 다른 화면이 양식을 바꾸면 값이 함께 바뀌고, 낡은 고르기가 최신 번호로 저장돼 버린다
+    private long formRevision;
 
     LeaderMenuSheet(Fragment fragment, String teamId, Runnable onChanged) {
         this.fragment = fragment;
@@ -67,7 +76,18 @@ class LeaderMenuSheet {
         dialog.getBehavior().setSkipCollapsed(true);
         body = v.findViewById(R.id.llLeaderBody);
         progress = v.findViewById(R.id.progressLeader);
-        dialog.setOnDismissListener(d -> { if (changed && fragment.isAdded()) onChanged.run(); });
+        // 언어·화면 모드 전환으로 뷰가 멈추면 옛 Activity의 창과 콜백을 함께 닫는다.
+        androidx.lifecycle.Lifecycle lifecycle = fragment.getViewLifecycleOwner().getLifecycle();
+        androidx.lifecycle.LifecycleEventObserver observer = (owner, event) -> {
+            if (event == androidx.lifecycle.Lifecycle.Event.ON_STOP) dialog.dismiss();
+        };
+        lifecycle.addObserver(observer);
+        dialog.setOnDismissListener(d -> {
+            lifecycle.removeObserver(observer);
+            if (confirmationDialog != null) confirmationDialog.dismiss();
+            if (changed && fragment.isAdded()
+                    && lifecycle.getCurrentState().isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED)) onChanged.run();
+        });
         dialog.show();
         load();
     }
@@ -97,8 +117,30 @@ class LeaderMenuSheet {
 
     private void loadLogs() {
         FirestoreRepo.get().loadTaskEditLogs(teamId, new RepoCallback<List<TaskEditLog>>() {
-            @Override public void onResult(List<TaskEditLog> l) { logs = l; render(); }
-            @Override public void onError(Exception x)          { logs = new ArrayList<>(); render(); }
+            @Override public void onResult(List<TaskEditLog> l) { logs = l; loadForm(); }
+            @Override public void onError(Exception x)          { logs = new ArrayList<>(); loadForm(); }
+        });
+    }
+
+    // 양식은 팀 문서에 있다. 못 읽으면 다른 구역까지 틀린 양식으로 그리게 되므로 시트를 닫는다
+    private void loadForm() {
+        FirestoreRepo.get().loadTeam(teamId, new RepoCallback<Team>() {
+            @Override public void onResult(Team t) {
+                // 저장하지 않은 고르기는 같은 양식을 다시 읽은 동안에만 남긴다. 양식이 바뀌었으면 새 양식에서 다시 고른다
+                if (!dialog.isShowing()) return;
+                // 다른 기기에서 팀장을 넘겼으면 이 메뉴를 더 쓸 수 없다. 저장소도 거절하지만 누를 수 있게 두지 않는다
+                if (!FirestoreRepo.get().currentUid().equals(t.leaderUid)) {
+                    changed = true;
+                    toast(c.getString(R.string.err_form_needs_leader));
+                    dialog.dismiss();
+                    return;
+                }
+                if (team == null || formRevision != t.creditFormRevision) formDraft = null;
+                team = t;
+                formRevision = t.creditFormRevision;
+                render();
+            }
+            @Override public void onError(Exception x) { failed(x); }
         });
     }
 
@@ -119,6 +161,7 @@ class LeaderMenuSheet {
         renderStats();
         renderRequests(byUid);
         renderTasks(byUid);
+        renderForm();
         renderPass();
         renderLogs(byUid);
     }
@@ -216,13 +259,30 @@ class LeaderMenuSheet {
                     c.getString(e.isRelease() ? R.string.role_release_card_title : R.string.role_edit_card_title,
                             name(byUid, e.requesterUid), t.title));
             ((TextView) card.findViewById(R.id.tvEditChanges)).setText(
-                    FirestoreRepo.editSummary(t.title, t.phase, t.estHours, t.priority, t.dueDate, t.detail, e));
+                    FirestoreRepo.editSummary(t.title, t.phase, t.estHours, t.priority, t.dueDate, t.detail, t.difficulty, e));
             Button approve = card.findViewById(R.id.btnApprove);
             Button reject = card.findViewById(R.id.btnReject);
             approve.setEnabled(!busy);
             reject.setEnabled(!busy);
             approve.setOnClickListener(x -> { if (begin()) FirestoreRepo.get().approveTaskEdit(teamId, e.taskId, after()); });
             reject.setOnClickListener(x -> { if (begin()) FirestoreRepo.get().rejectTaskEdit(teamId, e.taskId, after()); });
+            ll.addView(card);
+            shown++;
+        }
+        // 팀원이 적은 난이도 — 승인하면 그 값으로, 거절하면 "중"으로 확정된다 (v1.8)
+        for (Task t : CreditScore.waitingDifficulty(tasks, team)) {
+            int seen = CreditScore.written(t);   // 팀장이 이 카드에서 본 값. 그 사이 바뀌었으면 저장소가 거절한다
+            View card = LayoutInflater.from(c).inflate(R.layout.item_task_edit, ll, false);
+            ((TextView) card.findViewById(R.id.tvEditTitle)).setText(
+                    c.getString(R.string.role_edit_card_title, name(byUid, t.difficultyByUid), t.title));
+            ((TextView) card.findViewById(R.id.tvEditChanges)).setText(c.getString(
+                    R.string.role_difficulty_card_change, CreateTaskSheet.difficultyLabel(c, t.difficulty)));
+            Button approve = card.findViewById(R.id.btnApprove);
+            Button reject = card.findViewById(R.id.btnReject);
+            approve.setEnabled(!busy);
+            reject.setEnabled(!busy);
+            approve.setOnClickListener(x -> { if (begin()) FirestoreRepo.get().approveDifficulty(teamId, t.taskId, seen, after()); });
+            reject.setOnClickListener(x -> { if (begin()) FirestoreRepo.get().rejectDifficulty(teamId, t.taskId, seen, after()); });
             ll.addView(card);
             shown++;
         }
@@ -243,12 +303,12 @@ class LeaderMenuSheet {
             ((TextView) r.findViewById(R.id.tvRowTitle)).setText(t.title);
             TextView sub = r.findViewById(R.id.tvRowSub);
             sub.setVisibility(View.VISIBLE);
-            String line = c.getString(R.string.leader_task_sub, name(byUid, uid), nz(t.status), t.estHours);
+            String line = c.getString(R.string.leader_task_sub, name(byUid, uid), DisplayText.status(c, t.status), t.estHours);
             if (t.dueDate != null) {
                 line = c.getString(R.string.leader_task_sub_due, line,
                         DateFormat.format(c.getString(R.string.date_format_md), t.dueDate.toDate()));
             }
-            sub.setText(line);
+            sub.setText(CreateTaskSheet.withDifficulty(c, line, t, team));
             sub.setTextColor(ContextCompat.getColor(c, isLate(t) ? R.color.late : R.color.sub));
 
             TextView edit = r.findViewById(R.id.tvRowAction);
@@ -283,7 +343,7 @@ class LeaderMenuSheet {
 
     private void askUnassign(Task t, String ownerName) {
         if (busy) return;
-        new AlertDialog.Builder(c)
+        confirmationDialog = new AlertDialog.Builder(c)
                 .setTitle(c.getString(R.string.leader_unassign_title, t.title))
                 .setMessage(c.getString(R.string.leader_unassign_message, ownerName))
                 .setPositiveButton(R.string.leader_btn_unassign, (d, w) -> {
@@ -291,6 +351,64 @@ class LeaderMenuSheet {
                 })
                 .setNegativeButton(R.string.role_btn_cancel, null)
                 .show();
+    }
+
+    // 기여도 양식 (v1.8) — 네 항목을 칩으로 켜고 끈다. 고를 때마다 저장하면 대화에 소식이 줄줄이 올라가므로 [양식 저장]을 눌러야 저장한다
+    private static final int[] FORM_LABELS = {
+            R.string.leader_form_hours, R.string.leader_form_priority, R.string.leader_form_due, R.string.leader_form_difficulty};
+
+    private void renderForm() {
+        if (formDraft == null) {
+            formDraft = new java.util.HashSet<>();
+            for (String f : Team.CREDIT_FIELDS) if (Team.fieldOn(team, f)) formDraft.add(f);
+        }
+        LinearLayout ll = find(R.id.llLeaderForm);
+        ll.removeAllViews();
+        boolean dirty = false;
+        for (int i = 0; i < Team.CREDIT_FIELDS.length; i++) {
+            String field = Team.CREDIT_FIELDS[i];
+            TextView chip = new TextView(c, null, 0, R.style.Chip);
+            chip.setText(FORM_LABELS[i]);
+            chip.setSelected(formDraft.contains(field));
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+            lp.setMarginEnd(Ui.dp(c, 8));
+            chip.setLayoutParams(lp);
+            chip.setOnClickListener(x -> {
+                if (busy) return;
+                if (!formDraft.remove(field)) formDraft.add(field);
+                renderForm();
+            });
+            ll.addView(chip);
+            if (formDraft.contains(field) != Team.fieldOn(team, field)) dirty = true;
+        }
+        boolean hours = formDraft.contains(Team.FIELD_HOURS), diff = formDraft.contains(Team.FIELD_DIFFICULTY);
+        this.<TextView>find(R.id.tvLeaderFormNote).setText(hours && diff ? R.string.leader_form_note_both
+                : hours ? R.string.leader_form_note_hours
+                : diff ? R.string.leader_form_note_difficulty : R.string.leader_form_note_none);
+        Button save = find(R.id.btnLeaderFormSave);
+        save.setEnabled(dirty && !busy);
+        save.setOnClickListener(x -> {
+            if (!begin()) return;
+            save.setEnabled(false);
+            FirestoreRepo.get().updateCreditForm(teamId, new ArrayList<>(formDraft), formRevision, new RepoCallback<Void>() {
+                @Override public void onResult(Void data) {
+                    busy = false;
+                    changed = true;
+                    formDraft = null;   // 저장한 양식을 다시 읽어 칩을 맞춘다
+                    if (!dialog.isShowing()) return;
+                    toast(c.getString(R.string.leader_form_saved));
+                    load();
+                }
+                @Override public void onError(Exception e) {
+                    busy = false;
+                    formDraft = null;   // 그 사이 양식이 바뀌었을 수 있다. 서버 것을 다시 보여 준다
+                    if (!dialog.isShowing()) return;
+                    toast(Ui.errorText(c, e));
+                    load();
+                }
+            });
+        });
     }
 
     // ④ 팀장 넘기기 — 넘기면 나는 팀원이 되어 이 메뉴를 더 쓸 수 없으므로 시트를 닫는다
@@ -321,7 +439,7 @@ class LeaderMenuSheet {
     private void askPass(Member to) {
         if (busy) return;
         String name = nz(to.name);
-        new AlertDialog.Builder(c)
+        confirmationDialog = new AlertDialog.Builder(c)
                 .setTitle(c.getString(R.string.role_pass_title, name))
                 .setMessage(c.getString(R.string.role_pass_message, name))
                 .setPositiveButton(R.string.role_btn_pass_confirm, (d, w) -> {

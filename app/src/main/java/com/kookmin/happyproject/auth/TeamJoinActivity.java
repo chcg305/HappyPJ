@@ -21,6 +21,7 @@ import androidx.core.content.ContextCompat;
 
 import com.kookmin.happyproject.MainActivity;
 import com.kookmin.happyproject.R;
+import com.kookmin.happyproject.ui.DisplayText;
 import com.kookmin.happyproject.data.CurrentProject;
 import com.kookmin.happyproject.data.FirestoreRepo;
 import com.kookmin.happyproject.data.RepoCallback;
@@ -105,7 +106,7 @@ public class TeamJoinActivity extends AppCompatActivity {
         String due = team.dueDate == null ? getString(R.string.join_due_unset)
                 : DateFormat.format(getString(R.string.date_format_md), team.dueDate.toDate()).toString();
         ((TextView) findViewById(R.id.tvTeamMeta)).setText(getString(R.string.join_meta_format,
-                team.template, due, team.phases.size(), Templates.count(team.template)));
+                DisplayText.template(this, team.template), due, team.phases.size(), Templates.count(team.template)));
 
         FirestoreRepo.get().loadMembers(team.teamId, new RepoCallback<List<Member>>() {
             @Override public void onResult(List<Member> ms) {

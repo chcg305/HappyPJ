@@ -229,6 +229,57 @@
                 android:layout_marginTop="6dp"
                 android:orientation="vertical" />
 
+            <!-- 기여도 양식 (v1.8) — 업무에 적을 항목을 켜고 끈다. 칩은 코드가 채운다 -->
+            <TextView
+                style="@style/Text.Label"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="20dp"
+                android:text="@string/leader_sec_form" />
+
+            <TextView
+                style="@style/Text.Caption"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="2dp"
+                android:text="@string/leader_form_help" />
+
+            <LinearLayout
+                style="@style/Card"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="6dp"
+                android:orientation="vertical">
+
+                <HorizontalScrollView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:scrollbars="none">
+
+                    <LinearLayout
+                        android:id="@+id/llLeaderForm"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:orientation="horizontal" />
+                </HorizontalScrollView>
+
+                <TextView
+                    android:id="@+id/tvLeaderFormNote"
+                    style="@style/Text.Caption"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="@dimen/card_gap" />
+
+                <androidx.appcompat.widget.AppCompatButton
+                    android:id="@+id/btnLeaderFormSave"
+                    style="@style/Button.Tonal"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_gravity="end"
+                    android:layout_marginTop="@dimen/card_gap"
+                    android:text="@string/leader_form_save" />
+            </LinearLayout>
+
             <!-- ④ 팀장 넘기기 -->
             <TextView
                 style="@style/Text.Label"

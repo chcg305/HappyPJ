@@ -85,7 +85,7 @@ final class ScheduleOverview {
             tvFinalDday.setTextColor(color(days <= 2 ? R.color.late : R.color.primary));
             tvFinalDday.setVisibility(View.VISIBLE);
             tvFinalDate.setText(context.getString(R.string.schedule_final_due,
-                    Ui.formatKo(context.getString(R.string.date_format_md_e), team.dueDate.toDate())));
+                    Ui.formatKo(context, context.getString(R.string.date_format_md_e), team.dueDate.toDate())));
         }
         bindPhases(team.phases == null ? Collections.emptyList() : team.phases, tasks, startOfToday());
         boxOverview.setVisibility(View.VISIBLE);
@@ -150,7 +150,7 @@ final class ScheduleOverview {
 
             TextView date = step.findViewById(R.id.tvStepDate);
             date.setText(due[i] == null ? context.getString(R.string.schedule_step_none)
-                    : Ui.formatKo(context.getString(R.string.schedule_step_date_format), due[i].toDate()));
+                    : Ui.formatKo(context, context.getString(R.string.schedule_step_date_format), due[i].toDate()));
             date.setTextColor(color(late ? R.color.late : R.color.muted));
             llPhases.addView(step);
         }
@@ -171,7 +171,7 @@ final class ScheduleOverview {
             tvPhaseNow.setTextColor(color(R.color.sub));
             return;
         }
-        String date = Ui.formatKo(context.getString(R.string.date_format_md), d.toDate());
+        String date = Ui.formatKo(context, context.getString(R.string.date_format_md), d.toDate());
         boolean late = d.toDate().getTime() < today;
         tvPhaseNow.setText(context.getString(late ? R.string.schedule_phase_late : R.string.schedule_phase_now_due, phase, date));
         tvPhaseNow.setTextColor(color(late ? R.color.late : R.color.sub));
@@ -210,7 +210,7 @@ final class ScheduleOverview {
             View cell = inflater.inflate(R.layout.item_schedule_day, llDays, false);
             TextView name = cell.findViewById(R.id.tvDayName);
             TextView num = cell.findViewById(R.id.tvDayNum);
-            name.setText(Ui.formatKo(context.getString(R.string.schedule_day_name_format), day));
+            name.setText(Ui.formatKo(context, context.getString(R.string.schedule_day_name_format), day));
             num.setText(String.valueOf(dayOfMonth));
             if (i == 0) {
                 num.setBackground(oval(R.color.primary));
@@ -224,7 +224,7 @@ final class ScheduleOverview {
             meeting.setVisibility(i == meetingDay ? View.VISIBLE : View.GONE);
 
             // 점은 색으로만 구분되므로 읽어 주는 글에 마감 수와 회의를 적는다
-            StringBuilder desc = new StringBuilder(Ui.formatKo(context.getString(R.string.schedule_day_desc_format), day));
+            StringBuilder desc = new StringBuilder(Ui.formatKo(context, context.getString(R.string.schedule_day_desc_format), day));
             if (dueCount > 0) desc.append(context.getString(R.string.schedule_day_desc_due, dueCount));
             if (i == meetingDay) desc.append(context.getString(R.string.schedule_day_desc_meeting));
             cell.setContentDescription(desc);

@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 대화 탭 방 줄의 칩 하나. 고른 방은 setSelected(true) 로 테두리가 진해진다 (bg_chip_select) -->
+<TextView xmlns:android="http://schemas.android.com/apk/res/android"
+    style="@style/Chip"
+    android:layout_width="wrap_content"
+    android:layout_height="wrap_content"
+    android:layout_marginEnd="@dimen/card_gap"
+    android:ellipsize="end"
+    android:gravity="center"
+    android:maxLines="1"
+    android:minWidth="@dimen/button_height"
+    android:minHeight="@dimen/chat_room_chip_height" />

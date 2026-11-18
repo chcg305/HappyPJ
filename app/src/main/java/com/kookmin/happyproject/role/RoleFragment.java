@@ -104,13 +104,33 @@ public class RoleFragment extends Fragment {
                 for (Member m : members) if (Ui.isLeader(m) && m.uid.equals(me)) leader = true;
                 if (!leader) { setLeaderState(false, 0); return; }
                 FirestoreRepo.get().loadTaskEdits(teamId, new RepoCallback<List<TaskEdit>>() {
-                    @Override public void onResult(List<TaskEdit> edits) { setLeaderState(true, edits.size()); }
-                    @Override public void onError(Exception e)           { setLeaderState(true, 0); }
+                    @Override public void onResult(List<TaskEdit> edits) { countDifficulties(teamId, edits.size()); }
+                    @Override public void onError(Exception e)           { countDifficulties(teamId, 0); }
                 });
             }
 
             @Override
             public void onError(Exception e) { }
+        });
+    }
+
+    // 알약 숫자에는 승인을 기다리는 난이도도 센다 — 팀장 메뉴의 "기다리는 요청"과 같은 숫자가 되게 (v1.8).
+    // 업무나 팀을 못 읽으면 수정 요청 수만 보인다
+    private void countDifficulties(String teamId, int edits) {
+        if (!isAdded()) return;
+        FirestoreRepo.get().loadTasks(teamId, new RepoCallback<List<com.kookmin.happyproject.model.Task>>() {
+            @Override
+            public void onResult(List<com.kookmin.happyproject.model.Task> tasks) {
+                if (!isAdded()) return;
+                FirestoreRepo.get().loadTeam(teamId, new RepoCallback<com.kookmin.happyproject.model.Team>() {
+                    @Override public void onResult(com.kookmin.happyproject.model.Team team) {
+                        setLeaderState(true, edits + CreditScore.waitingDifficulty(tasks, team).size());
+                    }
+                    @Override public void onError(Exception e) { setLeaderState(true, edits); }
+                });
+            }
+
+            @Override public void onError(Exception e) { setLeaderState(true, edits); }
         });
     }
 

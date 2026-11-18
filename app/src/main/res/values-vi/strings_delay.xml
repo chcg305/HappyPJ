@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="delay_back">←</string>
+    <string name="delay_task_tag_format">%1$s · %2$s</string>
+    <string name="delay_task_sub_format">%1$s · %2$s phụ trách · Hạn %3$s</string>
+    <string name="delay_due_none">Không có thời hạn</string>
+    <string name="delay_q_when">Bạn có thể xong vào khi nào?</string>
+    <string name="delay_now_due_format">Hạn hiện tại là %1$s</string>
+    <string name="delay_chip_format">%1$s\n%2$s</string>
+    <string name="delay_chip_selected_format">%1$s\n%2$s · +%3$d ngày</string>
+    <string name="delay_chip_day">d</string>
+    <string name="delay_chip_week">EEEE</string>
+    <string name="delay_q_reason">Chọn lý do (không bắt buộc)</string>
+    <string name="delay_reason_exam">Thi môn khác</string>
+    <string name="delay_reason_job">Làm thêm·Hoạt động ngoại khóa</string>
+    <string name="delay_reason_personal">Lý do cá nhân</string>
+    <string name="delay_reason_wait">Chờ công việc trước hoàn thành</string>
+    <string name="delay_reason_note">🔒 Không cần nêu chi tiết</string>
+    <string name="delay_q_scope">Bạn muốn báo cho ai?</string>
+    <string name="delay_scope_team">Cả nhóm</string>
+    <string name="delay_scope_leader">Chỉ trưởng nhóm</string>
+    <string name="delay_btn_send">Gửi yêu cầu đổi hạn</string>
+    <string name="delay_btn_send_no_reason">Chỉ gửi ngày, không kèm lý do</string>
+    <string name="delay_sending">Đang gửi…</string>
+    <string name="delay_need_date">Vui lòng chọn hạn mới</string>
+    <string name="delay_need_later">Vui lòng chọn ngày sau hạn hiện tại</string>
+    <string name="delay_no_leader_ask">Chưa có trưởng nhóm. Gửi cho cả nhóm?</string>
+    <string name="delay_btn_to_team">Gửi cho cả nhóm</string>
+    <string name="delay_btn_cancel">Hủy</string>
+    <string name="delay_sent">Đã gửi yêu cầu đổi hạn</string>
+    <string name="delay_not_found">Không tìm thấy việc này. Hãy chọn lại ở Trang chủ</string>
+    <string name="delay_no_due">Việc này không có hạn. Hãy chọn việc khác ở Trang chủ</string>
+    <string name="delay_btn_home">Về Trang chủ</string>
+    <string name="delay_read_error">Không tải được công việc</string>
+    <string name="delay_dday_format">D-%1$d</string>
+    <string name="delay_dday_today">D-day</string>
+    <string name="delay_dday_over">D+%1$d</string>
+</resources>

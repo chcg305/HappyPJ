@@ -11,6 +11,7 @@ import androidx.recyclerview.widget.RecyclerView;
 
 import com.google.firebase.Timestamp;
 import com.kookmin.happyproject.R;
+import com.kookmin.happyproject.ui.DisplayText;
 import com.kookmin.happyproject.model.DelayRequest;
 import com.kookmin.happyproject.model.Member;
 import com.kookmin.happyproject.model.Task;
@@ -43,7 +44,7 @@ class ChatAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
     }
 
     private String timeOf(android.content.Context c, com.google.firebase.Timestamp at) {
-        if (time == null) time = new SimpleDateFormat(c.getString(R.string.time_format_ahm), Locale.KOREAN);
+        if (time == null) time = new SimpleDateFormat(c.getString(R.string.time_format_ahm), c.getResources().getConfiguration().getLocales().get(0));
         return time.format(at.toDate());
     }
 
@@ -53,7 +54,7 @@ class ChatAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
         d.setTime(at.toDate());
         boolean thisYear = d.get(Calendar.YEAR) == Calendar.getInstance().get(Calendar.YEAR);
         String pattern = c.getString(thisYear ? R.string.chat_date_format : R.string.chat_date_format_year);
-        return new SimpleDateFormat(pattern, Locale.KOREAN).format(at.toDate());
+        return new SimpleDateFormat(pattern, c.getResources().getConfiguration().getLocales().get(0)).format(at.toDate());
     }
 
     void setData(List<ChatItem> next, List<Member> ms, List<Task> ts, String uid) {
@@ -108,7 +109,7 @@ class ChatAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
                 h.date.setText(dateOf(h.itemView.getContext(), item.at));
                 break;
             case ChatItem.SYSTEM:
-                h.system.setText(item.notice.body);
+                h.system.setText(com.kookmin.happyproject.ui.NoticeText.body(h.itemView.getContext(), item.notice));
                 // 소식 종류별 점 색 — 문서등록 done, 그 밖은 primary (계약 5절). 상태색 세 개 규칙 안에서만 고른다
                 int dot = "문서등록".equals(item.notice.type) ? R.color.done : R.color.primary;
                 h.dot.getBackground().mutate().setTint(androidx.core.content.ContextCompat.getColor(h.itemView.getContext(), dot));
@@ -139,7 +140,7 @@ class ChatAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
         h.delayTitle.setText(t == null ? dates : c.getString(R.string.chat_delay_title_format, t.title, dates));
         h.reason.setText(d.reason == null || d.reason.isEmpty()
                 ? c.getString(R.string.chat_delay_no_reason)
-                : c.getString(R.string.chat_delay_reason_format, d.reason));
+                : c.getString(R.string.chat_delay_reason_format, DisplayText.reason(c, d.reason)));
 
         boolean mine = myUid.equals(d.requesterUid);
         boolean acked = d.acks != null && d.acks.contains(myUid);

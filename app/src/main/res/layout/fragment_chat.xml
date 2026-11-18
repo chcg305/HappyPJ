@@ -38,13 +38,42 @@
 
         </LinearLayout>
 
-        <TextView
-            style="@style/Text.ScreenTitle"
+        <!-- 제목 + 오른쪽 위 설정 · 알림 (view_top_actions, 누름은 몸통이 묶는다) -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <TextView
+                style="@style/Text.ScreenTitle"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:text="@string/chat_title" />
+
+            <include layout="@layout/view_top_actions" />
+        </LinearLayout>
+    </LinearLayout>
+
+    <!-- 방 줄 (11/16) — 전체 · 방1 · 방2 … · ＋. 위에서 고르면 아래 대화가 바뀐다. 칩은 화면이 채운다 (item_chat_room_chip) -->
+    <HorizontalScrollView
+        android:id="@+id/scrollRooms"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="@dimen/card_gap"
+        android:clipToPadding="false"
+        android:paddingStart="@dimen/screen_margin"
+        android:paddingEnd="@dimen/card_gap"
+        android:scrollbars="none"
+        android:visibility="gone">
+
+        <LinearLayout
+            android:id="@+id/llRooms"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_marginTop="6dp"
-            android:text="@string/chat_title" />
-    </LinearLayout>
+            android:orientation="horizontal" />
+    </HorizontalScrollView>
 
     <FrameLayout
         android:layout_width="match_parent"
@@ -121,16 +150,47 @@
         </LinearLayout>
     </FrameLayout>
 
+    <!-- 들어가지 않은 방 — 읽을 수는 있고, 입력칸 자리에 [들어가기] 를 보여 준다 (11/16) -->
     <LinearLayout
+        android:id="@+id/barJoin"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:background="@color/surface"
         android:gravity="center_vertical"
         android:orientation="horizontal"
         android:paddingStart="@dimen/screen_margin"
-        android:paddingTop="10dp"
+        android:paddingTop="@dimen/chat_join_padding"
         android:paddingEnd="@dimen/screen_margin"
-        android:paddingBottom="10dp">
+        android:paddingBottom="@dimen/chat_join_padding"
+        android:visibility="gone">
+
+        <TextView
+            style="@style/Text.Caption"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:text="@string/chat_room_join_hint" />
+
+        <androidx.appcompat.widget.AppCompatButton
+            android:id="@+id/btnJoinRoom"
+            style="@style/Button.Primary"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="@dimen/gap_inline"
+            android:text="@string/chat_room_join" />
+    </LinearLayout>
+
+    <LinearLayout
+        android:id="@+id/barInput"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:background="@color/surface"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingStart="@dimen/screen_margin"
+        android:paddingTop="@dimen/chat_join_padding"
+        android:paddingEnd="@dimen/screen_margin"
+        android:paddingBottom="@dimen/chat_join_padding">
 
         <EditText
             android:id="@+id/etMessage"
@@ -154,7 +214,7 @@
             android:id="@+id/btnSend"
             android:layout_width="@dimen/button_height"
             android:layout_height="@dimen/button_height"
-            android:layout_marginStart="10dp"
+            android:layout_marginStart="@dimen/chat_join_padding"
             android:background="@drawable/bg_send"
             android:contentDescription="@string/chat_send"
             android:enabled="false"

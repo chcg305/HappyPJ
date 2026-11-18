@@ -74,7 +74,7 @@
             <TextView android:id="@+id/btnJoinGo" android:layout_width="match_parent"
                 android:layout_height="54dp" android:layout_marginTop="18dp"
                 android:background="@drawable/bg_btn_primary" android:gravity="center"
-                android:text="@string/join_btn_join_go" android:textColor="@color/on_primary"
+                android:text="@string/join_btn_join_go" android:textColor="@color/on_primary_button"
                 android:textSize="@dimen/text_section" android:textStyle="bold" />
 
             <TextView android:layout_width="match_parent" android:layout_height="wrap_content"

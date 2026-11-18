@@ -18,12 +18,14 @@ import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 
 import com.kookmin.happyproject.R;
+import com.kookmin.happyproject.ui.DisplayText;
 import com.kookmin.happyproject.data.CurrentProject;
 import com.kookmin.happyproject.data.FirestoreRepo;
 import com.kookmin.happyproject.data.RepoCallback;
 import com.kookmin.happyproject.model.Member;
 import com.kookmin.happyproject.model.Task;
 import com.kookmin.happyproject.model.TaskEdit;
+import com.kookmin.happyproject.model.Team;
 import com.kookmin.happyproject.ui.Ui;
 
 import java.util.ArrayList;
@@ -159,13 +161,24 @@ class SplitTabView implements RoleFragment.Tab {
     private void loadEdits(List<Task> tasks, List<Member> members) {
         if (!fragment.isAdded()) return;
         FirestoreRepo.get().loadTaskEdits(teamId, new RepoCallback<List<TaskEdit>>() {
-            @Override public void onResult(List<TaskEdit> edits) { show(tasks, members, edits); }
-            @Override public void onError(Exception e)           { show(tasks, members, new ArrayList<>()); }
+            @Override public void onResult(List<TaskEdit> edits) { loadForm(tasks, members, edits); }
+            @Override public void onError(Exception e)           { loadForm(tasks, members, new ArrayList<>()); }
         });
     }
 
-    private void show(List<Task> tasks, List<Member> members, List<TaskEdit> edits) {
+    // 기여도 양식(팀 문서). 못 읽으면 null 로 두어 네 항목이 모두 켜진 것으로 본다 — 업무 목록은 그래도 보여 준다 (v1.8)
+    private void loadForm(List<Task> tasks, List<Member> members, List<TaskEdit> edits) {
         if (!fragment.isAdded()) return;
+        FirestoreRepo.get().loadTeam(teamId, new RepoCallback<Team>() {
+            @Override public void onResult(Team team) { show(tasks, members, edits, team); }
+            @Override public void onError(Exception e) { show(tasks, members, edits, null); }
+        });
+    }
+
+    private void show(List<Task> tasks, List<Member> members, List<TaskEdit> edits, Team form) {
+        if (!fragment.isAdded()) return;
+        unassignedAdapter.setForm(form);
+        mineAdapter.setForm(form);
         loadedOnce = true;
         String uid = FirestoreRepo.get().currentUid();
         iAmLeader = false;
@@ -178,6 +191,7 @@ class SplitTabView implements RoleFragment.Tab {
         for (TaskEdit e : edits) pending.add(e.taskId);
         bind(tasks, pending);
         bindEdits(tasks, edits, names);
+        bindDifficulties(tasks, names, form);
         showContent();
     }
 
@@ -215,6 +229,41 @@ class SplitTabView implements RoleFragment.Tab {
                 shown++;
             }
         }
+        editCards = shown;
+    }
+
+    private int editCards;
+
+    // 팀장에게만 보인다. 팀원이 적은 난이도를 승인하거나 거절한다 — 수정 요청 카드와 같은 자리, 같은 모양 (v1.8)
+    private void bindDifficulties(List<Task> tasks, Map<String, String> names, Team form) {
+        Context c = fragment.requireContext();
+        int shown = editCards;
+        if (iAmLeader) {
+            LayoutInflater inf = LayoutInflater.from(c);
+            for (Task t : CreditScore.waitingDifficulty(tasks, form)) {
+                int seen = CreditScore.written(t);   // 팀장이 이 카드에서 본 값. 그 사이 바뀌었으면 저장소가 거절한다
+                View row = inf.inflate(R.layout.item_task_edit, llEdits, false);
+                String name = names.get(t.difficultyByUid);
+                ((TextView) row.findViewById(R.id.tvEditTitle)).setText(
+                        c.getString(R.string.role_edit_card_title, name == null ? "" : name, t.title));
+                ((TextView) row.findViewById(R.id.tvEditChanges)).setText(c.getString(
+                        R.string.role_difficulty_card_change, CreateTaskSheet.difficultyLabel(c, t.difficulty)));
+                Button btnApprove = row.findViewById(R.id.btnApprove);
+                Button btnReject = row.findViewById(R.id.btnReject);
+                btnApprove.setEnabled(!busy);
+                btnReject.setEnabled(!busy);
+                btnApprove.setOnClickListener(v -> {
+                    setBusy(true);
+                    FirestoreRepo.get().approveDifficulty(teamId, t.taskId, seen, afterChange());
+                });
+                btnReject.setOnClickListener(v -> {
+                    setBusy(true);
+                    FirestoreRepo.get().rejectDifficulty(teamId, t.taskId, seen, afterChange());
+                });
+                llEdits.addView(row);
+                shown++;
+            }
+        }
         if (fragment instanceof RoleFragment) ((RoleFragment) fragment).setLeaderState(iAmLeader, shown);
         tvEditsHeader.setText(c.getString(R.string.role_edits_header, shown));
         tvEditsHeader.setVisibility(shown > 0 ? View.VISIBLE : View.GONE);
@@ -227,7 +276,12 @@ class SplitTabView implements RoleFragment.Tab {
         if (!same(t.title, e.title)) lines.add(c.getString(R.string.role_edit_change_title, nz(t.title), nz(e.title)));
         if (!same(t.phase, e.phase)) lines.add(c.getString(R.string.role_edit_change_phase, nz(t.phase), nz(e.phase)));
         if (t.estHours != e.estHours) lines.add(c.getString(R.string.role_edit_change_hours, t.estHours, e.estHours));
-        if (!same(t.priority, e.priority)) lines.add(c.getString(R.string.role_edit_change_priority, nz(t.priority), nz(e.priority)));
+        // 요청에 난이도가 없으면(null) 난이도는 건드리지 않는 요청이다 (v1.8)
+        if (e.difficulty != null && !e.difficulty.equals(CreditScore.written(t))) {
+            lines.add(c.getString(R.string.role_edit_change_difficulty,
+                    CreateTaskSheet.difficultyLabel(c, CreditScore.written(t)), CreateTaskSheet.difficultyLabel(c, e.difficulty)));
+        }
+        if (!same(t.priority, e.priority)) lines.add(c.getString(R.string.role_edit_change_priority, DisplayText.priority(c, t.priority), DisplayText.priority(c, e.priority)));
         String oldDue = due(c, t.dueDate), newDue = due(c, e.dueDate);
         if (!oldDue.equals(newDue)) lines.add(c.getString(R.string.role_edit_change_due, oldDue, newDue));
         if (!same(t.detail, e.detail)) {
@@ -343,7 +397,7 @@ class SplitTabView implements RoleFragment.Tab {
                     e.priority = task.priority;
                     e.dueDate = task.dueDate;
                     e.detail = task.detail;
-                    e.kind = TaskEdit.KIND_RELEASE;
+                    e.kind = TaskEdit.KIND_RELEASE;   // 난이도(e.difficulty)는 비워 둔다 — 되돌리기는 난이도를 건드리지 않는다
                     setBusy(true);
                     FirestoreRepo.get().requestTaskEdit(teamId, e, new RepoCallback<Void>() {
                         @Override public void onResult(Void data) {

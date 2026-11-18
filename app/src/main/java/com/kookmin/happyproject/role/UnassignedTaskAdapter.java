@@ -13,6 +13,7 @@ import androidx.recyclerview.widget.RecyclerView;
 
 import com.kookmin.happyproject.R;
 import com.kookmin.happyproject.model.Task;
+import com.kookmin.happyproject.model.Team;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -42,6 +43,13 @@ public class UnassignedTaskAdapter extends RecyclerView.Adapter<UnassignedTaskAd
         notifyDataSetChanged();
     }
 
+    // 팀의 기여도 양식. 난이도 항목이 켜져 있을 때만 줄에 난이도를 보인다 (v1.8)
+    private Team form;
+
+    public void setForm(Team form) {
+        this.form = form;
+    }
+
     public void setBusy(boolean busy) {
         this.busy = busy;
         notifyDataSetChanged();
@@ -67,8 +75,8 @@ public class UnassignedTaskAdapter extends RecyclerView.Adapter<UnassignedTaskAd
         h.tvDetail.setVisibility(detail.isEmpty() ? View.GONE : View.VISIBLE);
         h.tvDetail.setText(detail);
         String phase = task.phase == null ? "" : task.phase;
-        h.tvSub.setText(c.getString(isNew ? R.string.role_task_sub_new : R.string.role_task_sub,
-                phase, task.estHours));
+        h.tvSub.setText(CreateTaskSheet.withDifficulty(c,
+                c.getString(isNew ? R.string.role_task_sub_new : R.string.role_task_sub, phase, task.estHours), task, form));
 
         // 방금 만든 카드는 점선 테두리 + NEW 로 눈에 띄게 한다 (F-05, 스펙 9절 bg_dashed · Tag.Primary)
         h.llCard.setBackgroundResource(isNew ? R.drawable.bg_dashed : R.drawable.bg_card);

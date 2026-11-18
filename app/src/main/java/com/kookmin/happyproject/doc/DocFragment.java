@@ -45,7 +45,8 @@ import java.util.Map;
  *
  * 뼈대(11/2): 미배치 줄 · 단계별 칸 3열 · 칸 채우기(링크) · 채운 칸 열기/바꾸기/비우기 · 미배치 칸을 단계로 옮기기 · 새 단계.
  * 11/3: 칸 채우기를 목업 3쪽 시트(SlotFillSheet)로, 빈 단계 접기 · 펴기(F-12 · F-13).
- * TODO(문서 담당) 끌어서 옮기기(F-10), S-12 공유로 받기(ShareReceiveActivity, 매니페스트는 박재현)
+ * 11/16: 끌어서 폴더에 넣기(F-10 · F-11, SlotDragHelper). 길게 눌러 폴더 고르기는 그대로 둔다.
+ * TODO(문서 담당) S-12 공유로 받기(ShareReceiveActivity, 매니페스트는 박재현)
  */
 public class DocFragment extends Fragment {
 
@@ -65,6 +66,7 @@ public class DocFragment extends Fragment {
     private View llError;
     private RecyclerView rvBoard;
     private SlotBoardAdapter adapter;
+    private SlotDragHelper dragHelper;
 
     // [실험] Dropbox 파일 올리기. 설정이 없으면 null 이고 [내 파일 올리기] 가 안 보인다
     /** false 면 [내 파일 올리기] 가 안 보이고 링크 붙여넣기만 된다 */
@@ -105,7 +107,8 @@ public class DocFragment extends Fragment {
 
         adapter = new SlotBoardAdapter(new SlotBoardAdapter.Listener() {
             @Override public void onSlot(Slot s) { openSlot(s); }
-            @Override public void onSlotLong(Slot s) { askPhaseToPlace(s); }
+            // 손을 떼면 폴더 고르기, 누른 채 움직이면 끌기 — 어느 쪽인지는 SlotDragHelper 가 가른다
+            @Override public void onSlotLong(Slot s, View cell) { dragHelper.onLongPress(cell, s); }
             @Override public void onNewPhase() { askNewPhase(null); }
             @Override public void onTogglePhase(String phase) { togglePhase(phase); }
             @Override public void onAddFile(String phase) { askAddFile(phase); }
@@ -114,6 +117,10 @@ public class DocFragment extends Fragment {
         glm.setSpanSizeLookup(adapter.spanLookup());
         rvBoard.setLayoutManager(glm);
         rvBoard.setAdapter(adapter);
+        dragHelper = new SlotDragHelper(rvBoard, adapter, new SlotDragHelper.Host() {
+            @Override public void onPickFolder(Slot s) { if (isAdded() && team != null) askPhaseToPlace(s); }
+            @Override public void onDropToFolder(Slot s, String phase) { if (isAdded()) moveToPhase(s, phase); }
+        });
 
         v.findViewById(R.id.btnRetryDoc).setOnClickListener(x -> loadAll());
     }
@@ -127,6 +134,8 @@ public class DocFragment extends Fragment {
     @Override public void onStop() {
         // 사라진 제출판과 입력 창에 늦은 응답이 반영되지 않게 한다 (F-01, F-19).
         generation++;
+        // 끄는 중에 화면이 사라지면 끌기를 취소하고 아무것도 저장하지 않는다 (E-16)
+        if (dragHelper != null) dragHelper.cancel();
         if (activeDialog != null) activeDialog.dismiss();
         activeDialog = null;
         super.onStop();
@@ -228,6 +237,7 @@ public class DocFragment extends Fragment {
         }
         items.add(SlotBoardAdapter.Item.newPhase(getString(R.string.doc_btn_new_phase)));
 
+        dragHelper.onItemsChanged();
         adapter.setItems(items, tasks, members);
         showContent();
     }
@@ -314,7 +324,7 @@ public class DocFragment extends Fragment {
         if (team != null) render();
     }
 
-    /** 끌기(F-10) 대신 쓰는 1차 대안: 단계를 고르면 그 단계 맨 뒤로 (F-11 의 order 규칙) */
+    /** 길게 눌러 손을 떼면 뜨는 폴더 고르기. 끌기(F-10)를 쓰기 어려운 사용자도 이 길로 옮긴다 */
     private void askPhaseToPlace(Slot s) {
         // 지금 있는 폴더는 빼고, 옮기면서 바로 새 폴더를 만들 수 있게 맨 끝에 한 줄 더한다
         List<String> phases = new ArrayList<>();
@@ -327,12 +337,19 @@ public class DocFragment extends Fragment {
                 .setTitle(R.string.doc_place_title)
                 .setItems(names, (d, which) -> {
                     if (which == names.length - 1) { askNewPhase(s); return; }
-                    String p = names[which];
-                    int order = 0;
-                    for (Slot x : inPhase(p)) order = Math.max(order, x.order + 1);
-                    FirestoreRepo.get().placeSlot(teamId, s.slotId, p, order, reloadAfter(R.string.doc_moved));
+                    moveToPhase(s, names[which]);
                 })
                 .create());
+    }
+
+    /**
+     * 폴더 고르기와 끌어 놓기가 같이 쓰는 저장 — 그 폴더 맨 뒤로 (F-11 의 order 규칙).
+     * 화면의 칸은 다시 읽을 때까지 제자리에 있으므로, 실패하면 오류 안내만 뜨고 칸은 그대로다 (E-10)
+     */
+    private void moveToPhase(Slot s, String phase) {
+        int order = 0;
+        for (Slot x : inPhase(phase)) order = Math.max(order, x.order + 1);
+        FirestoreRepo.get().placeSlot(teamId, s.slotId, phase, order, reloadAfter(R.string.doc_moved));
     }
 
     /** 폴더에 파일 넣기 — 이름과 드롭박스 공유 링크를 받아 채운 칸을 하나 만든다 (v1.6) */

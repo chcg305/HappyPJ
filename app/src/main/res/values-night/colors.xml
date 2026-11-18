@@ -1,0 +1,35 @@
+<resources>
+    <!-- 어두운 화면용 색 (11/16 다크 모드). 토큰 이름은 values/colors.xml 과 같고 값만 다르다.
+         새 토큰을 values/colors.xml 에 더하면 여기에도 같은 이름으로 더한다. 빠지면 밝은 화면 값이 그대로 쓰인다 -->
+    <!-- 어두운 바탕에서 글자로도 읽히도록 primary 를 밝게 올렸다. 그래서 그 위 글자(on_primary)는 어둡다 -->
+    <color name="primary">#A8B1FF</color>
+    <color name="primary_dark">#8995EE</color>
+    <color name="primary_tint">#292F50</color>
+    <color name="on_primary">#151A33</color>
+    <color name="on_avatar">#FFFFFF</color>
+
+    <color name="grid_count_faint">#F0F1F6</color>
+
+    <color name="ink">#F0F1F6</color>
+    <color name="sub">#C1C5D0</color>
+    <color name="muted">#A0A7B6</color>
+
+    <color name="bg">#111318</color>
+    <color name="surface">#1C1F27</color>
+    <color name="border">#3D4350</color>
+
+    <color name="done">#6AD5A1</color>
+    <color name="late">#FF9A92</color>
+    <color name="request">#FFBE78</color>
+
+    <color name="done_tint">#173B2D</color>
+    <color name="late_tint">#482724</color>
+    <color name="request_tint">#44321E</color>
+
+    <!-- 아바타 · 도넛 조각 — 흰 글자가 얹히므로 밝히지 않고 조금 눌렀다 -->
+    <color name="avatar_1">#237A57</color>
+    <color name="avatar_2">#7045BE</color>
+    <color name="avatar_3">#96601E</color>
+    <color name="avatar_4">#2867B3</color>
+    <color name="avatar_5">#AD3765</color>
+</resources>

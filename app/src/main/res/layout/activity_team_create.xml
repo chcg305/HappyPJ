@@ -148,6 +148,6 @@
         android:layout_height="56dp" android:layout_marginStart="20dp"
         android:layout_marginEnd="20dp" android:layout_marginBottom="20dp"
         android:background="@drawable/bg_btn_primary" android:gravity="center"
-        android:text="@string/create_btn_make" android:textColor="@color/on_primary"
+        android:text="@string/create_btn_make" android:textColor="@color/on_primary_button"
         android:textSize="@dimen/text_section" android:textStyle="bold" />
 </LinearLayout>

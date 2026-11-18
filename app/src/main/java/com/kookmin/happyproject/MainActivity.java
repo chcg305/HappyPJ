@@ -16,12 +16,14 @@ import androidx.fragment.app.FragmentManager;
 import com.google.android.material.bottomnavigation.BottomNavigationView;
 import com.kookmin.happyproject.auth.LoginActivity;
 import com.kookmin.happyproject.chat.ChatFragment;
+import com.kookmin.happyproject.chat.ChatPrefs;
 import com.kookmin.happyproject.data.CurrentProject;
 import com.kookmin.happyproject.data.FirestoreRepo;
 import com.kookmin.happyproject.data.RepoCallback;
 import com.kookmin.happyproject.doc.DocFragment;
 import com.kookmin.happyproject.home.HomeFragment;
 import com.kookmin.happyproject.home.ProjectMenuDialog;
+import com.kookmin.happyproject.home.TopActions;
 import com.kookmin.happyproject.model.Team;
 import com.kookmin.happyproject.role.RoleFragment;
 import com.kookmin.happyproject.schedule.ScheduleFragment;
@@ -35,6 +37,9 @@ public class MainActivity extends AppCompatActivity {
     private OnBackPressedCallback backToHome;
     // 상태 저장 뒤에 도착한 화면 전환. 버리면 탭이 빈 채로 남으므로 화면이 다시 보일 때 붙인다
     private Fragment pending;
+    private boolean restoringNavigation;
+    // 다섯 탭 오른쪽 위의 설정 · 알림. 알림함 결과를 받을 자리를 화면이 시작되기 전에 등록해야 해서 필드에서 만든다
+    private final TopActions topActions = new TopActions(this, this::openChatTab);
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -58,12 +63,18 @@ public class MainActivity extends AppCompatActivity {
                     @Override public void onFragmentViewCreated(@NonNull FragmentManager fm,
                             @NonNull Fragment fragment, @NonNull View view, @Nullable Bundle state) {
                         bindProjectMenu(view);
+                        topActions.bind(view);
+                    }
+                    @Override public void onFragmentViewDestroyed(@NonNull FragmentManager fm, @NonNull Fragment fragment) {
+                        topActions.unbind(fragment.getView());
                     }
                 }, true);
 
         setContentView(R.layout.activity_main);
         bottomNav = findViewById(R.id.bottomNav);
         bottomNav.setOnItemSelectedListener(item -> {
+            // 선택 복원은 FragmentManager가 복원한 화면을 새 인스턴스로 덮으면 안 된다.
+            if (restoringNavigation) return true;
             Fragment fragment = fragmentForTab(item.getItemId());
             if (fragment == null) return false;
             backToHome.setEnabled(item.getItemId() != R.id.nav_home);
@@ -75,6 +86,16 @@ public class MainActivity extends AppCompatActivity {
 
         // 저장된 상태보다 실제 화면을 본다. 첫 응답 전에 회전하면 저장된 화면이 없을 수 있다.
         if (getSupportFragmentManager().findFragmentById(R.id.fragmentContainer) == null) pickProjectThenShowHome();
+    }
+
+    @Override
+    protected void onRestoreInstanceState(@NonNull Bundle state) {
+        restoringNavigation = true;
+        try {
+            super.onRestoreInstanceState(state);
+        } finally {
+            restoringNavigation = false;
+        }
     }
 
     private Fragment fragmentForTab(int id) {
@@ -104,6 +125,26 @@ public class MainActivity extends AppCompatActivity {
             // 빠르게 두 번 눌러도 메뉴가 겹치지 않도록 즉시 등록한다.
             new ProjectMenuDialog().showNow(fm, ProjectMenuDialog.TAG);
         });
+    }
+
+    /**
+     * 알림함의 [대화로] 에서 돌아왔다 (홈 F-38). 알림함이 그 소식의 팀을 이미 "보는 중"으로 바꿔 두었다.
+     * 종이 다섯 탭에 있으니 대화 탭에서 다른 프로젝트의 소식을 열 수도 있다. 그때는 탭이 이미 골라져 있어
+     * 다시 골라도 아무 일이 없으므로 대화 화면을 새 프로젝트로 갈아 끼운다.
+     */
+    private void openChatTab() {
+        if (bottomNav == null) return;
+        // 시스템 소식은 전체 방에만 있다. 마지막에 다른 방을 보고 있었어도 전체 방을 열게 한다 (대화 F-69, 11/16)
+        ChatPrefs.openMainRoomNext(this, CurrentProject.get(this));
+        if (bottomNav.getSelectedItemId() == R.id.nav_chat) showFragment(new ChatFragment());
+        else bottomNav.setSelectedItemId(R.id.nav_chat);
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        // 알림함에서 읽고 돌아오면 종의 숫자가 줄어 있어야 한다. 로그인 화면으로 넘기는 중이면 탭이 없다
+        if (bottomNav != null) topActions.refreshBadge();
     }
 
     /** 나간 팀이나 다른 계정의 팀이 남아 있으면 내 목록의 첫 팀으로 맞춘다. */

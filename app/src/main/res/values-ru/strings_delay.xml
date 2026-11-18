@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="delay_back">←</string>
+    <string name="delay_task_tag_format">%1$s · %2$s</string>
+    <string name="delay_task_sub_format">%1$s · назначен %2$s · в связи с %3$s</string>
+    <string name="delay_due_none">Нет срока</string>
+    <string name="delay_q_when">Когда ты сможешь закончить?</string>
+    <string name="delay_now_due_format">Текущий срок — %1$s.</string>
+    <string name="delay_chip_format">%1$s\n%2$s</string>
+    <string name="delay_chip_selected_format">%1$s\n%2$s · + %3$d дней</string>
+    <string name="delay_chip_day">d</string>
+    <string name="delay_chip_week">E</string>
+    <string name="delay_q_reason">Выберите причину (необязательно)</string>
+    <string name="delay_reason_exam">Экзамен по другому предмету</string>
+    <string name="delay_reason_job">Подработка·Внеучебные занятия</string>
+    <string name="delay_reason_personal">Личные обстоятельства</string>
+    <string name="delay_reason_wait">Ожидание завершения предыдущей задачи</string>
+    <string name="delay_reason_note">🔒 Подробности сообщать не нужно.</string>
+    <string name="delay_q_scope">Кого следует уведомить?</string>
+    <string name="delay_scope_team">Вся команда</string>
+    <string name="delay_scope_leader">Только руководитель</string>
+    <string name="delay_btn_send">Отправить запрос на изменение срока</string>
+    <string name="delay_btn_send_no_reason">Отправляйте только дату без причины</string>
+    <string name="delay_sending">Отправка…</string>
+    <string name="delay_need_date">Пожалуйста, выберите новый срок</string>
+    <string name="delay_need_later">Пожалуйста, выберите дату после текущего крайнего срока</string>
+    <string name="delay_no_leader_ask">Лидера команды пока нет. Отправить всей команде?</string>
+    <string name="delay_btn_to_team">Отправить всей команде</string>
+    <string name="delay_btn_cancel">Отмена</string>
+    <string name="delay_sent">Запрос на изменение срока отправлен</string>
+    <string name="delay_not_found">Не удалось найти эту задачу. Пожалуйста, выберите его еще раз на Главная</string>
+    <string name="delay_no_due">Эта задача не имеет срока выполнения. Пожалуйста, выберите другую задачу на Главная</string>
+    <string name="delay_btn_home">Перейти на Главная</string>
+    <string name="delay_read_error">Не удалось загрузить задачу</string>
+    <string name="delay_dday_format">D-%1$d</string>
+    <string name="delay_dday_today">D-day</string>
+    <string name="delay_dday_over">D+%1$d</string>
+</resources>

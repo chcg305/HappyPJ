@@ -23,10 +23,28 @@
             android:text="@string/notice_read_all" />
     </LinearLayout>
 
-    <TextView style="@style/Text.Caption"
+    <TextView android:id="@+id/tvNoticeSubtitle" style="@style/Text.Caption"
         android:layout_width="match_parent" android:layout_height="wrap_content"
         android:layout_marginTop="4dp" android:textColor="@color/muted"
         android:text="@string/notice_subtitle" />
+
+    <!-- 범위 세그 [이 프로젝트 | 전체] — 지금 보는 프로젝트가 없으면 숨기고 전체만 보여 준다. 칸마다 안 읽은 수를 붙인다 -->
+    <LinearLayout android:id="@+id/llNoticeSeg"
+        android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:layout_marginTop="@dimen/gap_inline" android:background="@drawable/bg_segment"
+        android:orientation="horizontal" android:padding="@dimen/segment_padding"
+        android:visibility="gone">
+        <TextView android:id="@+id/tvSegProject" style="@style/Text.Body"
+            android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
+            android:background="@drawable/bg_segment_item" android:gravity="center"
+            android:paddingVertical="@dimen/card_gap" android:maxLines="1" android:ellipsize="end"
+            android:text="@string/notice_seg_project" />
+        <TextView android:id="@+id/tvSegAll" style="@style/Text.Body"
+            android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
+            android:background="@drawable/bg_segment_item" android:gravity="center"
+            android:paddingVertical="@dimen/card_gap" android:maxLines="1" android:ellipsize="end"
+            android:text="@string/notice_seg_all" />
+    </LinearLayout>
 
     <FrameLayout android:layout_width="match_parent" android:layout_height="0dp"
         android:layout_weight="1" android:layout_marginTop="@dimen/gap_inline">

@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- 사용 한도 안내 글 번역. 숫자는 data/Limits.java 와 같아야 한다 (11/18) -->
 <resources>
-    <string name="err_limit_joined">तपाईं बढीमा १० वटा परियोजनामा सामेल हुन सक्नुहुन्छ</string>
+    <string name="err_limit_joined">आफूले बनाएका र सामेल भएका गरी बढीमा 5 परियोजनामा सहभागी हुन सक्नुहुन्छ</string>
     <string name="err_limit_created">तपाईं आफैँ बढीमा ५ वटा परियोजना बनाउन सक्नुहुन्छ</string>
     <string name="err_limit_members">यो परियोजनामा बढीमा १२ जना सामेल हुन सक्छन्</string>
     <string name="err_limit_tasks">प्रत्येक परियोजनामा बढीमा २०० वटा कार्य बनाउन सकिन्छ</string>

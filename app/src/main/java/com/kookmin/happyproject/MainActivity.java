@@ -38,6 +38,80 @@ public class MainActivity extends AppCompatActivity {
     // 상태 저장 뒤에 도착한 화면 전환. 버리면 탭이 빈 채로 남으므로 화면이 다시 보일 때 붙인다
     private Fragment pending;
     private boolean restoringNavigation;
+    private com.kookmin.happyproject.data.Subscription projectWatch, selectionWatch;
+    private boolean watching;
+    private int watchGeneration;
+    private String watchedProject = "", watchedLeader = "";
+    private androidx.appcompat.app.AlertDialog deletedDialog;
+    private boolean pendingDeletedNotice;
+
+    @Override protected void onStart() {
+        super.onStart();
+        if (bottomNav == null) return;
+        watching = true;
+        selectionWatch = CurrentProject.watch(this, this::watchCurrentProject);
+        watchCurrentProject();
+    }
+
+    @Override protected void onStop() {
+        watching = false;
+        watchGeneration++;
+        if (projectWatch != null) { projectWatch.remove(); projectWatch = null; }
+        if (selectionWatch != null) { selectionWatch.remove(); selectionWatch = null; }
+        watchedProject = "";
+        if (deletedDialog != null) { deletedDialog.dismiss(); deletedDialog = null; }
+        super.onStop();
+    }
+
+    private void watchCurrentProject() {
+        String id = CurrentProject.get(this);
+        if (!watching || id.equals(watchedProject)) return;
+        int gen = ++watchGeneration;
+        if (projectWatch != null) { projectWatch.remove(); projectWatch = null; }
+        watchedProject = id;
+        watchedLeader = "";
+        if (id.isEmpty()) return;
+        projectWatch = FirestoreRepo.get().listenTeam(id, new RepoCallback<Team>() {
+            @Override public void onResult(Team team) {
+                if (!watching || gen != watchGeneration || !id.equals(CurrentProject.get(MainActivity.this))) return;
+                if (team != null) { watchedLeader = team.leaderUid; return; }
+                boolean own = FirestoreRepo.get().currentUid().equals(watchedLeader)
+                        || com.kookmin.happyproject.home.ProjectDelete.isDeleting(id);
+                if (com.kookmin.happyproject.home.ProjectDelete.isDeleting(id)) return;
+                // 다른 기기에서 팀장 본인이 지운 경우도 홈으로 옮기되 안내만 생략한다.
+                watchGeneration++;
+                if (projectWatch != null) { projectWatch.remove(); projectWatch = null; }
+                pendingDeletedNotice = !own;
+                // 목록 읽기가 실패해도 지워진 프로젝트 화면에 머물지 않는다.
+                com.kookmin.happyproject.home.ProjectDelete.forget(MainActivity.this, id, "");
+                showDeletedHome();
+                FirestoreRepo.get().loadMyTeams(new RepoCallback<List<Team>>() {
+                    @Override public void onResult(List<Team> teams) {
+                        if (isFinishing() || isDestroyed()) return;
+                        if (CurrentProject.get(MainActivity.this).isEmpty())
+                            CurrentProject.set(MainActivity.this, teams.isEmpty() ? "" : teams.get(0).teamId);
+                        if (watching && bottomNav.getSelectedItemId() == R.id.nav_home) showFragment(new HomeFragment());
+                    }
+                    @Override public void onError(Exception e) { /* 홈의 다시 시도로 목록을 회복한다. */ }
+                });
+            }
+            @Override public void onError(Exception e) { /* 연결 실패만으로 삭제 안내를 띄우지 않는다. */ }
+        });
+    }
+
+    private void showDeletedHome() {
+        if (!watching || getSupportFragmentManager().isStateSaved()) return;
+        if (bottomNav.getSelectedItemId() == R.id.nav_home) showFragment(new HomeFragment());
+        else bottomNav.setSelectedItemId(R.id.nav_home);
+        if (pendingDeletedNotice && deletedDialog == null) {
+            pendingDeletedNotice = false;
+            deletedDialog = new androidx.appcompat.app.AlertDialog.Builder(this)
+                    .setMessage(R.string.project_deleted_by_leader)
+                    .setPositiveButton(android.R.string.ok, null).create();
+            deletedDialog.setOnDismissListener(d -> deletedDialog = null);
+            deletedDialog.show();
+        }
+    }
     // 다섯 탭 오른쪽 위의 설정 · 알림. 알림함 결과를 받을 자리를 화면이 시작되기 전에 등록해야 해서 필드에서 만든다
     private final TopActions topActions = new TopActions(this, this::openChatTab);
 
@@ -172,6 +246,7 @@ public class MainActivity extends AppCompatActivity {
         super.onPostResume();
         if (bottomNav != null) backToHome.setEnabled(bottomNav.getSelectedItemId() != R.id.nav_home);
         if (pending != null) showFragment(pending);
+        if (pendingDeletedNotice) showDeletedHome();
     }
 
     private void go(Class<?> screen) {

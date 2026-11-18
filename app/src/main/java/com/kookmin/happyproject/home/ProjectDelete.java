@@ -20,7 +20,7 @@ import java.util.Set;
  * 프로젝트 삭제의 확인 창과 뒷정리 (홈 카드 ⋮, 11/16). 삭제를 부르는 화면이 늘어도 같은 흐름을 쓰도록 한곳에 둔다.
  * 팀장인지는 저장소가 다시 확인하므로 여기서는 묻지 않는다.
  */
-final class ProjectDelete {
+public final class ProjectDelete {
 
     /** 삭제를 부른 화면. 응답이 올 때 화면이 살아 있는지와, 지운 뒤 할 일(목록 다시 읽기)을 알려 준다 */
     interface Host {
@@ -93,7 +93,9 @@ final class ProjectDelete {
      * "보는 중"은 지운 것이 바로 그 프로젝트일 때만 바꾼다 — 지우는 사이 다른 카드를 골랐다면 그 선택을 그대로 둔다.
      * 팀별로 기기에 값을 두는 곳이 늘면(예: 대화의 마지막 채팅방) 여기에 한 줄을 더한다.
      */
-    static void forget(Context app, String teamId, String nextTeamId) {
+    public static boolean isDeleting(String teamId) { return busy.contains(teamId); }
+
+    public static void forget(Context app, String teamId, String nextTeamId) {
         HomePrefs.clear(app, teamId);
         ChatPrefs.clear(app, teamId);
         if (teamId.equals(CurrentProject.get(app))) CurrentProject.set(app, nextTeamId);

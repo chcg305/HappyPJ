@@ -543,7 +543,7 @@
     <string name="credit_status_waiting">In attesa</string>
     <string name="credit_legend_pct">%1$d%%</string>
     <string name="credit_chart_note">Completate %1$d · In corso %2$d · In attesa %3$d</string>
-    <string name="credit_foot">Punteggio = tempo stimato × peso difficoltà (Bassa 1 · Media 2 · Alta 3). La quota riflette i punti delle attività completate. I valori vuoti valgono 1 ora · Media</string>
+    <string name="credit_foot">Il grafico mostra i progressi del gruppo in base al numero di attività. La quota usa i punti delle attività completate. Punteggio = tempo stimato × peso difficoltà (Bassa 1 · Media 2 · Alta 3). La quota riflette i punti delle attività completate. I valori vuoti valgono 1 ora · Media</string>
     <string name="role_label_difficulty">Difficoltà</string>
     <string name="role_difficulty_low">Bassa</string>
     <string name="role_difficulty_mid">Media</string>
@@ -659,4 +659,17 @@
     <string name="display_notice_release">%1$s ha richiesto di restituire %2$s</string>
     <string name="display_notice_delay">%1$s ha richiesto di modificare la scadenza di %2$s</string>
     <string name="display_notice_document">%1$s ha caricato %2$s</string>
+
+    <!-- 11/18 삭제·나가기·크레딧 진행률 -->
+    <string name="project_deleted_by_leader">Il capogruppo ha eliminato questo progetto</string>
+    <string name="home_card_menu_leave">Esci dal progetto</string>
+    <string name="home_leave_confirm">Vuoi uscire da %1$s? Scomparirà solo dal tuo elenco. Il gruppo e i suoi dati rimarranno</string>
+    <string name="credit_progress_count">Completate %1$d · Totale %2$d</string>
+    <string name="credit_progress_empty">Nessuna attività completata. Completando le attività si riempie il cerchio</string>
+    <string name="credit_unassigned_done">Attività completate senza responsabile</string>
+    <string name="credit_done_count">%1$d attività</string>
+    <string name="credit_share_score">Quota %1$d%% · %2$d punti</string>
+    <string name="credit_member_counts">Completate %1$d · Assegnate %2$d</string>
+    <string name="credit_progress_explanation">Il grafico mostra i progressi del gruppo in base al numero di attività. La quota usa i punti delle attività completate</string>
+    <string name="credit_progress_pct">%1$d%%</string>
 </resources>

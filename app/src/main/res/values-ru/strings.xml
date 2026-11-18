@@ -543,7 +543,7 @@
     <string name="credit_status_waiting">Ожидает</string>
     <string name="credit_legend_pct">%1$d%%</string>
     <string name="credit_chart_note">Завершено: %1$d · В работе: %2$d · Ожидает: %3$d</string>
-    <string name="credit_foot">Баллы = оценка в часах × вес сложности (низкая 1 · средняя 2 · высокая 3). Доля вклада — доля баллов за завершённые задачи. Для пустых значений: 1 час · средняя сложность</string>
+    <string name="credit_foot">Кольцо показывает прогресс команды по числу задач. Доля рассчитывается по баллам завершённых задач. Баллы = оценка в часах × вес сложности (низкая 1 · средняя 2 · высокая 3). Доля вклада — доля баллов за завершённые задачи. Для пустых значений: 1 час · средняя сложность</string>
     <string name="role_label_difficulty">Сложность</string>
     <string name="role_difficulty_low">Низкая</string>
     <string name="role_difficulty_mid">Средняя</string>
@@ -659,4 +659,17 @@
     <string name="display_notice_release">%1$s запрашивает освобождение задачи %2$s</string>
     <string name="display_notice_delay">%1$s запрашивает изменение срока для %2$s</string>
     <string name="display_notice_document">%1$s: загружено %2$s</string>
+
+    <!-- 11/18 삭제·나가기·크레딧 진행률 -->
+    <string name="project_deleted_by_leader">Руководитель команды удалил этот проект</string>
+    <string name="home_card_menu_leave">Выйти из проекта</string>
+    <string name="home_leave_confirm">Выйти из %1$s? Проект исчезнет только у вас. Команда и записи сохранятся</string>
+    <string name="credit_progress_count">Готово %1$d · Всего %2$d</string>
+    <string name="credit_progress_empty">Завершённых задач пока нет. Выполнение задач заполняет кольцо</string>
+    <string name="credit_unassigned_done">Завершённые задачи без исполнителя</string>
+    <string name="credit_done_count">%1$d задач</string>
+    <string name="credit_share_score">Доля %1$d%% · %2$d баллов</string>
+    <string name="credit_member_counts">Готово %1$d · Назначено %2$d</string>
+    <string name="credit_progress_explanation">Кольцо показывает прогресс команды по числу задач. Доля рассчитывается по баллам завершённых задач</string>
+    <string name="credit_progress_pct">%1$d%%</string>
 </resources>

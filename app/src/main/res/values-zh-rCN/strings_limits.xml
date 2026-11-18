@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- 사용 한도 안내 글 번역. 숫자는 data/Limits.java 와 같아야 한다 (11/18) -->
 <resources>
-    <string name="err_limit_joined">最多可参与 10 个项目</string>
+    <string name="err_limit_joined">创建和加入的项目合计最多可参与5个</string>
     <string name="err_limit_created">最多可自己创建 5 个项目</string>
     <string name="err_limit_members">此项目最多可有 12 人参与</string>
     <string name="err_limit_tasks">每个项目最多可创建 200 个任务</string>

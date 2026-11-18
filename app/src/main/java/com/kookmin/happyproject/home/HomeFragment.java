@@ -48,7 +48,7 @@ import java.util.function.Consumer;
  * 오른쪽 위 종(F-23, F-38)은 다섯 탭이 함께 쓰게 되어 몸통의 TopActions 가 맡는다 (11/16).
  */
 public class HomeFragment extends Fragment {
-    private static final int MENU_SETTINGS = 1, MENU_DELETE = 2;
+    private static final int MENU_SETTINGS = 1, MENU_DELETE = 2, MENU_LEAVE = 3;
     private int generation;
     private View progress, empty, error, content, guide;
     private TextView errorText, count;
@@ -234,18 +234,51 @@ public class HomeFragment extends Fragment {
             delete.setSpan(new ForegroundColorSpan(ContextCompat.getColor(context, R.color.late)),
                     0, delete.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
             menu.getMenu().add(Menu.NONE, MENU_DELETE, Menu.NONE, delete);
+        } else {
+            menu.getMenu().add(Menu.NONE, MENU_LEAVE, Menu.NONE, R.string.home_card_menu_leave);
         }
         menu.setOnMenuItemClickListener(item -> {
             if (item.getItemId() == MENU_SETTINGS) {
                 startActivity(ProjectSettingsActivity.intent(requireContext(), card.team.teamId));
             } else if (item.getItemId() == MENU_DELETE) {
                 confirmDelete(card.team);
+            } else if (item.getItemId() == MENU_LEAVE) {
+                confirmLeave(card.team);
             }
             return true;
         });
         menu.setOnDismissListener(m -> { if (cardMenu == m) cardMenu = null; });
         cardMenu = menu;
         menu.show();
+    }
+
+    private void confirmLeave(Team team) {
+        if (deleteDialog != null && deleteDialog.isShowing()) return;
+        Context app = requireContext().getApplicationContext();
+        AlertDialog dialog = new AlertDialog.Builder(requireContext())
+                .setMessage(getString(R.string.home_leave_confirm, team.name))
+                .setNegativeButton(R.string.settings_leave_cancel, null)
+                .setPositiveButton(R.string.settings_leave_confirm, null).create();
+        deleteDialog = dialog;
+        dialog.show();
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(false);
+            FirestoreRepo.get().leaveTeam(team.teamId, new RepoCallback<Void>() {
+                @Override public void onResult(Void value) {
+                    String next = "";
+                    for (Team t : myTeams) if (!team.teamId.equals(t.teamId)) { next = t.teamId; break; }
+                    ProjectDelete.forget(app, team.teamId, next);
+                    dialog.dismiss();
+                    if (deleteDialog == dialog) deleteDialog = null;
+                    if (isAdded() && getView() != null && isResumed()) loadAll();
+                }
+                @Override public void onError(Exception e) {
+                    if (!dialog.isShowing()) return;
+                    dialog.getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(true);
+                    Toast.makeText(app, Ui.errorText(app, e), Toast.LENGTH_SHORT).show();
+                }
+            });
+        });
     }
 
     private void confirmDelete(Team team) {

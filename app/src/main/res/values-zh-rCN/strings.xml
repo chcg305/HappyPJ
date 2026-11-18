@@ -543,7 +543,7 @@
     <string name="credit_status_waiting">待处理</string>
     <string name="credit_legend_pct">%1$d%%</string>
     <string name="credit_chart_note">已完成 %1$d项 · 进行中 %2$d项 · 待处理 %3$d项</string>
-    <string name="credit_foot">得分 = 预计用时 × 难度权重（低1 · 中2 · 高3）。占比按已完成任务得分计算。空值按1小时 · 中计算</string>
+    <string name="credit_foot">圆环按任务数量显示团队进度，贡献占比按已完成任务的分数计算. 得分 = 预计用时 × 难度权重（低1 · 中2 · 高3）。占比按已完成任务得分计算。空值按1小时 · 中计算</string>
     <string name="role_label_difficulty">难度</string>
     <string name="role_difficulty_low">低</string>
     <string name="role_difficulty_mid">中</string>
@@ -659,4 +659,17 @@
     <string name="display_notice_release">%1$s申请放回%2$s</string>
     <string name="display_notice_delay">%1$s申请调整%2$s的截止日期</string>
     <string name="display_notice_document">%1$s上传了%2$s</string>
+
+    <!-- 11/18 삭제·나가기·크레딧 진행률 -->
+    <string name="project_deleted_by_leader">队长已删除此项目</string>
+    <string name="home_card_menu_leave">退出项目</string>
+    <string name="home_leave_confirm">要退出%1$s吗？仅从你的列表中消失，团队和记录仍会保留</string>
+    <string name="credit_progress_count">已完成 %1$d项 · 共 %2$d项</string>
+    <string name="credit_progress_empty">尚无已完成任务。完成任务后圆环会逐渐填满</string>
+    <string name="credit_unassigned_done">无负责人的已完成任务</string>
+    <string name="credit_done_count">%1$d项</string>
+    <string name="credit_share_score">贡献占比 %1$d%% · %2$d分</string>
+    <string name="credit_member_counts">已完成 %1$d项 · 已分配 %2$d项</string>
+    <string name="credit_progress_explanation">圆环按任务数量显示团队进度，贡献占比按已完成任务的分数计算</string>
+    <string name="credit_progress_pct">%1$d%%</string>
 </resources>

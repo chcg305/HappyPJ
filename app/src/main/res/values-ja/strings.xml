@@ -543,7 +543,7 @@
     <string name="credit_status_waiting">未着手</string>
     <string name="credit_legend_pct">%1$d%%</string>
     <string name="credit_chart_note">完了 %1$d件 · 進行中 %2$d件 · 待機 %3$d件</string>
-    <string name="credit_foot">点数 = 予定時間 × 難易度の重み（低 1 · 中 2 · 高 3）。貢献割合は完了タスクの点数比です。空欄は1時間 · 中として計算します</string>
+    <string name="credit_foot">ドーナツはタスク件数で見たチームの進捗率で、貢献割合は完了タスクの点数の比率です. 点数 = 予定時間 × 難易度の重み（低 1 · 中 2 · 高 3）。貢献割合は完了タスクの点数比です。空欄は1時間 · 中として計算します</string>
     <string name="role_label_difficulty">難易度</string>
     <string name="role_difficulty_low">低</string>
     <string name="role_difficulty_mid">中</string>
@@ -659,4 +659,17 @@
     <string name="display_notice_release">%1$sさんが%2$sの返却を依頼しました</string>
     <string name="display_notice_delay">%1$sさんが%2$sの期限変更を依頼しました</string>
     <string name="display_notice_document">%1$sさんが%2$sをアップロードしました</string>
+
+    <!-- 11/18 삭제·나가기·크레딧 진행률 -->
+    <string name="project_deleted_by_leader">チームリーダーがこのプロジェクトを削除しました</string>
+    <string name="home_card_menu_leave">プロジェクトを退出</string>
+    <string name="home_leave_confirm">%1$sから退出しますか？自分の一覧からのみ消え、チームと記録は残ります</string>
+    <string name="credit_progress_count">完了 %1$d件 · 全体 %2$d件</string>
+    <string name="credit_progress_empty">完了したタスクはまだありません。完了するとリングが埋まります</string>
+    <string name="credit_unassigned_done">担当者のいない完了タスク</string>
+    <string name="credit_done_count">%1$d件</string>
+    <string name="credit_share_score">貢献割合 %1$d%% · %2$d点</string>
+    <string name="credit_member_counts">完了 %1$d件 · 担当 %2$d件</string>
+    <string name="credit_progress_explanation">ドーナツはタスク件数で見たチームの進捗率で、貢献割合は完了タスクの点数の比率です</string>
+    <string name="credit_progress_pct">%1$d%%</string>
 </resources>

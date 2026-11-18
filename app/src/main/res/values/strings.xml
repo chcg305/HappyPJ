@@ -579,7 +579,7 @@
     <string name="credit_status_waiting">대기</string>
     <string name="credit_legend_pct">%1$d%%</string>
     <string name="credit_chart_note">완료 %1$d건 · 진행 %2$d건 · 대기 %3$d건</string>
-    <string name="credit_foot">점수 = 예상 시간 × 난이도 가중치(하 1 · 중 2 · 상 3)예요. 지분은 끝낸 업무 점수의 비율이에요. 값이 비었으면 1시간 · 중으로 세요</string>
+    <string name="credit_foot">도넛은 업무 건수로 본 팀 진행률이고, 지분은 완료 업무 점수의 비율이에요. 점수 = 예상 시간 × 난이도 가중치(하 1 · 중 2 · 상 3)예요. 지분은 끝낸 업무 점수의 비율이에요. 값이 비었으면 1시간 · 중으로 세요</string>
 
     <!-- 기여도 양식 · 난이도 · 점수 (v1.8, 11/16 스프린트 리뷰) -->
     <string name="role_label_difficulty">난이도</string>
@@ -697,4 +697,17 @@
     <string name="display_notice_release">%1$s님이 %2$s 되돌리기를 요청했어요</string>
     <string name="display_notice_delay">%1$s님이 %2$s 기한 조정을 요청했어요</string>
     <string name="display_notice_document">%1$s님이 %2$s을 올렸어요</string>
+
+    <!-- 11/18 삭제·나가기·크레딧 진행률 -->
+    <string name="project_deleted_by_leader">팀장이 이 프로젝트를 삭제했어요</string>
+    <string name="home_card_menu_leave">프로젝트 나가기</string>
+    <string name="home_leave_confirm">%1$s에서 나갈까요? 나에게서만 사라지고 팀과 기록은 그대로 남아요</string>
+    <string name="credit_progress_count">완료 %1$d건 · 전체 %2$d건</string>
+    <string name="credit_progress_empty">아직 끝낸 업무가 없어요. 업무를 끝내면 고리가 채워져요</string>
+    <string name="credit_unassigned_done">담당자 없는 완료 업무</string>
+    <string name="credit_done_count">%1$d건</string>
+    <string name="credit_share_score">지분 %1$d%% · %2$d점</string>
+    <string name="credit_member_counts">완료 %1$d건 · 맡은 업무 %2$d건</string>
+    <string name="credit_progress_explanation">도넛은 업무 건수로 본 팀 진행률이고, 지분은 완료 업무 점수의 비율이에요</string>
+    <string name="credit_progress_pct">%1$d%%</string>
 </resources>

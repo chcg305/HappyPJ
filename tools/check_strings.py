@@ -7,7 +7,7 @@ import sys
 import xml.etree.ElementTree as ET
 
 ROOT = Path(__file__).resolve().parents[1]
-FILES = ('strings.xml', 'strings_delay.xml', 'strings_doc.xml')
+FILES = ('strings.xml', 'strings_delay.xml', 'strings_doc.xml', 'strings_limits.xml')
 LANGS = ('en', 'ja', 'zh-rCN', 'vi', 'in', 'es', 'it', 'de', 'ru', 'kk', 'mn', 'uz', 'ne', 'my')
 PLACEHOLDER = re.compile(r'%(?:\d+\$)?[-#+ 0,(]*\d*(?:\.\d+)?(?:[tT][a-zA-Z]|[a-zA-Z%])')
 SYMBOLS = re.compile('[▾▴♚✎＋·←→✓✕○●−×÷ⓘ›🔒👤👑]')

@@ -26,11 +26,11 @@ import java.util.Map;
 
 /**
  * 크레딧 세그 (v1.7, 11/16). 업무량 · 진행 세그를 하나로 합쳐 대신한다.
- * 사람마다 지금까지 끝낸 업무를 건수 · 점수 · 지분(도넛)으로 보여 줘, 누가 얼마나 기여했는지 한눈에 보이게 한다.
+ * 사람마다 지금까지 끝낸 업무를 건수 · 점수 · 지분으로 보여 줘, 누가 얼마나 기여했는지 한눈에 보이게 한다.
  *
  * 지분 = 끝낸("완료") 업무 점수의 비율. 점수 = 예상 시간 × 난이도 가중치이고 계산은 CreditScore 한곳에서 한다 (v1.8, 11/16).
  * 점수는 팀장이 정한 기여도 양식(Team.creditFields)을 따르므로 팀 문서도 함께 읽는다.
- * 도넛 그래프 안에 팀이 끝낸 업무의 점수와 건수를 적고, 사람마다 끝낸 건수와 점수를 아래에 적는다.
+ * 도넛은 전체 업무 중 완료 비율이며, 팀원 카드의 지분은 완료 점수 비율이다.
  * 순위표처럼 보이되 낙인이 되지 않게, 글은 사실만 적는다. 읽기만 한다.
  *
  * 사람 카드를 누르면 그 사람이 맡은 업무가 펼쳐진다 — 무엇을 가져갔고 그중 무엇이 끝났는지.
@@ -134,6 +134,7 @@ class CreditTabView extends RoleTabView {
         }
         int unassigned = 0, teamDone = 0;
         for (Task t : tasks) {
+            if ("완료".equals(t.status)) teamDone++;
             String owner = t.assigneeUid == null ? "" : t.assigneeUid;
             if (owner.isEmpty()) { unassigned++; continue; }
             Row r = byUid.get(owner);
@@ -143,7 +144,6 @@ class CreditTabView extends RoleTabView {
             if ("완료".equals(t.status)) {
                 r.doneCount++;
                 r.score += CreditScore.score(t, form);
-                teamDone++;
             }
         }
 
@@ -155,9 +155,10 @@ class CreditTabView extends RoleTabView {
                 : String.valueOf(a.member.name).compareTo(String.valueOf(b.member.name)));
 
         tvSummary.setText(ctx().getString(R.string.credit_summary, unassigned));
-        // 도넛 가운데: 팀이 끝낸 업무의 점수(지분의 분모)와 건수
-        tvCenterBig.setText(ctx().getString(R.string.credit_center_score, totalScore));
-        tvCenterSub.setText(ctx().getString(R.string.credit_center_count, teamDone));
+        // 담당자가 없어도 팀의 전체 업무와 완료 기록에 포함해야 진행률이 줄어들지 않는다.
+        tvCenterBig.setText(ctx().getString(R.string.credit_progress_pct,
+                tasks.isEmpty() ? 0 : 100 * teamDone / tasks.size()));
+        tvCenterSub.setText(ctx().getString(R.string.credit_progress_count, teamDone, tasks.size()));
         // 펼친 목록은 끝낸 것을 위로 — 크레딧은 끝낸 일을 보는 화면이다. 같은 상태끼리는 받은 순서 그대로
         for (Row r : rows) {
             List<Task> done = new ArrayList<>(), rest = new ArrayList<>();
@@ -165,33 +166,41 @@ class CreditTabView extends RoleTabView {
             r.tasks.clear(); r.tasks.addAll(done); r.tasks.addAll(rest);
         }
         lastRows = rows; lastTotal = totalScore; lastMax = max;
-        renderShare(rows, totalScore);
+        renderShare(rows, tasks.size(), teamDone);
         renderMembers(rows, totalScore, max);
     }
 
-    // 도넛: 사람마다 아바타 색 조각, 크기는 끝낸 업무 점수의 비율(지분). 아직 아무도 끝내지 못했으면 빈 고리만 둔다
-    private void renderShare(List<Row> rows, int totalHours) {
-        float[] values = new float[rows.size()];
-        int[] colors = new int[rows.size()];
+    // 한 바퀴는 전체 업무 수다. 완료 기록의 담당자가 없어도 완료 조각은 남긴다.
+    private void renderShare(List<Row> rows, int totalTasks, int teamDone) {
+        float[] values = new float[rows.size() + 2];
+        int[] colors = new int[values.length];
+        int assignedDone = 0;
         for (int i = 0; i < rows.size(); i++) {
-            values[i] = rows.get(i).score;
+            values[i] = rows.get(i).doneCount;
+            assignedDone += rows.get(i).doneCount;
             colors[i] = sliceColor(i);
         }
+        int withoutOwner = teamDone - assignedDone;
+        values[rows.size()] = withoutOwner;
+        colors[rows.size()] = ContextCompat.getColor(ctx(), R.color.done);
+        values[rows.size() + 1] = totalTasks - teamDone;
+        colors[rows.size() + 1] = ContextCompat.getColor(ctx(), R.color.border);
         donut.setData(values, colors);
-        // 도넛 오른쪽 범례 — 어느 색이 누구인지 아래 목록까지 내려가지 않고 알 수 있게 (11/16 스프린트 리뷰)
         llLegend.removeAllViews();
-        LayoutInflater inf = LayoutInflater.from(ctx());
-        for (int i = 0; i < rows.size(); i++) {
-            Row r = rows.get(i);
-            View v = inf.inflate(R.layout.item_credit_legend, llLegend, false);
-            v.findViewById(R.id.vLegendDot).setBackground(dotOf(colors[i]));
-            ((TextView) v.findViewById(R.id.tvLegendName)).setText(nameOf(r.member));
-            int pct = totalHours == 0 ? 0 : Math.round(100f * r.score / totalHours);
-            ((TextView) v.findViewById(R.id.tvLegendPct)).setText(ctx().getString(R.string.credit_legend_pct, pct));
-            llLegend.addView(v);
-        }
-        tvShareNote.setText(totalHours <= 0 ? ctx().getString(R.string.credit_share_empty) : "");
-        tvShareNote.setVisibility(totalHours <= 0 ? View.VISIBLE : View.GONE);
+        for (int i = 0; i < rows.size(); i++)
+            addLegend(nameOf(rows.get(i).member), rows.get(i).doneCount, colors[i]);
+        if (withoutOwner > 0) addLegend(ctx().getString(R.string.credit_unassigned_done),
+                withoutOwner, colors[rows.size()]);
+        tvShareNote.setText(R.string.credit_progress_empty);
+        tvShareNote.setVisibility(teamDone == 0 ? View.VISIBLE : View.GONE);
+    }
+
+    private void addLegend(String name, int count, int color) {
+        View v = LayoutInflater.from(ctx()).inflate(R.layout.item_credit_legend, llLegend, false);
+        v.findViewById(R.id.vLegendDot).setBackground(dotOf(color));
+        ((TextView) v.findViewById(R.id.tvLegendName)).setText(name);
+        ((TextView) v.findViewById(R.id.tvLegendPct)).setText(ctx().getString(R.string.credit_done_count, count));
+        llLegend.addView(v);
     }
 
     private void renderMembers(List<Row> rows, int totalHours, int max) {
@@ -206,14 +215,10 @@ class CreditTabView extends RoleTabView {
             // 가장 많이 끝낸 사람에게만 붙인다. 아직 아무도 없으면(0) 붙이지 않는다
             v.findViewById(R.id.tvCreditTop).setVisibility(max > 0 && r.score == max ? View.VISIBLE : View.GONE);
             int pct = totalHours == 0 ? 0 : Math.round(100f * r.score / totalHours);
-            ((TextView) v.findViewById(R.id.tvCreditPoint)).setText(ctx().getString(R.string.credit_share_pct, pct));
+            ((TextView) v.findViewById(R.id.tvCreditPoint)).setText(ctx().getString(R.string.credit_share_score, pct, r.score));
 
             TextView sub = v.findViewById(R.id.tvCreditSub);
-            if (r.ownedCount == 0) {
-                sub.setText(R.string.credit_none_owned);
-            } else {
-                sub.setText(ctx().getString(R.string.credit_sub, r.doneCount, r.score, r.ownedCount));
-            }
+            sub.setText(ctx().getString(R.string.credit_member_counts, r.doneCount, r.ownedCount));
             bindTasks(v, r);
             llMembers.addView(v);
         }

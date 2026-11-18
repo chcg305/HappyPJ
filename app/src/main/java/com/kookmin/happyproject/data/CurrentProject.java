@@ -22,6 +22,15 @@ public final class CurrentProject {
         prefs(c).edit().putString(KEY, teamId == null ? "" : teamId).apply();
     }
 
+    public static Subscription watch(Context c, Runnable changed) {
+        SharedPreferences preferences = prefs(c);
+        SharedPreferences.OnSharedPreferenceChangeListener listener = (p, key) -> {
+            if (KEY.equals(key)) changed.run();
+        };
+        preferences.registerOnSharedPreferenceChangeListener(listener);
+        return () -> preferences.unregisterOnSharedPreferenceChangeListener(listener);
+    }
+
     private static SharedPreferences prefs(Context c) {
         return c.getApplicationContext().getSharedPreferences(PREFS, Context.MODE_PRIVATE);
     }

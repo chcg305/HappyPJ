@@ -543,7 +543,7 @@
     <string name="credit_status_waiting">Ausstehend</string>
     <string name="credit_legend_pct">%1$d%%</string>
     <string name="credit_chart_note">%1$d erledigt · %2$d in Bearbeitung · %3$d ausstehend</string>
-    <string name="credit_foot">Punkte = geschätzte Stunden × Schwierigkeitsgewicht (niedrig 1 · mittel 2 · hoch 3). Der Anteil entspricht den Punkten aus erledigten Aufgaben. Bei fehlenden Werten gelten 1 Stunde · Mittel</string>
+    <string name="credit_foot">Der Ring zeigt den Teamfortschritt nach Aufgabenanzahl. Der Anteil basiert auf den Punkten erledigter Aufgaben. Punkte = geschätzte Stunden × Schwierigkeitsgewicht (niedrig 1 · mittel 2 · hoch 3). Der Anteil entspricht den Punkten aus erledigten Aufgaben. Bei fehlenden Werten gelten 1 Stunde · Mittel</string>
     <string name="role_label_difficulty">Schwierigkeitsgrad</string>
     <string name="role_difficulty_low">Niedrig</string>
     <string name="role_difficulty_mid">Mittel</string>
@@ -659,4 +659,17 @@
     <string name="display_notice_release">%1$s hat die Freigabe von %2$s angefragt</string>
     <string name="display_notice_delay">%1$s hat eine Friständerung für %2$s angefragt</string>
     <string name="display_notice_document">%1$s hat %2$s hochgeladen</string>
+
+    <!-- 11/18 삭제·나가기·크레딧 진행률 -->
+    <string name="project_deleted_by_leader">Die Teamleitung hat dieses Projekt gelöscht</string>
+    <string name="home_card_menu_leave">Projekt verlassen</string>
+    <string name="home_leave_confirm">%1$s verlassen? Es verschwindet nur aus deiner Liste. Das Team und seine Daten bleiben erhalten</string>
+    <string name="credit_progress_count">Erledigt %1$d · Gesamt %2$d</string>
+    <string name="credit_progress_empty">Noch keine erledigten Aufgaben. Erledigte Aufgaben füllen den Ring</string>
+    <string name="credit_unassigned_done">Erledigte Aufgaben ohne Zuständigkeit</string>
+    <string name="credit_done_count">%1$d Aufgaben</string>
+    <string name="credit_share_score">Anteil %1$d%% · %2$d Punkte</string>
+    <string name="credit_member_counts">Erledigt %1$d · Zugewiesen %2$d</string>
+    <string name="credit_progress_explanation">Der Ring zeigt den Teamfortschritt nach Aufgabenanzahl. Der Anteil basiert auf den Punkten erledigter Aufgaben</string>
+    <string name="credit_progress_pct">%1$d%%</string>
 </resources>

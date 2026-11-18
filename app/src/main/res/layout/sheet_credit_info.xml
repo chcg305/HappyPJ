@@ -58,6 +58,13 @@
                 android:text="@string/credit_info_share" />
         </LinearLayout>
 
+        <TextView
+            style="@style/Text.Body"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="@dimen/card_gap"
+            android:text="@string/credit_progress_explanation" />
+
         <!-- 지금 이 팀의 양식 -->
         <TextView
             style="@style/Text.Label"

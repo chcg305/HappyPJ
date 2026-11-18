@@ -543,7 +543,7 @@
     <string name="credit_status_waiting">बाँकी</string>
     <string name="credit_legend_pct">%1$d%%</string>
     <string name="credit_chart_note">%1$d कार्यहरू · प्रगतिमा %2$d कार्यहरू · पेन्डिङ %3$d कार्यहरू</string>
-    <string name="credit_foot">अङ्क = अनुमानित घण्टा × कठिनाइको भार (न्यून 1 · मध्यम 2 · उच्च 3)। योगदानको हिस्सा पूरा भएका कार्यको अङ्कको अनुपात हो। खाली मानका लागि 1 घण्टा · मध्यम मानिन्छ</string>
+    <string name="credit_foot">घेराले कामको सङ्ख्याका आधारमा टोलीको प्रगति देखाउँछ। हिस्सा पूरा कामका अङ्कको अनुपात हो. अङ्क = अनुमानित घण्टा × कठिनाइको भार (न्यून 1 · मध्यम 2 · उच्च 3)। योगदानको हिस्सा पूरा भएका कार्यको अङ्कको अनुपात हो। खाली मानका लागि 1 घण्टा · मध्यम मानिन्छ</string>
     <string name="role_label_difficulty">कठिनाइ</string>
     <string name="role_difficulty_low">न्यून</string>
     <string name="role_difficulty_mid">मध्यम</string>
@@ -659,4 +659,17 @@
     <string name="display_notice_release">%1$s ले %2$s कार्य छोड्न अनुरोध गर्नुभयो</string>
     <string name="display_notice_delay">%1$s ले %2$s को म्याद परिवर्तन गर्न अनुरोध गर्नुभयो</string>
     <string name="display_notice_document">%1$s ले %2$s अपलोड गर्नुभयो</string>
+
+    <!-- 11/18 삭제·나가기·크레딧 진행률 -->
+    <string name="project_deleted_by_leader">टोली प्रमुखले यो परियोजना मेटाउनुभयो</string>
+    <string name="home_card_menu_leave">परियोजना छोड्नुहोस्</string>
+    <string name="home_leave_confirm">%1$s छोड्ने हो? यो तपाईंको सूचीबाट मात्र हट्छ। टोली र अभिलेख यथावत् रहन्छन्</string>
+    <string name="credit_progress_count">पूरा %1$d · जम्मा %2$d</string>
+    <string name="credit_progress_empty">अझै कुनै काम पूरा भएको छैन। काम पूरा हुँदा घेरा भरिन्छ</string>
+    <string name="credit_unassigned_done">जिम्मेवार व्यक्ति नभएका पूरा काम</string>
+    <string name="credit_done_count">%1$d काम</string>
+    <string name="credit_share_score">हिस्सा %1$d%% · %2$d अङ्क</string>
+    <string name="credit_member_counts">पूरा %1$d · जिम्मा लिएको %2$d</string>
+    <string name="credit_progress_explanation">घेराले कामको सङ्ख्याका आधारमा टोलीको प्रगति देखाउँछ। हिस्सा पूरा कामका अङ्कको अनुपात हो</string>
+    <string name="credit_progress_pct">%1$d%%</string>
 </resources>

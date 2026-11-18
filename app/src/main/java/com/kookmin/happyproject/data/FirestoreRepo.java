@@ -151,6 +151,9 @@ public class FirestoreRepo {
     private void createTeamChecked(String name, String template, Timestamp dueDate, RepoCallback<Team> cb) {
         User me = users.get(currentUid());
         if (me == null) { fail(cb, R.string.err_need_login); return; }
+        if (real == null && me.teamIds.size() >= Limits.of(null).maxJoined) {
+            fail(cb, R.string.err_limit_joined); return;
+        }
         TeamBox box = newTeam(name.trim(), template, dueDate);
         seedTemplate(box);
         // 만든 사람이 임시 팀장이 된다. 나중에 할당 탭 역할 섹션에서 다른 팀원에게 넘긴다 (v1.5)
@@ -200,7 +203,12 @@ public class FirestoreRepo {
         String code = inviteCode.trim().toUpperCase();
         for (TeamBox box : teams.values()) {
             if (box.team.inviteCode.equals(code)) {
-                if (!box.members.containsKey(me.uid)) addMember(box, me, "팀원");
+                if (!box.members.containsKey(me.uid)) {
+                    if (me.teamIds.size() >= Limits.of(null).maxJoined) {
+                        fail(cb, R.string.err_limit_joined); return;
+                    }
+                    addMember(box, me, "팀원");
+                }
                 ok(cb, box.team);
                 return;
             }
@@ -223,7 +231,7 @@ public class FirestoreRepo {
         List<Team> out = new ArrayList<>();
         User me = users.get(currentUid);
         if (me != null) {
-            // 지워진 팀은 내 목록에서 스스로 걷어 낸다 (v1.9 — deleteTeam 은 남의 teamIds 를 고치지 않는다)
+            // 지워진 팀은 내 목록에서 스스로 걷어 낸다 (삭제 재시도와 과거 데이터의 안전망)
             for (String id : new ArrayList<>(me.teamIds)) {
                 TeamBox box = teams.get(id);
                 if (box != null) out.add(box.team);
@@ -276,7 +284,7 @@ public class FirestoreRepo {
 
     /**
      * 팀장만. 프로젝트를 통째로 지운다 (v1.9) — 하위 문서 전부, 팀원 문서, 내 teamIds, 팀 문서.
-     * 다른 팀원의 teamIds 는 고치지 않고 그 사람의 loadMyTeams 가 스스로 정리한다.
+     * 모든 팀원의 teamIds도 함께 정리하고 loadMyTeams의 정리는 안전망으로 남긴다.
      * 이미 지워진 프로젝트면 성공으로 돌려준다. 올린 파일(Dropbox)은 여기서 지우지 않는다.
      */
     public void deleteTeam(String teamId, RepoCallback<Void> cb) {
@@ -296,8 +304,19 @@ public class FirestoreRepo {
     /** 앱 메모리 쪽에서도 팀을 뺀다. 남겨 두면 알림함(loadMyNotices)이 지운 팀의 소식을 계속 찾는다 */
     private void deleteLocally(String teamId) {
         teams.remove(teamId);
-        User me = users.get(currentUid);
-        if (me != null && me.teamIds != null) me.teamIds.remove(teamId);
+        for (User user : users.values()) {
+            if (user.teamIds != null) user.teamIds.remove(teamId);
+        }
+        changed("team:" + teamId);
+    }
+
+    /** 서버 확인된 팀 문서만 전달한다. 삭제되면 null, 연결 오류는 onError다. */
+    public Subscription listenTeam(String teamId, RepoCallback<Team> cb) {
+        if (real != null) return real.listenTeam(teamId, cb);
+        return listen("team:" + teamId, cb, () -> {
+            TeamBox box = teams.get(teamId);
+            ok(cb, box == null ? null : box.team);
+        });
     }
 
     public void addPhase(String teamId, String phase, RepoCallback<Void> cb) {

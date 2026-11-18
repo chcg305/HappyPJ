@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- 사용 한도 안내 글 번역. 숫자는 data/Limits.java 와 같아야 한다 (11/18) -->
 <resources>
-    <string name="err_limit_joined">Du kannst an bis zu 10 Projekten teilnehmen</string>
+    <string name="err_limit_joined">Du kannst an insgesamt bis zu 5 Projekten teilnehmen, einschließlich selbst erstellter Projekte</string>
     <string name="err_limit_created">Du kannst selbst bis zu 5 Projekte erstellen</string>
     <string name="err_limit_members">An diesem Projekt können bis zu 12 Personen teilnehmen</string>
     <string name="err_limit_tasks">Pro Projekt sind bis zu 200 Aufgaben möglich</string>

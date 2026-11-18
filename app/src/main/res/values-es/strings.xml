@@ -543,7 +543,7 @@
     <string name="credit_status_waiting">Pendiente</string>
     <string name="credit_legend_pct">%1$d%%</string>
     <string name="credit_chart_note">Completadas %1$d · En curso %2$d · Pendientes %3$d</string>
-    <string name="credit_foot">Puntuación = tiempo estimado × peso de dificultad (Baja 1 · Media 2 · Alta 3). La cuota refleja los puntos de tareas completadas. Los valores vacíos cuentan como 1 hora · Media</string>
+    <string name="credit_foot">El anillo muestra el progreso del equipo por cantidad de tareas. El aporte usa los puntos de las tareas completadas. Puntuación = tiempo estimado × peso de dificultad (Baja 1 · Media 2 · Alta 3). La cuota refleja los puntos de tareas completadas. Los valores vacíos cuentan como 1 hora · Media</string>
     <string name="role_label_difficulty">Dificultad</string>
     <string name="role_difficulty_low">Baja</string>
     <string name="role_difficulty_mid">Media</string>
@@ -659,4 +659,17 @@
     <string name="display_notice_release">%1$s ha solicitado devolver %2$s</string>
     <string name="display_notice_delay">%1$s ha solicitado cambiar la fecha límite de %2$s</string>
     <string name="display_notice_document">%1$s ha subido %2$s</string>
+
+    <!-- 11/18 삭제·나가기·크레딧 진행률 -->
+    <string name="project_deleted_by_leader">El líder del equipo eliminó este proyecto</string>
+    <string name="home_card_menu_leave">Salir del proyecto</string>
+    <string name="home_leave_confirm">¿Salir de %1$s? Solo desaparecerá de tu lista. El equipo y sus registros se conservarán</string>
+    <string name="credit_progress_count">Completadas %1$d · Total %2$d</string>
+    <string name="credit_progress_empty">Aún no hay tareas completadas. Al completarlas se llena el anillo</string>
+    <string name="credit_unassigned_done">Tareas completadas sin responsable</string>
+    <string name="credit_done_count">%1$d tareas</string>
+    <string name="credit_share_score">Aporte %1$d%% · %2$d puntos</string>
+    <string name="credit_member_counts">Completadas %1$d · Asignadas %2$d</string>
+    <string name="credit_progress_explanation">El anillo muestra el progreso del equipo por cantidad de tareas. El aporte usa los puntos de las tareas completadas</string>
+    <string name="credit_progress_pct">%1$d%%</string>
 </resources>

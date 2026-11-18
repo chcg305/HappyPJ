@@ -15,7 +15,7 @@ public final class Limits {
     public static final String FREE_PLAN = "free";
 
     public final int maxJoined;      // 내가 참여할 수 있는 프로젝트 수
-    public final int maxCreated;     // 내가 만들 수 있는 프로젝트 수
+    public final int maxCreated;     // 이전 버전 호환용. 생성 평생 한도에는 쓰지 않는다
     public final int maxMembers;     // 프로젝트당 인원
     public final int maxTasks;       // 프로젝트당 업무
     public final int chatWindow;     // 대화를 열 때 불러오는 최근 메시지 수 (읽기 횟수를 줄이는 핵심)
@@ -37,7 +37,7 @@ public final class Limits {
         this.maxChatChars = chat;
     }
 
-    private static final Limits FREE = new Limits(10, 5, 12, 200, 100, 30, 100, 500, 1000);
+    private static final Limits FREE = new Limits(5, 5, 12, 200, 100, 30, 100, 500, 1000);
 
     /** plan 이 비었거나 모르는 값이면 free 로 본다 */
     public static Limits of(String plan) {

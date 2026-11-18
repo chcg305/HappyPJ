@@ -543,7 +543,7 @@
     <string name="credit_status_waiting">Chờ xử lý</string>
     <string name="credit_legend_pct">%1$d%%</string>
     <string name="credit_chart_note">Hoàn tất %1$d · Đang làm %2$d · Chờ %3$d</string>
-    <string name="credit_foot">Điểm = thời gian dự kiến × trọng số độ khó (Thấp 1 · Trung bình 2 · Cao 3). Tỷ lệ dựa trên điểm việc đã xong. Giá trị trống tính là 1 giờ · Trung bình</string>
+    <string name="credit_foot">Biểu đồ vòng thể hiện tiến độ nhóm theo số việc. Tỷ lệ đóng góp tính theo điểm việc đã hoàn thành. Điểm = thời gian dự kiến × trọng số độ khó (Thấp 1 · Trung bình 2 · Cao 3). Tỷ lệ dựa trên điểm việc đã xong. Giá trị trống tính là 1 giờ · Trung bình</string>
     <string name="role_label_difficulty">Độ khó</string>
     <string name="role_difficulty_low">Thấp</string>
     <string name="role_difficulty_mid">Trung bình</string>
@@ -659,4 +659,17 @@
     <string name="display_notice_release">%1$s đã yêu cầu trả lại %2$s</string>
     <string name="display_notice_delay">%1$s đã yêu cầu điều chỉnh thời hạn cho %2$s</string>
     <string name="display_notice_document">%1$s đã tải lên %2$s</string>
+
+    <!-- 11/18 삭제·나가기·크레딧 진행률 -->
+    <string name="project_deleted_by_leader">Trưởng nhóm đã xóa dự án này</string>
+    <string name="home_card_menu_leave">Rời dự án</string>
+    <string name="home_leave_confirm">Rời %1$s? Dự án chỉ biến mất với bạn. Nhóm và các bản ghi vẫn được giữ lại</string>
+    <string name="credit_progress_count">Hoàn thành %1$d · Tổng %2$d</string>
+    <string name="credit_progress_empty">Chưa có việc hoàn thành. Vòng tròn sẽ đầy dần khi hoàn thành việc</string>
+    <string name="credit_unassigned_done">Việc đã hoàn thành không có người phụ trách</string>
+    <string name="credit_done_count">%1$d việc</string>
+    <string name="credit_share_score">Tỷ lệ %1$d%% · %2$d điểm</string>
+    <string name="credit_member_counts">Hoàn thành %1$d · Được giao %2$d</string>
+    <string name="credit_progress_explanation">Biểu đồ vòng thể hiện tiến độ nhóm theo số việc. Tỷ lệ đóng góp tính theo điểm việc đã hoàn thành</string>
+    <string name="credit_progress_pct">%1$d%%</string>
 </resources>

@@ -543,7 +543,7 @@
     <string name="credit_status_waiting">Kutilmoqda</string>
     <string name="credit_legend_pct">%1$d%%</string>
     <string name="credit_chart_note">Bajarildi %1$d vazifalari · Bajarilmoqda %2$d vazifalari · Kutilayotgan %3$d vazifalari</string>
-    <string name="credit_foot">Ball = taxminiy soat × qiyinlik koeffitsiyenti (past 1 · oʻrta 2 · yuqori 3). Hissa ulushi tugallangan vazifalar balli nisbatidir. Boʻsh qiymatlar uchun 1 soat · oʻrta olinadi</string>
+    <string name="credit_foot">Halqa vazifalar soni bo‘yicha jamoa rivojini ko‘rsatadi. Ulush bajarilgan vazifalar ballariga asoslanadi. Ball = taxminiy soat × qiyinlik koeffitsiyenti (past 1 · oʻrta 2 · yuqori 3). Hissa ulushi tugallangan vazifalar balli nisbatidir. Boʻsh qiymatlar uchun 1 soat · oʻrta olinadi</string>
     <string name="role_label_difficulty">Qiyinlik</string>
     <string name="role_difficulty_low">Past</string>
     <string name="role_difficulty_mid">Oʻrta</string>
@@ -659,4 +659,17 @@
     <string name="display_notice_release">%1$s %2$s vazifasini qaytarishni so‘radi</string>
     <string name="display_notice_delay">%1$s %2$s vazifasining muddatini o‘zgartirishni so‘radi</string>
     <string name="display_notice_document">%1$s %2$s hujjatini yukladi</string>
+
+    <!-- 11/18 삭제·나가기·크레딧 진행률 -->
+    <string name="project_deleted_by_leader">Jamoa rahbari bu loyihani o‘chirdi</string>
+    <string name="home_card_menu_leave">Loyihadan chiqish</string>
+    <string name="home_leave_confirm">%1$s loyihasidan chiqasizmi? U faqat sizning ro‘yxatingizdan yo‘qoladi. Jamoa va yozuvlar saqlanadi</string>
+    <string name="credit_progress_count">Bajarilgan %1$d · Jami %2$d</string>
+    <string name="credit_progress_empty">Hali bajarilgan vazifa yo‘q. Vazifalar bajarilganda halqa to‘ladi</string>
+    <string name="credit_unassigned_done">Mas’ulsiz bajarilgan vazifalar</string>
+    <string name="credit_done_count">%1$d ta</string>
+    <string name="credit_share_score">Ulush %1$d%% · %2$d ball</string>
+    <string name="credit_member_counts">Bajarilgan %1$d · Biriktirilgan %2$d</string>
+    <string name="credit_progress_explanation">Halqa vazifalar soni bo‘yicha jamoa rivojini ko‘rsatadi. Ulush bajarilgan vazifalar ballariga asoslanadi</string>
+    <string name="credit_progress_pct">%1$d%%</string>
 </resources>

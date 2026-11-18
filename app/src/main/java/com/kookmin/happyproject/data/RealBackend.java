@@ -156,9 +156,7 @@ final class RealBackend {
         db.collection("users").document(uid).get().addOnSuccessListener(doc -> {
             User u = doc.toObject(User.class);
             int joined = u == null || u.teamIds == null ? 0 : u.teamIds.size();
-            int created = u == null ? 0 : u.createdCount;
             if (joined >= lim.maxJoined) cb.onError(new RepoException(R.string.err_limit_joined));
-            else if (created >= lim.maxCreated) cb.onError(new RepoException(R.string.err_limit_created));
             else cb.onResult(null);
         }).addOnFailureListener(e -> cb.onError(asRepo(e)));
     }
@@ -169,16 +167,24 @@ final class RealBackend {
         Member m = box.members.get(me.uid);
         team.plan = Limits.FREE_PLAN;
         team.memberCount = 1;
-        WriteBatch b = db.batch();
-        b.set(db.collection("teams").document(team.teamId), team);
-        b.set(db.collection("teams").document(team.teamId).collection("members").document(me.uid), m);
-        b.update(db.collection("users").document(me.uid), "teamIds", FieldValue.arrayUnion(team.teamId),
-                "createdCount", FieldValue.increment(1));
-        // 템플릿 업무 · 제출 칸도 같은 묶음에 넣는다. 팀만 생기고 업무가 없는 어긋남을 막는다
-        for (Task t : box.tasks.values()) b.set(tasks(team.teamId).document(t.taskId), t);
-        for (Slot sl : box.slots.values()) b.set(slots(team.teamId).document(sl.slotId), sl);
-        b.commit()
-                .addOnSuccessListener(v -> cb.onResult(team))
+        // 같은 계정의 여러 기기에서 동시에 만들어도 합계 5개를 넘지 않게 한다.
+        db.runTransaction((Transaction.Function<Integer>) tx -> {
+            DocumentReference userRef = db.collection("users").document(me.uid);
+            User fresh = tx.get(userRef).toObject(User.class);
+            if (fresh != null && fresh.teamIds != null && fresh.teamIds.size() >= Limits.of(null).maxJoined)
+                return R.string.err_limit_joined;
+            tx.set(db.collection("teams").document(team.teamId), team);
+            tx.set(db.collection("teams").document(team.teamId).collection("members").document(me.uid), m);
+                tx.update(db.collection("users").document(me.uid), "teamIds", FieldValue.arrayUnion(team.teamId));
+            // 템플릿 업무 · 제출 칸도 같은 묶음에 넣는다. 팀만 생기고 업무가 없는 어긋남을 막는다
+            for (Task t : box.tasks.values()) tx.set(tasks(team.teamId).document(t.taskId), t);
+            for (Slot sl : box.slots.values()) tx.set(slots(team.teamId).document(sl.slotId), sl);
+            return 0;
+        })
+                .addOnSuccessListener(error -> {
+                    if (error == 0) cb.onResult(team);
+                    else cb.onError(new RepoException(error));
+                })
                 .addOnFailureListener(e -> cb.onError(asRepo(e)));
     }
 
@@ -240,12 +246,22 @@ final class RealBackend {
             m.weeklyHours = 8;
             m.name = me.name;
             m.color = me.color;
-            WriteBatch b = db.batch();
-            b.set(memberRef, m);
-            b.update(db.collection("users").document(me.uid), "teamIds", FieldValue.arrayUnion(team.teamId));
-            b.update(db.collection("teams").document(team.teamId), "memberCount", FieldValue.increment(1));
-            b.commit()
-                    .addOnSuccessListener(v -> {
+            db.runTransaction((Transaction.Function<Integer>) tx -> {
+                DocumentReference userRef = db.collection("users").document(me.uid);
+                User fresh = tx.get(userRef).toObject(User.class);
+                DocumentSnapshot currentTeam = tx.get(memberRef.getParent().getParent());
+                DocumentSnapshot existing = tx.get(memberRef);
+                if (!currentTeam.exists()) return R.string.err_project_missing;
+                if (existing.exists()) return 0;
+                if (fresh != null && fresh.teamIds != null && fresh.teamIds.size() >= Limits.of(null).maxJoined)
+                    return R.string.err_limit_joined;
+                tx.set(memberRef, m);
+                tx.update(db.collection("users").document(me.uid), "teamIds", FieldValue.arrayUnion(team.teamId));
+                tx.update(db.collection("teams").document(team.teamId), "memberCount", FieldValue.increment(1));
+                return 0;
+            })
+                    .addOnSuccessListener(error -> {
+                        if (error != 0) { cb.onError(new RepoException(error)); return; }
                         FirestoreRepo.TeamBox box = repo.teams.get(team.teamId);
                         if (box != null) repo.addMember(box, me, "팀원");
                         cb.onResult(team);
@@ -296,8 +312,8 @@ final class RealBackend {
     }
 
     /**
-     * 팀장이 지운 프로젝트를 내 목록에서 스스로 걷어 낸다 (v1.9). deleteTeam 은 다른 팀원의 users 문서를 고치지 않으므로
-     * 내 teamIds 에 남은 ID 는 그 사람의 기기가 목록을 읽을 때 여기서 정리한다. 서버가 "그 팀 문서는 없다"고 답한 것만 뺀다.
+     * 삭제 재시도나 과거 데이터에 남은 프로젝트를 내 목록에서 걷어 내는 안전망이다.
+     * 모든 팀원의 teamIds는 deleteTeam에서 정리하며, 서버가 "그 팀 문서는 없다"고 답한 것만 뺀다.
      * 내 문서 정리는 덧붙이는 일이라 실패해도 목록을 막지 않는다 — 다음에 읽을 때 다시 한다.
      */
     private void forgetDeletedTeams(String myUid, List<String> ids, List<Team> found) {
@@ -385,7 +401,7 @@ final class RealBackend {
      * 팀장만. 프로젝트를 통째로 지운다 (v1.9). 하위 문서 수에 끝이 없어 한 트랜잭션으로 묶지 못하고 배치를 나눠 커밋한다.
      * 순서: ① 하위 문서(자식 → 부모) ② 팀원 문서 · 내 teamIds · 팀 문서를 마지막 한 묶음으로.
      * 팀장의 소속과 팀 문서를 맨 끝에 지워야, 중간에 실패해도 팀장 홈에 카드가 남아 다시 [삭제]를 누를 수 있다. 어느 단계든 다시 돌려도 안전하다.
-     * 다른 팀원의 users 문서는 건드리지 않는다 — 남은 teamIds 는 그 사람의 loadMyTeams 가 스스로 정리한다(forgetDeletedTeams).
+     * 모든 팀원의 users.teamIds도 팀원 문서와 같은 트랜잭션에서 정리한다.
      * 이미 지워진 팀이면 내 teamIds 만 정리하고 성공으로 돌려준다(응답을 못 받고 다시 누른 경우).
      */
     void deleteTeam(String teamId, String uid, RepoCallback<Void> cb) {
@@ -441,36 +457,49 @@ final class RealBackend {
         }).addOnFailureListener(e -> cb.onError(asRepo(e)));
     }
 
-    /** ② 팀원 문서 · 내 teamIds · 팀 문서 */
+    /** 팀원 목록을 남겨 두어 중간 실패 뒤에도 남은 사람부터 다시 정리할 수 있다. */
     private void deleteTeamLast(DocumentReference teamRef, String uid, RepoCallback<Void> cb) {
-        String teamId = teamRef.getId();
         teamRef.collection("members").get(Source.SERVER).addOnSuccessListener(members -> {
-            List<DocumentReference> others = new ArrayList<>();
-            for (DocumentSnapshot m : members.getDocuments()) if (!uid.equals(m.getId())) others.add(m.getReference());
-            // 다른 팀원 문서까지 마지막 묶음에 함께 넣으면 "팀 문서는 남았는데 팀원이 없는" 상태가 생기지 않는다.
-            // 팀원이 묶음 하나에 안 들어갈 만큼 많을 때만 넘치는 만큼을 먼저 지운다
-            int room = BATCH_LIMIT - 3;
-            int early = Math.max(0, others.size() - room);
-            deleteChunks(others.subList(0, early), 0, cb, () -> {
-                db.runTransaction((Transaction.Function<Boolean>) tx -> {
-                    DocumentSnapshot current = tx.get(teamRef);
-                    // 다른 기기의 같은 삭제가 먼저 끝났어도 이미 없는 팀은 성공으로 처리한다.
-                    if (!current.exists()) {
-                        tx.update(db.collection("users").document(uid), "teamIds", FieldValue.arrayRemove(teamId));
-                        return true;
-                    }
-                    if (!uid.equals(current.getString("leaderUid"))) return false;
-                    for (DocumentReference ref : others.subList(early, others.size())) tx.delete(ref);
-                    tx.delete(teamRef.collection("members").document(uid));
-                    tx.update(db.collection("users").document(uid), "teamIds", FieldValue.arrayRemove(teamId));
-                    tx.delete(teamRef);
-                    return true;
-                }).addOnSuccessListener(ok -> {
-                    if (ok) cb.onResult(null);
-                    else cb.onError(new RepoException(R.string.err_delete_needs_leader));
-                }).addOnFailureListener(e -> cb.onError(asRepo(e)));
-            });
+            List<String> ids = new ArrayList<>();
+            for (DocumentSnapshot m : members.getDocuments()) if (!uid.equals(m.getId())) ids.add(m.getId());
+            ids.add(uid); // 팀장의 소속은 마지막까지 남겨 재시도할 수 있게 한다.
+            deleteMemberChunks(teamRef, uid, ids, 0, cb);
         }).addOnFailureListener(e -> cb.onError(asRepo(e)));
+    }
+
+    private void deleteMemberChunks(DocumentReference teamRef, String uid, List<String> ids,
+                                    int from, RepoCallback<Void> cb) {
+        int to = Math.min(ids.size(), from + (BATCH_LIMIT - 1) / 2);
+        boolean last = to == ids.size();
+        db.runTransaction((Transaction.Function<Integer>) tx -> {
+            DocumentSnapshot current = tx.get(teamRef);
+            if (current.exists() && !uid.equals(current.getString("leaderUid")))
+                return R.string.err_delete_needs_leader;
+            // 다른 사람의 프로필 읽기 권한을 요구하지 않고 teamIds 한 필드만 제거한다.
+            // 사용자 문서가 없는 비정상 데이터는 실패로 남겨 회원 정보가 복구된 뒤 재시도한다.
+            for (int i = from; i < to; i++) {
+                tx.update(db.collection("users").document(ids.get(i)),
+                        "teamIds", FieldValue.arrayRemove(teamRef.getId()));
+                tx.delete(teamRef.collection("members").document(ids.get(i)));
+            }
+            if (last) tx.delete(teamRef);
+            return 0;
+        }).addOnSuccessListener(error -> {
+            if (error != 0) { cb.onError(new RepoException(error)); return; }
+            if (last) cb.onResult(null);
+            else deleteMemberChunks(teamRef, uid, ids, to, cb);
+        }).addOnFailureListener(e -> cb.onError(asRepo(e)));
+    }
+
+    Subscription listenTeam(String teamId, RepoCallback<Team> cb) {
+        ListenerRegistration registration = db.collection("teams").document(teamId)
+                .addSnapshotListener(com.google.firebase.firestore.MetadataChanges.INCLUDE, (doc, error) -> {
+                    if (error != null) { cb.onError(asRepo(error)); return; }
+                    // 로컬 삭제 예정이나 오프라인 캐시를 서버 삭제로 오인하지 않는다.
+                    if (doc == null || doc.getMetadata().isFromCache() || doc.getMetadata().hasPendingWrites()) return;
+                    cb.onResult(doc.exists() ? mirrorTeam(doc) : null);
+                });
+        return registration::remove;
     }
 
     /** 문서를 BATCH_LIMIT 건씩 차례로 지운다. 한 묶음이 실패하면 거기서 멈추고 오류를 돌려준다 */

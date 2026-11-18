@@ -98,7 +98,22 @@ service cloud.firestore {
         && get(roomPath(t, r)).data.get('deletedAt', null) is timestamp;
     }
 
+    // 11/18: 팀장은 팀원 탈퇴 문서와 같은 묶음에서 해당 팀 ID 하나만 제거할 수 있다.
+    // 기존의 삭제 표시(deletingAt) 가정 및 전체 규칙의 배포 전 검증 조건은 그대로다.
+    function leaderRemovesTeam(uid) {
+      let before = resource.data.teamIds;
+      let after = request.resource.data.teamIds;
+      let removed = before.removeAll(after);
+      return signedIn()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['teamIds'])
+        && removed.size() == 1
+        && after == before.removeAll([removed[0]])
+        && leader(removed[0])
+        && !existsAfter(/databases/$(database)/documents/teams/$(removed[0])/members/$(uid));
+    }
+
     match /users/{uid} {
+      allow update: if leaderRemovesTeam(uid);
       allow read, create, update: if signedIn() && request.auth.uid == uid;
       allow delete: if false;
     }

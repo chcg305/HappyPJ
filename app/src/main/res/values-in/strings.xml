@@ -543,7 +543,7 @@
     <string name="credit_status_waiting">Menunggu</string>
     <string name="credit_legend_pct">%1$d%%</string>
     <string name="credit_chart_note">Selesai %1$d · Dikerjakan %2$d · Menunggu %3$d</string>
-    <string name="credit_foot">Skor = perkiraan waktu × bobot kesulitan (Rendah 1 · Sedang 2 · Tinggi 3). Porsi berdasarkan skor tugas selesai. Nilai kosong dihitung 1 jam · Sedang</string>
+    <string name="credit_foot">Donat menunjukkan progres tim berdasarkan jumlah tugas. Porsi dihitung dari poin tugas selesai. Skor = perkiraan waktu × bobot kesulitan (Rendah 1 · Sedang 2 · Tinggi 3). Porsi berdasarkan skor tugas selesai. Nilai kosong dihitung 1 jam · Sedang</string>
     <string name="role_label_difficulty">Kesulitan</string>
     <string name="role_difficulty_low">Rendah</string>
     <string name="role_difficulty_mid">Sedang</string>
@@ -659,4 +659,17 @@
     <string name="display_notice_release">%1$s meminta pengembalian %2$s</string>
     <string name="display_notice_delay">%1$s meminta penyesuaian tenggat untuk %2$s</string>
     <string name="display_notice_document">%1$s mengunggah %2$s</string>
+
+    <!-- 11/18 삭제·나가기·크레딧 진행률 -->
+    <string name="project_deleted_by_leader">Ketua tim telah menghapus proyek ini</string>
+    <string name="home_card_menu_leave">Keluar dari proyek</string>
+    <string name="home_leave_confirm">Keluar dari %1$s? Proyek hanya hilang dari daftar Anda. Tim dan catatannya tetap ada</string>
+    <string name="credit_progress_count">Selesai %1$d · Total %2$d</string>
+    <string name="credit_progress_empty">Belum ada tugas selesai. Menyelesaikan tugas akan mengisi lingkaran</string>
+    <string name="credit_unassigned_done">Tugas selesai tanpa penanggung jawab</string>
+    <string name="credit_done_count">%1$d tugas</string>
+    <string name="credit_share_score">Porsi %1$d%% · %2$d poin</string>
+    <string name="credit_member_counts">Selesai %1$d · Ditugaskan %2$d</string>
+    <string name="credit_progress_explanation">Donat menunjukkan progres tim berdasarkan jumlah tugas. Porsi dihitung dari poin tugas selesai</string>
+    <string name="credit_progress_pct">%1$d%%</string>
 </resources>

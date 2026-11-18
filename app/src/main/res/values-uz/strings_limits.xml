@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- 사용 한도 안내 글 번역. 숫자는 data/Limits.java 와 같아야 한다 (11/18) -->
 <resources>
-    <string name="err_limit_joined">Ko‘pi bilan 10 ta loyihaga qo‘shilishingiz mumkin</string>
+    <string name="err_limit_joined">Yaratgan va qo‘shilgan loyihalaringiz bilan birga jami 5 tagacha loyihada qatnasha olasiz</string>
     <string name="err_limit_created">O‘zingiz ko‘pi bilan 5 ta loyiha yarata olasiz</string>
     <string name="err_limit_members">Bu loyihaga 12 kishigacha qo‘shilishi mumkin</string>
     <string name="err_limit_tasks">Har bir loyihada 200 tagacha vazifa yaratish mumkin</string>

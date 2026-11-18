@@ -14,6 +14,7 @@ import androidx.appcompat.app.AppCompatActivity;
 
 import com.google.firebase.Timestamp;
 import com.kookmin.happyproject.R;
+import com.kookmin.happyproject.ui.DisplayText;
 import com.kookmin.happyproject.data.FirestoreRepo;
 import com.kookmin.happyproject.data.RepoCallback;
 import com.kookmin.happyproject.model.DelayRequest;
@@ -137,8 +138,8 @@ public class DelayRequestActivity extends AppCompatActivity {
     }
 
     private void bind() {
-        String dueText = Ui.formatKo(getString(R.string.date_format_md_e), task.dueDate.toDate());
-        ((TextView) findViewById(R.id.tvTaskTag)).setText(getString(R.string.delay_task_tag_format, task.status, dday(task.dueDate)));
+        String dueText = Ui.formatKo(this, getString(R.string.date_format_md_e), task.dueDate.toDate());
+        ((TextView) findViewById(R.id.tvTaskTag)).setText(getString(R.string.delay_task_tag_format, DisplayText.status(this, task.status), dday(task.dueDate)));
         ((TextView) findViewById(R.id.tvTaskTitle)).setText(task.title);
         ((TextView) findViewById(R.id.tvTaskSub)).setText(getString(R.string.delay_task_sub_format,
                 task.phase == null ? "" : task.phase, assigneeName, dueText));
@@ -195,8 +196,8 @@ public class DelayRequestActivity extends AppCompatActivity {
     }
 
     private String chipText(Calendar day, int plus, boolean selected) {
-        String d = Ui.formatKo(getString(R.string.delay_chip_day), day.getTime());
-        String w = Ui.formatKo(getString(R.string.delay_chip_week), day.getTime());
+        String d = Ui.formatKo(this, getString(R.string.delay_chip_day), day.getTime());
+        String w = Ui.formatKo(this, getString(R.string.delay_chip_week), day.getTime());
         return selected ? getString(R.string.delay_chip_selected_format, d, w, plus)
                         : getString(R.string.delay_chip_format, d, w);
     }
@@ -205,12 +206,15 @@ public class DelayRequestActivity extends AppCompatActivity {
     private void bindReasonChips() {
         reasonChips = new TextView[]{findViewById(R.id.tvChipExam), findViewById(R.id.tvChipJob),
                 findViewById(R.id.tvChipPersonal), findViewById(R.id.tvChipWait)};
-        for (TextView chip : reasonChips) {
-            chip.setSelected(chip.getText().toString().equals(reason));
+        String[] values = {"다른 과목 시험", "알바·대외활동", "개인 사정", "앞 업무를 기다려요"};
+        for (int i = 0; i < reasonChips.length; i++) {
+            TextView chip = reasonChips[i];
+            chip.setTag(values[i]);
+            chip.setSelected(chip.getTag().equals(reason));
             chip.setOnClickListener(v -> {
-                String value = chip.getText().toString();
+                String value = (String) chip.getTag();
                 reason = value.equals(reason) ? "" : value;
-                for (TextView c : reasonChips) c.setSelected(c.getText().toString().equals(reason));
+                for (TextView c : reasonChips) c.setSelected(c.getTag().equals(reason));
             });
         }
     }

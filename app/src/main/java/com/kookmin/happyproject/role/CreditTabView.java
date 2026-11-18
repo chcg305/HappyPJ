@@ -10,10 +10,12 @@ import androidx.core.content.ContextCompat;
 import androidx.fragment.app.Fragment;
 
 import com.kookmin.happyproject.R;
+import com.kookmin.happyproject.ui.DisplayText;
 import com.kookmin.happyproject.data.FirestoreRepo;
 import com.kookmin.happyproject.data.RepoCallback;
 import com.kookmin.happyproject.model.Member;
 import com.kookmin.happyproject.model.Task;
+import com.kookmin.happyproject.model.Team;
 import com.kookmin.happyproject.ui.Ui;
 
 import java.util.ArrayList;
@@ -24,10 +26,11 @@ import java.util.Map;
 
 /**
  * 크레딧 세그 (v1.7, 11/16). 업무량 · 진행 세그를 하나로 합쳐 대신한다.
- * 사람마다 지금까지 끝낸 업무를 건수 · 시간 · 지분(도넛)으로 보여 줘, 누가 얼마나 기여했는지 한눈에 보이게 한다.
+ * 사람마다 지금까지 끝낸 업무를 건수 · 점수 · 지분(도넛)으로 보여 줘, 누가 얼마나 기여했는지 한눈에 보이게 한다.
  *
- * 지분 = 끝낸("완료") 업무의 예상 시간 합계의 비율. 예상 시간이 0 이면 1시간으로 센다.
- * 도넛 그래프 안에 팀이 끝낸 업무 수와 시간을 적고, 사람마다 끝낸 건수와 시간을 아래에 적는다.
+ * 지분 = 끝낸("완료") 업무 점수의 비율. 점수 = 예상 시간 × 난이도 가중치이고 계산은 CreditScore 한곳에서 한다 (v1.8, 11/16).
+ * 점수는 팀장이 정한 기여도 양식(Team.creditFields)을 따르므로 팀 문서도 함께 읽는다.
+ * 도넛 그래프 안에 팀이 끝낸 업무의 점수와 건수를 적고, 사람마다 끝낸 건수와 점수를 아래에 적는다.
  * 순위표처럼 보이되 낙인이 되지 않게, 글은 사실만 적는다. 읽기만 한다.
  *
  * 사람 카드를 누르면 그 사람이 맡은 업무가 펼쳐진다 — 무엇을 가져갔고 그중 무엇이 끝났는지.
@@ -44,6 +47,8 @@ class CreditTabView extends RoleTabView {
     private final java.util.Set<String> expanded = new java.util.HashSet<>();
     private List<Row> lastRows = new ArrayList<>();
     private int lastTotal, lastMax;
+    // 지금 이 팀의 기여도 양식. 읽기 전에는 null
+    private Team form;
 
     CreditTabView(Fragment fragment, ViewGroup parent) {
         super(fragment, parent, R.layout.view_role_credit);
@@ -54,6 +59,10 @@ class CreditTabView extends RoleTabView {
         donut = root.findViewById(R.id.donutCredit);
         llMembers = root.findViewById(R.id.llCreditMembers);
         llLegend = root.findViewById(R.id.llCreditLegend);
+        // 계산 방법 ⓘ — 수식 · 지금 양식 · 예시를 시트로 보여 준다. 양식을 읽은 뒤에만 연다
+        root.findViewById(R.id.tvCreditInfo).setOnClickListener(v -> {
+            if (alive() && form != null) new CreditInfoSheet(ctx(), form).show();
+        });
         // 좁은 화면(360dp 미만)은 도넛 옆에 이름 쓸 자리가 없어 범례를 도넛 아래로 내린다
         if (ctx().getResources().getConfiguration().screenWidthDp < NARROW_DP) {
             ((LinearLayout) root.findViewById(R.id.llCreditShare)).setOrientation(LinearLayout.VERTICAL);
@@ -75,8 +84,21 @@ class CreditTabView extends RoleTabView {
                     @Override
                     public void onResult(List<Task> tasks) {
                         if (!alive()) return;
-                        render(members, tasks);
-                        showContent();
+                        // 양식을 모르면 점수가 틀리게 나온다. 팀을 못 읽으면 숫자를 보이지 않고 오류로 둔다
+                        FirestoreRepo.get().loadTeam(teamId, new RepoCallback<Team>() {
+                            @Override
+                            public void onResult(Team team) {
+                                if (!alive()) return;
+                                form = team;
+                                render(members, tasks);
+                                showContent();
+                            }
+
+                            @Override
+                            public void onError(Exception e) {
+                                if (alive()) showError(R.string.credit_err_load, true);
+                            }
+                        });
                     }
 
                     @Override
@@ -96,7 +118,7 @@ class CreditTabView extends RoleTabView {
     /** 한 사람의 숫자 */
     private static class Row {
         final Member member;
-        int hours, doneCount, ownedCount;   // hours: 끝낸 업무의 예상 시간 합계(0 이면 1로 센다)
+        int score, doneCount, ownedCount;   // score: 끝낸 업무의 점수 합계 (CreditScore)
         final List<Task> tasks = new ArrayList<>();   // 이 사람이 맡은 업무 (펼쳤을 때 보인다)
 
         Row(Member m) { member = m; }
@@ -120,39 +142,39 @@ class CreditTabView extends RoleTabView {
             r.tasks.add(t);
             if ("완료".equals(t.status)) {
                 r.doneCount++;
-                r.hours += Math.max(1, t.estHours);   // 예상 시간 0 도 1시간으로 센다
+                r.score += CreditScore.score(t, form);
                 teamDone++;
             }
         }
 
-        int totalHours = 0, max = 0;
-        for (Row r : rows) { totalHours += r.hours; max = Math.max(max, r.hours); }
+        int totalScore = 0, max = 0;
+        for (Row r : rows) { totalScore += r.score; max = Math.max(max, r.score); }
         // 많이 기여한 사람부터. 같으면 이름순으로 늘 같은 자리에 둔다
-        Collections.sort(rows, (a, b) -> a.hours != b.hours
-                ? Integer.compare(b.hours, a.hours)
+        Collections.sort(rows, (a, b) -> a.score != b.score
+                ? Integer.compare(b.score, a.score)
                 : String.valueOf(a.member.name).compareTo(String.valueOf(b.member.name)));
 
         tvSummary.setText(ctx().getString(R.string.credit_summary, unassigned));
-        // 도넛 가운데: 팀이 끝낸 업무 수와 시간
-        tvCenterBig.setText(ctx().getString(R.string.credit_center_count, teamDone));
-        tvCenterSub.setText(ctx().getString(R.string.credit_center_hours, totalHours));
+        // 도넛 가운데: 팀이 끝낸 업무의 점수(지분의 분모)와 건수
+        tvCenterBig.setText(ctx().getString(R.string.credit_center_score, totalScore));
+        tvCenterSub.setText(ctx().getString(R.string.credit_center_count, teamDone));
         // 펼친 목록은 끝낸 것을 위로 — 크레딧은 끝낸 일을 보는 화면이다. 같은 상태끼리는 받은 순서 그대로
         for (Row r : rows) {
             List<Task> done = new ArrayList<>(), rest = new ArrayList<>();
             for (Task t : r.tasks) ("완료".equals(t.status) ? done : rest).add(t);
             r.tasks.clear(); r.tasks.addAll(done); r.tasks.addAll(rest);
         }
-        lastRows = rows; lastTotal = totalHours; lastMax = max;
-        renderShare(rows, totalHours);
-        renderMembers(rows, totalHours, max);
+        lastRows = rows; lastTotal = totalScore; lastMax = max;
+        renderShare(rows, totalScore);
+        renderMembers(rows, totalScore, max);
     }
 
-    // 도넛: 사람마다 아바타 색 조각, 크기는 끝낸 시간의 비율(지분). 아직 아무도 끝내지 못했으면 빈 고리만 둔다
+    // 도넛: 사람마다 아바타 색 조각, 크기는 끝낸 업무 점수의 비율(지분). 아직 아무도 끝내지 못했으면 빈 고리만 둔다
     private void renderShare(List<Row> rows, int totalHours) {
         float[] values = new float[rows.size()];
         int[] colors = new int[rows.size()];
         for (int i = 0; i < rows.size(); i++) {
-            values[i] = rows.get(i).hours;
+            values[i] = rows.get(i).score;
             colors[i] = sliceColor(i);
         }
         donut.setData(values, colors);
@@ -164,7 +186,7 @@ class CreditTabView extends RoleTabView {
             View v = inf.inflate(R.layout.item_credit_legend, llLegend, false);
             v.findViewById(R.id.vLegendDot).setBackground(dotOf(colors[i]));
             ((TextView) v.findViewById(R.id.tvLegendName)).setText(nameOf(r.member));
-            int pct = totalHours == 0 ? 0 : Math.round(100f * r.hours / totalHours);
+            int pct = totalHours == 0 ? 0 : Math.round(100f * r.score / totalHours);
             ((TextView) v.findViewById(R.id.tvLegendPct)).setText(ctx().getString(R.string.credit_legend_pct, pct));
             llLegend.addView(v);
         }
@@ -182,15 +204,15 @@ class CreditTabView extends RoleTabView {
             Ui.bindAvatar((TextView) v.findViewById(R.id.tvCreditAvatar), r.member);
             ((TextView) v.findViewById(R.id.tvCreditName)).setText(markMe(r.member, nameOf(r.member)));
             // 가장 많이 끝낸 사람에게만 붙인다. 아직 아무도 없으면(0) 붙이지 않는다
-            v.findViewById(R.id.tvCreditTop).setVisibility(max > 0 && r.hours == max ? View.VISIBLE : View.GONE);
-            int pct = totalHours == 0 ? 0 : Math.round(100f * r.hours / totalHours);
+            v.findViewById(R.id.tvCreditTop).setVisibility(max > 0 && r.score == max ? View.VISIBLE : View.GONE);
+            int pct = totalHours == 0 ? 0 : Math.round(100f * r.score / totalHours);
             ((TextView) v.findViewById(R.id.tvCreditPoint)).setText(ctx().getString(R.string.credit_share_pct, pct));
 
             TextView sub = v.findViewById(R.id.tvCreditSub);
             if (r.ownedCount == 0) {
                 sub.setText(R.string.credit_none_owned);
             } else {
-                sub.setText(ctx().getString(R.string.credit_sub, r.doneCount, r.hours, r.ownedCount));
+                sub.setText(ctx().getString(R.string.credit_sub, r.doneCount, r.score, r.ownedCount));
             }
             bindTasks(v, r);
             llMembers.addView(v);
@@ -219,20 +241,42 @@ class CreditTabView extends RoleTabView {
         });
     }
 
-    // 한 줄: 상태 태그 · 업무 이름 · 예상 시간. 끝낸 업무는 초록 태그라 한눈에 갈린다
+    // 한 줄: 상태 태그 · 업무 이름 · 점수 식. 끝낸 업무는 초록 태그라 한눈에 갈린다
     private View taskRow(ViewGroup parent, Task t) {
         View row = LayoutInflater.from(ctx()).inflate(R.layout.item_credit_task, parent, false);
         boolean done = "완료".equals(t.status);
         boolean doing = "진행".equals(t.status);
         TextView tag = row.findViewById(R.id.tvCreditTaskStatus);
         // 상태 값("완료" · "진행" · "대기")은 계약이 정한 글자라 그대로 보인다. 비어 있는 옛 업무만 대기로 적는다
-        tag.setText(t.status == null || t.status.isEmpty() ? ctx().getString(R.string.credit_status_waiting) : t.status);
+        tag.setText(t.status == null || t.status.isEmpty() ? ctx().getString(R.string.credit_status_waiting) : DisplayText.status(ctx(), t.status));
         tag.setBackgroundResource(done ? R.drawable.bg_tag_done : doing ? R.drawable.bg_tag_primary : R.drawable.bg_tag_muted);
         tag.setTextColor(ContextCompat.getColor(ctx(), done ? R.color.done : doing ? R.color.primary : R.color.sub));
         TextView title = row.findViewById(R.id.tvCreditTaskTitle);
         title.setText(t.title == null ? "" : t.title);
         title.setTextColor(ContextCompat.getColor(ctx(), done ? R.color.sub : R.color.ink));
-        ((TextView) row.findViewById(R.id.tvCreditTaskHours)).setText(ctx().getString(R.string.role_hours, t.estHours));
+        // 점수 식 "3시간 × 상(3) = 9점" — 실제로 계산에 쓴 시간과 난이도를 적는다 (v1.8).
+        // 아직 끝내지 않은 업무는 지분에 들어가지 않으므로 "끝내면"을 앞에 붙인다
+        int hours = CreditScore.hours(t, form), level = CreditScore.level(t, form);
+        String formula = ctx().getString(R.string.credit_task_formula, hours,
+                CreateTaskSheet.difficultyLabel(ctx(), level), CreditScore.weight(level), CreditScore.score(t, form));
+        ((TextView) row.findViewById(R.id.tvCreditTaskHours)).setText(
+                done ? formula : ctx().getString(R.string.credit_task_formula_todo, formula));
+        // 식의 값이 업무에 적힌 값과 다른 까닭(빈 값 · 승인 대기)을 아랫줄에 적는다. 꺼진 항목은 계산 방법 시트가 설명한다
+        String note = null;
+        if (CreditScore.difficultyOn(form)) {
+            if (CreditScore.pending(t)) {
+                note = ctx().getString(R.string.credit_note_pending, CreateTaskSheet.difficultyLabel(ctx(), CreditScore.written(t)));
+            } else if (CreditScore.written(t) == null) {
+                note = ctx().getString(R.string.credit_note_blank_difficulty);
+            }
+        }
+        if (CreditScore.hoursOn(form) && CreditScore.hoursBlank(t)) {
+            String blank = ctx().getString(R.string.credit_note_blank_hours);
+            note = note == null ? blank : ctx().getString(R.string.credit_note_join, blank, note);
+        }
+        TextView tvNote = row.findViewById(R.id.tvCreditTaskNote);
+        tvNote.setVisibility(note == null ? View.GONE : View.VISIBLE);
+        tvNote.setText(note == null ? "" : note);
         return row;
     }
 

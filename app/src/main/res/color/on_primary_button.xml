@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 주 버튼(bg_btn_primary) 위 글자. 못 누를 때 바탕이 border 회색으로 바뀌는데, 글자가 on_primary 그대로면
+     어두운 화면에서 어두운 글자가 어두운 회색에 묻힌다. 그래서 꺼진 버튼의 글자만 muted 로 바꾼다 (11/16 다크 모드) -->
+<selector xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:color="@color/muted" android:state_enabled="false" />
+    <item android:color="@color/on_primary" />
+</selector>

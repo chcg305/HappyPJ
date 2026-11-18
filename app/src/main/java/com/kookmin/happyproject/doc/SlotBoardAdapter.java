@@ -26,13 +26,13 @@ import java.util.Map;
  * 제출판 격자 (S-11). 한 줄에 칸 셋, 라벨 · 안내 · 새 단계 버튼은 한 줄 전체 (F-07).
  * 담당 : 이슬롬벡
  * 빈 단계는 접힌 한 줄(FOLDED)로 그린다 (F-12 · F-13). 무엇을 접을지는 DocFragment 가 정한다.
- * TODO(문서 담당) 미배치 칸 끌기(F-10 · F-11) — 지금은 길게 누르면 단계 고르기 창
+ * 칸을 길게 누르면 화면(DocFragment)에 알리기만 한다. 손을 떼면 폴더 고르기, 움직이면 끌기로 가르는 일은 SlotDragHelper 가 한다 (F-10 · F-11)
  */
 public class SlotBoardAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
 
     public interface Listener {
         void onSlot(Slot slot);          // 짧게 누름 — 칸 채우기 (F-15 · F-20)
-        void onSlotLong(Slot slot);      // 미배치 칸 길게 누름 — 단계로 옮기기
+        void onSlotLong(Slot slot, View cell);   // 칸 길게 누름 — 폴더 고르기 또는 끌기. cell 은 끌 때 따라다닐 그림
         void onNewPhase();               // 맨 아래 새 단계 버튼 (F-23)
         void onTogglePhase(String phase); // 접힌 줄 · 펴 둔 단계 라벨을 누름 (F-13)
         void onAddFile(String phase);     // 폴더 맨 끝 "+ 파일 링크" 칸 — 드롭박스 링크 넣기 (v1.6)
@@ -59,6 +59,8 @@ public class SlotBoardAdapter extends RecyclerView.Adapter<RecyclerView.ViewHold
     private final Listener listener;
     private Map<String, Task> tasks;
     private Map<String, Member> members;
+    // 끄는 중인 칸. 끄는 동안 목록을 다시 그려도 원래 자리가 흐리게 남게 한다
+    private String draggingSlotId;
 
     public SlotBoardAdapter(Listener listener) { this.listener = listener; }
 
@@ -68,6 +70,34 @@ public class SlotBoardAdapter extends RecyclerView.Adapter<RecyclerView.ViewHold
         this.tasks = tasks;
         this.members = members;
         notifyDataSetChanged();
+    }
+
+    void setDraggingSlotId(String slotId) { draggingSlotId = slotId; }
+
+    /** 끌기가 끝났다. 흐리게 둔 칸이 화면 밖 캐시에 있어도 다시 묶이도록 그 항목을 바뀐 것으로 알린다 */
+    void clearDragging() {
+        String id = draggingSlotId;
+        draggingSlotId = null;
+        if (id == null) return;
+        for (int i = 0; i < items.size(); i++) {
+            Slot s = items.get(i).slot;
+            if (s != null && id.equals(s.slotId)) notifyItemChanged(i);
+        }
+    }
+
+    /**
+     * 그 자리에 칸을 놓으면 들어갈 폴더. 놓을 수 없는 자리(미배치 줄 · 안내 · 새 폴더 버튼)는 null (F-11).
+     * 채운 칸이 있는 폴더의 라벨은 phase 를 갖지 않아(눌러도 접히지 않게) 바로 뒤 항목으로 알아낸다
+     */
+    String dropPhaseAt(int position) {
+        if (position < 0 || position >= items.size()) return null;
+        Item it = items.get(position);
+        if (it.type == NEW_PHASE) return null;
+        if (it.type == SLOT) return it.slot.phase == null || it.slot.phase.isEmpty() ? null : it.slot.phase;
+        if (it.phase != null) return it.phase;
+        if (it.type != LABEL || position + 1 >= items.size()) return null;
+        Item next = items.get(position + 1);
+        return next.type == SLOT || next.type == ADD_FILE ? dropPhaseAt(position + 1) : null;
     }
 
     /** 라벨 · 버튼은 한 줄 전체(3), 칸은 1 */
@@ -128,6 +158,7 @@ public class SlotBoardAdapter extends RecyclerView.Adapter<RecyclerView.ViewHold
         h.root.setOnClickListener(v -> listener.onAddFile(phase));
         h.root.setOnLongClickListener(null);
         h.root.setLongClickable(false);
+        resetDragLook(h, null);
     }
 
     private void bindSlot(SlotHolder h, Slot s) {
@@ -177,7 +208,16 @@ public class SlotBoardAdapter extends RecyclerView.Adapter<RecyclerView.ViewHold
 
         h.root.setOnClickListener(v -> listener.onSlot(s));
         // 단계를 폴더처럼 쓰려고 이미 놓인 칸 · 채운 칸도 옮길 수 있게 했다 (Q-13 · F-14 를 바꾸는 제안, PR 참고)
-        h.root.setOnLongClickListener(v -> { listener.onSlotLong(s); return true; });
+        h.root.setOnLongClickListener(v -> { listener.onSlotLong(s, h.itemView); return true; });
+        resetDragLook(h, s);
+    }
+
+    /** 재사용되는 뷰에 끌기 때 바꾼 흐림 · 크기가 남지 않게 한다. 끄는 중인 칸만 흐리게 둔다 */
+    private void resetDragLook(SlotHolder h, Slot s) {
+        boolean dragging = s != null && s.slotId != null && s.slotId.equals(draggingSlotId);
+        h.itemView.setAlpha(dragging ? SlotDragHelper.DRAG_ALPHA : 1f);
+        h.itemView.setScaleX(1f);
+        h.itemView.setScaleY(1f);
     }
 
     private static void styleTop(TextView tv, String text, int bgRes, int colorRes) {

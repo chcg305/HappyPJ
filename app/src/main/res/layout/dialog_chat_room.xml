@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 방 만들기 — 이름 하나만 받는다 -->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:paddingStart="@dimen/screen_margin_wide"
+    android:paddingTop="@dimen/card_gap"
+    android:paddingEnd="@dimen/screen_margin_wide">
+
+    <EditText
+        android:id="@+id/etRoomName"
+        style="@style/Text.Body"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:background="@drawable/bg_input"
+        android:importantForAutofill="no"
+        android:inputType="text"
+        android:maxLines="1"
+        android:padding="@dimen/gap_inline"
+        android:textColorHint="@color/muted" />
+</FrameLayout>

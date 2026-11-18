@@ -16,6 +16,7 @@ import androidx.appcompat.app.AppCompatActivity;
 import androidx.appcompat.widget.SwitchCompat;
 
 import com.kookmin.happyproject.R;
+import com.kookmin.happyproject.ui.DisplayText;
 import com.kookmin.happyproject.data.CurrentProject;
 import com.kookmin.happyproject.data.FirestoreRepo;
 import com.kookmin.happyproject.data.RepoCallback;
@@ -114,10 +115,10 @@ public class ProjectSettingsActivity extends AppCompatActivity {
         TextView due = findViewById(R.id.tvInfoDue);
         due.setText(team.dueDate == null ? getString(R.string.settings_info_due_unset)
                 : getString(R.string.settings_info_due,
-                        Ui.formatKo(getString(R.string.date_format_md_e), team.dueDate.toDate()),
+                        Ui.formatKo(this, getString(R.string.date_format_md_e), team.dueDate.toDate()),
                         ProjectDisplay.dday(this, team.dueDate)));
         ((TextView) findViewById(R.id.tvInfoTemplate)).setText(
-                getString(R.string.settings_info_template, team.template, slotCount));
+                getString(R.string.settings_info_template, DisplayText.template(this, team.template), slotCount));
 
         bindMembers();
 

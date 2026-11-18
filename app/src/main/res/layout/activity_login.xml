@@ -69,7 +69,7 @@
         <TextView android:id="@+id/btnLogin" android:layout_width="match_parent"
             android:layout_height="54dp" android:layout_marginTop="18dp"
             android:background="@drawable/bg_btn_primary" android:gravity="center"
-            android:text="@string/login_btn_login" android:textColor="@color/on_primary"
+            android:text="@string/login_btn_login" android:textColor="@color/on_primary_button"
             android:textSize="@dimen/text_section" android:textStyle="bold" />
 
         <TextView android:id="@+id/btnForgot" android:layout_width="wrap_content"

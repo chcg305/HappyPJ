@@ -29,6 +29,7 @@ import com.google.android.material.bottomsheet.BottomSheetBehavior;
 import com.google.android.material.bottomsheet.BottomSheetDialog;
 
 import com.kookmin.happyproject.R;
+import com.kookmin.happyproject.ui.DisplayText;
 import com.kookmin.happyproject.data.FirestoreRepo;
 import com.kookmin.happyproject.data.RepoCallback;
 import com.kookmin.happyproject.data.Subscription;
@@ -115,7 +116,7 @@ public class MeetingPollFragment extends Fragment {
     static String slotLabel(Context c, String slotKey) {
         String[] p = slotKey.split("-");
         if (p.length != 2) return slotKey;
-        return c.getString(R.string.schedule_slot_format, p[0], p[1]);
+        return c.getString(R.string.schedule_slot_format, DisplayText.weekday(c, p[0]), p[1]);
     }
 
     @Override
@@ -819,7 +820,7 @@ public class MeetingPollFragment extends Fragment {
             int diff = ScheduleOverview.daysUntilSlot(TimeGridAdapter.keyAt(d));
             Calendar date = Calendar.getInstance();
             date.add(Calendar.DAY_OF_MONTH, diff);
-            tvDays[d].setText(getString(R.string.schedule_day_header, TimeGridAdapter.DAYS[d],
+            tvDays[d].setText(getString(R.string.schedule_day_header, DisplayText.weekday(c, TimeGridAdapter.DAYS[d]),
                     DateFormat.format(getString(R.string.schedule_day_header_date), date.getTime())));
             tvDays[d].setTextColor(ContextCompat.getColor(c, diff == 0 ? R.color.primary : R.color.muted));
         }

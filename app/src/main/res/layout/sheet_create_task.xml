@@ -99,14 +99,20 @@
         </HorizontalScrollView>
 
         <!-- 예상 소요 시간 — 스테퍼 토큰이 없어 Button.Outline 두 개 + 가운데 숫자 (스펙 9절) -->
+        <!-- 예상 시간 · 우선순위 · 마감 · 난이도는 팀장이 정한 기여도 양식에 켜진 것만 보인다 (v1.8).
+             양식을 읽기 전에는 숨겨 두고 CreateTaskSheet 가 켠다 -->
         <TextView
+            android:id="@+id/tvHoursLabel"
             style="@style/Text.Label"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_marginTop="16dp"
-            android:text="@string/role_label_hours" />
+            android:text="@string/role_label_hours"
+            android:visibility="gone" />
 
         <LinearLayout
+            android:id="@+id/llHoursRow"
+            android:visibility="gone"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="6dp"
@@ -148,14 +154,17 @@
 
         <!-- 우선순위 -->
         <TextView
+            android:id="@+id/tvPriorityLabel"
             style="@style/Text.Label"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_marginTop="16dp"
-            android:text="@string/role_label_priority" />
+            android:text="@string/role_label_priority"
+            android:visibility="gone" />
 
         <LinearLayout
             android:id="@+id/llPriority"
+            android:visibility="gone"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_marginTop="6dp"
@@ -163,14 +172,17 @@
 
         <!-- 마감 (선택) — 목업에 없고 v1.4 에서 더했다 (Q-10) -->
         <TextView
+            android:id="@+id/tvDueLabel"
             style="@style/Text.Label"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_marginTop="16dp"
-            android:text="@string/role_label_due" />
+            android:text="@string/role_label_due"
+            android:visibility="gone" />
 
         <TextView
             android:id="@+id/tvDue"
+            android:visibility="gone"
             style="@style/Text.Body"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
@@ -178,6 +190,32 @@
             android:background="@drawable/bg_input"
             android:padding="12dp"
             android:text="@string/role_due_none" />
+
+        <!-- 난이도 (v1.8) — 하 · 중 · 상. 고르지 않으면 빈 값이고 점수는 "중"으로 센다 -->
+        <TextView
+            android:id="@+id/tvDifficultyLabel"
+            style="@style/Text.Label"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="16dp"
+            android:text="@string/role_label_difficulty"
+            android:visibility="gone" />
+
+        <LinearLayout
+            android:id="@+id/llDifficulty"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="6dp"
+            android:orientation="horizontal"
+            android:visibility="gone" />
+
+        <TextView
+            android:id="@+id/tvDifficultyHelp"
+            style="@style/Text.Caption"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="6dp"
+            android:visibility="gone" />
 
         <!-- 담당자 -->
         <TextView

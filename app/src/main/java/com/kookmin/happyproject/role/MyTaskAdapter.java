@@ -16,6 +16,7 @@ import androidx.recyclerview.widget.RecyclerView;
 
 import com.kookmin.happyproject.R;
 import com.kookmin.happyproject.model.Task;
+import com.kookmin.happyproject.model.Team;
 import com.kookmin.happyproject.ui.Ui;
 
 import java.util.ArrayList;
@@ -53,6 +54,13 @@ public class MyTaskAdapter extends RecyclerView.Adapter<MyTaskAdapter.ViewHolder
         notifyDataSetChanged();
     }
 
+    // 팀의 기여도 양식. 난이도를 줄에 보일지, 빈 값을 채우라고 할지를 정한다. 못 읽었으면 null — 모두 켠 것으로 본다 (v1.8)
+    private Team form;
+
+    public void setForm(Team form) {
+        this.form = form;
+    }
+
     public void setBusy(boolean busy) {
         this.busy = busy;
         notifyDataSetChanged();
@@ -75,7 +83,8 @@ public class MyTaskAdapter extends RecyclerView.Adapter<MyTaskAdapter.ViewHolder
         h.tvTitle.setText(task.title);
         h.tvPriority.setVisibility("높음".equals(task.priority) ? View.VISIBLE : View.GONE);
         String phase = task.phase == null ? "" : task.phase;
-        h.tvSub.setText(c.getString(R.string.role_task_sub, phase, task.estHours));
+        h.tvSub.setText(CreateTaskSheet.withDifficulty(c,
+                c.getString(R.string.role_task_sub, phase, task.estHours), task, form));
 
         // 완료면 체크를 done 색으로 채우고 제목에 취소선 + 흐린 글자 (F-03)
         bindCheck(h.ivCheck, done);
@@ -108,7 +117,11 @@ public class MyTaskAdapter extends RecyclerView.Adapter<MyTaskAdapter.ViewHolder
             h.btnRelease.setText(R.string.role_btn_release);
             h.btnRelease.setEnabled(!busy);
             h.btnRelease.setOnClickListener(v -> listener.onRelease(task));
-            h.tvEdit.setVisibility(iAmLeader ? View.VISIBLE : View.GONE);
+            // 양식에 새 항목이 켜져 값이 빈 업무는 팀원도 값을 적어 팀장에게 수정 요청을 보낼 수 있다.
+            // 되돌려서 고치게 하면 끝낸 업무가 "대기"로 돌아가 버린다 (v1.8)
+            boolean fill = !iAmLeader && !waiting && CreditScore.hasBlank(task, form);
+            h.tvEdit.setText(fill ? R.string.role_btn_fill_request : R.string.role_btn_edit);
+            h.tvEdit.setVisibility(iAmLeader || fill ? View.VISIBLE : View.GONE);
         }
         h.tvPending.setVisibility(waiting ? View.VISIBLE : View.GONE);
     }

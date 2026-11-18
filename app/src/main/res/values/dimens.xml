@@ -8,13 +8,18 @@
     <dimen name="bottom_nav_height">80dp</dimen>
     <dimen name="avatar_size">36dp</dimen>
     <dimen name="button_height">48dp</dimen>
+    <dimen name="icon_size">24dp</dimen>   <!-- 제목 줄의 설정 · 알림 아이콘 -->
     <dimen name="gap_inline">12dp</dimen>   <!-- 한 줄 안에서 버튼과 글 사이 -->
+    <dimen name="card_more_pull">-8dp</dimen>   <!-- 홈 카드 ⋮ — 48dp 누름 자리를 카드 모서리 쪽으로 당기는 값 -->
+    <dimen name="segment_padding">4dp</dimen>   <!-- 세그먼트 바 안쪽 여백 (bg_segment) -->
     <!-- 화면 맨 아래 고정하는 전체 폭 버튼만 (로그인 · 팀 만들기 · 회의 확정). 카드 안 버튼은 button_height (UI 규격 결정 ③) -->
     <dimen name="button_height_large">56dp</dimen>
     <!-- 대화 말풍선 최대 폭 — 412dp 화면에서 아바타 · 시각 자리를 뺀 값 -->
     <dimen name="bubble_max_width">260dp</dimen>
     <!-- 로그인처럼 가운데 정렬 한 장짜리 화면만 쓰는 넓은 여백 (UI 규격 결정 ⑤) -->
     <dimen name="screen_margin_wide">24dp</dimen>
+    <!-- 대화 탭 방 줄의 칩 높이 — 손가락으로 고르는 줄이라 고르는 칩(32dp)보다 조금 높다 (11/16) -->
+    <dimen name="chat_room_chip_height">40dp</dimen>
 
     <!-- 글자 크기 -->
     <dimen name="text_screen_title">24sp</dimen>
@@ -31,4 +36,7 @@
     <dimen name="text_display">28sp</dimen>
     <!-- 참여 화면의 숨은 입력칸 — 글자는 칸 여섯 개에 따로 그린다 -->
     <dimen name="text_hidden">1sp</dimen>
+    <dimen name="chat_join_padding">10dp</dimen>
+    <dimen name="doc_drag_edge">64dp</dimen>
+    <dimen name="doc_drag_step">10dp</dimen>
 </resources>

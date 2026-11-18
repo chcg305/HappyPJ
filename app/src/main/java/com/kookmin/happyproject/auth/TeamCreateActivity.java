@@ -85,7 +85,7 @@ public class TeamCreateActivity extends AppCompatActivity {
     }
 
     private void renderDue() {
-        etDue.setText(due == null ? "" : Ui.formatKo(getString(R.string.date_format_md_e), due.toDate()));
+        etDue.setText(due == null ? "" : Ui.formatKo(this, getString(R.string.date_format_md_e), due.toDate()));
     }
 
     // 프로젝트가 없어도 홈의 빈 상태로 돌아갈 수 있다 (F-15, F-16).

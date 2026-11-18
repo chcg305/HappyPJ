@@ -12,6 +12,7 @@ import androidx.core.content.ContextCompat;
 import com.google.android.material.bottomsheet.BottomSheetBehavior;
 import com.google.android.material.bottomsheet.BottomSheetDialog;
 import com.kookmin.happyproject.R;
+import com.kookmin.happyproject.ui.DisplayText;
 import com.kookmin.happyproject.model.Task;
 import com.kookmin.happyproject.ui.Ui;
 
@@ -90,12 +91,12 @@ class ScheduleTaskSheet {
         View dotView = v.findViewById(R.id.viewTaskPriorityDot);
         dotView.setBackground(dot);
         dotView.setVisibility(empty(t.priority) ? View.GONE : View.VISIBLE);
-        ((TextView) v.findViewById(R.id.tvTaskPriority)).setText(empty(t.priority) ? none : t.priority);
+        ((TextView) v.findViewById(R.id.tvTaskPriority)).setText(empty(t.priority) ? none : DisplayText.priority(c, t.priority));
 
         ((TextView) v.findViewById(R.id.tvTaskHours)).setText(t.estHours > 0
                 ? c.getString(R.string.schedule_task_hours_value, t.estHours) : none);
         ((TextView) v.findViewById(R.id.tvTaskStatus)).setText(late
-                ? c.getString(R.string.schedule_tag_late) : empty(t.status) ? none : t.status);
+                ? c.getString(R.string.schedule_tag_late) : empty(t.status) ? none : DisplayText.status(c, t.status));
 
         // 먼저 끝나야 하는 일은 ID 대신 제목으로, 끝났으면 완료 표시. 지워진 업무는 건너뛴다
         LinearLayout depends = v.findViewById(R.id.llTaskDepends);

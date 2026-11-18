@@ -28,6 +28,11 @@ class NoticeAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
         Member sender;             // 없으면 소식 종류 점 (F-33a)
         boolean acked;
         Row(String header, Notice notice) { this.header = header; this.notice = notice; }
+
+        /** 같은 소식인가. 범위를 바꾸면 줄을 새로 만들기 때문에, 늦게 온 응답은 줄 객체가 아니라 이것으로 지금 줄을 찾는다 */
+        boolean is(String teamId, String noticeId) {
+            return notice != null && notice.teamId.equals(teamId) && notice.noticeId.equals(noticeId);
+        }
     }
 
     interface Actions {
@@ -93,7 +98,7 @@ class NoticeAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
             // 읽음은 사람마다 따로다. 안 읽은 카드만 점과 primary 테두리를 갖는다 (F-35)
             card.setSelected(isUnread);
             unread.setVisibility(isUnread ? View.VISIBLE : View.INVISIBLE);
-            body.setText(n.body);
+            body.setText(com.kookmin.happyproject.ui.NoticeText.body(c, n));
             team.setText(row.teamName);
             ago.setText(agoText(c, n));
             if (row.sender != null) {

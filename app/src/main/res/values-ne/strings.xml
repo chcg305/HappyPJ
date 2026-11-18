@@ -672,4 +672,14 @@
     <string name="credit_member_counts">पूरा %1$d · जिम्मा लिएको %2$d</string>
     <string name="credit_progress_explanation">घेराले कामको सङ्ख्याका आधारमा टोलीको प्रगति देखाउँछ। हिस्सा पूरा कामका अङ्कको अनुपात हो</string>
     <string name="credit_progress_pct">%1$d%%</string>
+
+    <!-- 단계 관리 (11/18 G) -->
+    <string name="role_phase_none">चरण छैन</string>
+    <string name="role_phase_rename">%1$s चरणको नाम बदल्नुहोस्</string>
+    <string name="role_phase_delete">%1$s चरण मेटाउनुहोस्</string>
+    <string name="role_phase_delete_confirm">%1$s चरण मेटाउने हो? यसका %2$d कार्य र %3$d कागजात स्थान (लिङ्क·फाइल सहित) पनि स्थायी रूपमा मेटिनेछन् र फिर्ता ल्याउन सकिँदैन।</string>
+    <string name="role_phase_delete_action">मेटाउनुहोस्</string>
+    <string name="role_phase_invalid">खाली नभएको र पहिले प्रयोग नगरिएको नयाँ नाम लेख्नुहोस्।</string>
+    <string name="role_phase_missing">यो चरण अब छैन। कृपया फेरि खोल्नुहोस्।</string>
+    <string name="role_phase_retry">रेकर्ड बदलिएका छन्। जाँच गरेर फेरि प्रयास गर्नुहोस्।</string>
 </resources>

@@ -672,4 +672,14 @@
     <string name="credit_member_counts">完了 %1$d件 · 担当 %2$d件</string>
     <string name="credit_progress_explanation">ドーナツはタスク件数で見たチームの進捗率で、貢献割合は完了タスクの点数の比率です</string>
     <string name="credit_progress_pct">%1$d%%</string>
+
+    <!-- 단계 관리 (11/18 G) -->
+    <string name="role_phase_none">段階なし</string>
+    <string name="role_phase_rename">段階%1$sの名前を変更</string>
+    <string name="role_phase_delete">段階%1$sを削除</string>
+    <string name="role_phase_delete_confirm">段階%1$sを削除しますか？業務%2$d件と文書欄%3$d件（リンク·ファイルを含む）も削除され、元に戻せません。</string>
+    <string name="role_phase_delete_action">削除</string>
+    <string name="role_phase_invalid">空でない、未使用の新しい名前を入力してください。</string>
+    <string name="role_phase_missing">この段階はなくなりました。開き直してください。</string>
+    <string name="role_phase_retry">記録が変更されました。確認して再試行してください。</string>
 </resources>

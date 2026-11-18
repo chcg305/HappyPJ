@@ -327,6 +327,63 @@ public class FirestoreRepo {
         ok(cb, null);
     }
 
+    /** G: 단계와 연결된 기록을 함께 정리한다. 외부 파일 원본은 보존한다. */
+    public void deletePhase(String teamId, String phase, RepoCallback<Void> cb) {
+        if (real != null) { real.deletePhase(teamId, phase, cb); return; }
+        changePhase(teamId, phase, null, cb);
+    }
+
+    public void renamePhase(String teamId, String phase, String newName, RepoCallback<Void> cb) {
+        String name = newName == null ? "" : newName.trim();
+        if (real != null) { real.renamePhase(teamId, phase, name, cb); return; }
+        changePhase(teamId, phase, name, cb);
+    }
+
+    private void changePhase(String teamId, String phase, String name, RepoCallback<Void> cb) {
+        TeamBox box = teams.get(teamId);
+        if (box == null) { fail(cb, R.string.err_project_missing); return; }
+        if (currentUid().isEmpty() || !currentUid().equals(box.team.leaderUid)) {
+            fail(cb, R.string.err_edit_needs_leader); return;
+        }
+        if (phase == null || phase.isEmpty() || box.team.phases == null || !box.team.phases.contains(phase)) {
+            fail(cb, R.string.role_phase_missing); return;
+        }
+        if (name != null && (name.isEmpty() || box.team.phases.contains(name))) {
+            fail(cb, R.string.role_phase_invalid); return;
+        }
+        if (name != null) {
+            box.team.phases.set(box.team.phases.indexOf(phase), name);
+            for (Task t : box.tasks.values()) if (phase.equals(t.phase)) t.phase = name;
+            for (Slot slot : box.slots.values()) if (phase.equals(slot.phase)) slot.phase = name;
+            // 대기 중 요청을 승인해도 옛 단계 이름이 되살아나지 않게 한다.
+            for (TaskEdit edit : box.taskEdits.values()) if (phase.equals(edit.phase)) edit.phase = name;
+        } else {
+            java.util.Set<String> taskIds = new java.util.HashSet<>();
+            java.util.Set<String> refs = new java.util.HashSet<>();
+            for (Task t : box.tasks.values()) if (phase.equals(t.phase)) taskIds.add(t.taskId);
+            refs.addAll(taskIds);
+            box.slots.values().removeIf(slot -> {
+                boolean remove = phase.equals(slot.phase) || taskIds.contains(slot.taskId);
+                if (remove) refs.add(slot.slotId);
+                return remove;
+            });
+            box.delays.values().removeIf(req -> {
+                if (!taskIds.contains(req.taskId)) return false;
+                refs.add(req.reqId); return true;
+            });
+            box.taskEdits.values().removeIf(edit -> taskIds.contains(edit.taskId));
+            for (TaskEdit edit : box.taskEdits.values()) if (phase.equals(edit.phase)) edit.phase = "";
+            box.taskEditLogs.removeIf(log -> taskIds.contains(log.taskId));
+            box.notices.values().removeIf(notice -> refs.contains(notice.refId));
+            box.tasks.keySet().removeAll(taskIds);
+            for (Task t : box.tasks.values()) if (t.dependsOn != null) t.dependsOn.removeAll(taskIds);
+            box.team.phases.remove(phase);
+        }
+        changed("team:" + teamId);
+        changed("notices:" + teamId);
+        ok(cb, null);
+    }
+
     // ───────────────────────── 업무와 팀장 ─────────────────────────
 
     public void loadTasks(String teamId, RepoCallback<List<Task>> cb) {

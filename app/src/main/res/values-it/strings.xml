@@ -672,4 +672,14 @@
     <string name="credit_member_counts">Completate %1$d · Assegnate %2$d</string>
     <string name="credit_progress_explanation">Il grafico mostra i progressi del gruppo in base al numero di attività. La quota usa i punti delle attività completate</string>
     <string name="credit_progress_pct">%1$d%%</string>
+
+    <!-- 단계 관리 (11/18 G) -->
+    <string name="role_phase_none">Nessuna fase</string>
+    <string name="role_phase_rename">Rinomina fase %1$s</string>
+    <string name="role_phase_delete">Elimina fase %1$s</string>
+    <string name="role_phase_delete_confirm">Eliminare la fase %1$s? Verranno eliminati definitivamente anche %2$d attività e %3$d spazi per documenti (inclusi link·file).</string>
+    <string name="role_phase_delete_action">Elimina</string>
+    <string name="role_phase_invalid">Inserisci un nuovo nome non vuoto e non ancora usato.</string>
+    <string name="role_phase_missing">Questa fase non esiste più. Riapri la finestra.</string>
+    <string name="role_phase_retry">I dati sono cambiati. Controlla e riprova.</string>
 </resources>

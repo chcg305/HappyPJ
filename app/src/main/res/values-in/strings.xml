@@ -672,4 +672,14 @@
     <string name="credit_member_counts">Selesai %1$d · Ditugaskan %2$d</string>
     <string name="credit_progress_explanation">Donat menunjukkan progres tim berdasarkan jumlah tugas. Porsi dihitung dari poin tugas selesai</string>
     <string name="credit_progress_pct">%1$d%%</string>
+
+    <!-- 단계 관리 (11/18 G) -->
+    <string name="role_phase_none">Tanpa tahap</string>
+    <string name="role_phase_rename">Ubah nama tahap %1$s</string>
+    <string name="role_phase_delete">Hapus tahap %1$s</string>
+    <string name="role_phase_delete_confirm">Hapus tahap %1$s? %2$d tugas dan %3$d slot dokumen (termasuk tautan·file) juga akan dihapus permanen.</string>
+    <string name="role_phase_delete_action">Hapus</string>
+    <string name="role_phase_invalid">Masukkan nama baru yang tidak kosong dan belum digunakan.</string>
+    <string name="role_phase_missing">Tahap ini sudah tidak ada. Silakan buka kembali.</string>
+    <string name="role_phase_retry">Data berubah. Silakan periksa dan coba lagi.</string>
 </resources>

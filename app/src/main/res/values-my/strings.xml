@@ -672,4 +672,14 @@
     <string name="credit_member_counts">ပြီးစီး %1$d ခု · တာဝန်ယူထား %2$d ခု</string>
     <string name="credit_progress_explanation">အဝိုင်းသည် အလုပ်အရေအတွက်အလိုက် အဖွဲ့၏တိုးတက်မှုကို ပြသည်။ အချိုးသည် ပြီးစီးသည့်အလုပ်များ၏ အမှတ်အချိုးဖြစ်သည်</string>
     <string name="credit_progress_pct">%1$d%%</string>
+
+    <!-- 단계 관리 (11/18 G) -->
+    <string name="role_phase_none">အဆင့်မရှိ</string>
+    <string name="role_phase_rename">%1$s အဆင့်အမည် ပြောင်းရန်</string>
+    <string name="role_phase_delete">%1$s အဆင့်ကို ဖျက်ရန်</string>
+    <string name="role_phase_delete_confirm">%1$s အဆင့်ကို ဖျက်မလား။ ဤအဆင့်၏ အလုပ် %2$d ခုနှင့် စာရွက်စာတမ်းနေရာ %3$d ခု (လင့်ခ်·ဖိုင်များအပါအဝင်) ကိုပါ အပြီးဖျက်မည်ဖြစ်ပြီး ပြန်ယူ၍မရပါ။</string>
+    <string name="role_phase_delete_action">ဖျက်ရန်</string>
+    <string name="role_phase_invalid">အလွတ်မဟုတ်ဘဲ အသုံးမပြုရသေးသော အမည်အသစ် ထည့်ပါ။</string>
+    <string name="role_phase_missing">ဤအဆင့် မရှိတော့ပါ။ ပြန်ဖွင့်ပါ။</string>
+    <string name="role_phase_retry">မှတ်တမ်းများ ပြောင်းသွားပါပြီ။ စစ်ဆေးပြီး ထပ်ကြိုးစားပါ။</string>
 </resources>

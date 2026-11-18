@@ -672,4 +672,14 @@
     <string name="credit_member_counts">Готово %1$d · Назначено %2$d</string>
     <string name="credit_progress_explanation">Кольцо показывает прогресс команды по числу задач. Доля рассчитывается по баллам завершённых задач</string>
     <string name="credit_progress_pct">%1$d%%</string>
+
+    <!-- 단계 관리 (11/18 G) -->
+    <string name="role_phase_none">Без этапа</string>
+    <string name="role_phase_rename">Переименовать этап %1$s</string>
+    <string name="role_phase_delete">Удалить этап %1$s</string>
+    <string name="role_phase_delete_confirm">Удалить этап %1$s? Задачи (%2$d) и ячейки документов (%3$d), включая ссылки·файлы, также будут удалены без возможности восстановления.</string>
+    <string name="role_phase_delete_action">Удалить</string>
+    <string name="role_phase_invalid">Введите новое непустое имя, которое ещё не используется.</string>
+    <string name="role_phase_missing">Этого этапа больше нет. Откройте окно заново.</string>
+    <string name="role_phase_retry">Данные изменились. Проверьте и повторите попытку.</string>
 </resources>

@@ -672,4 +672,14 @@
     <string name="credit_member_counts">Completadas %1$d · Asignadas %2$d</string>
     <string name="credit_progress_explanation">El anillo muestra el progreso del equipo por cantidad de tareas. El aporte usa los puntos de las tareas completadas</string>
     <string name="credit_progress_pct">%1$d%%</string>
+
+    <!-- 단계 관리 (11/18 G) -->
+    <string name="role_phase_none">Sin etapa</string>
+    <string name="role_phase_rename">Renombrar etapa %1$s</string>
+    <string name="role_phase_delete">Eliminar etapa %1$s</string>
+    <string name="role_phase_delete_confirm">¿Eliminar la etapa %1$s? También se eliminarán permanentemente %2$d tareas y %3$d espacios de documentos (incluidos enlaces·archivos).</string>
+    <string name="role_phase_delete_action">Eliminar</string>
+    <string name="role_phase_invalid">Introduce un nombre nuevo que no esté vacío ni en uso.</string>
+    <string name="role_phase_missing">Esta etapa ya no existe. Vuelve a abrir la ventana.</string>
+    <string name="role_phase_retry">Los registros cambiaron. Revisa e inténtalo de nuevo.</string>
 </resources>

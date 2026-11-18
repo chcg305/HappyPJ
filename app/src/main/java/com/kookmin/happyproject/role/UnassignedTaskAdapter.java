@@ -74,7 +74,8 @@ public class UnassignedTaskAdapter extends RecyclerView.Adapter<UnassignedTaskAd
         String detail = task.detail == null ? "" : task.detail.trim();
         h.tvDetail.setVisibility(detail.isEmpty() ? View.GONE : View.VISIBLE);
         h.tvDetail.setText(detail);
-        String phase = task.phase == null ? "" : task.phase;
+        String phase = task.phase == null || task.phase.isEmpty()
+                ? c.getString(R.string.role_phase_none) : task.phase;
         h.tvSub.setText(CreateTaskSheet.withDifficulty(c,
                 c.getString(isNew ? R.string.role_task_sub_new : R.string.role_task_sub, phase, task.estHours), task, form));
 

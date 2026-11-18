@@ -518,6 +518,119 @@ final class RealBackend {
                 .addOnFailureListener(e -> cb.onError(asRepo(e)));
     }
 
+    void deletePhase(String teamId, String phase, RepoCallback<Void> cb) {
+        changePhase(teamId, phase, null, cb);
+    }
+
+    void renamePhase(String teamId, String phase, String name, RepoCallback<Void> cb) {
+        changePhase(teamId, phase, name, cb);
+    }
+
+    private void changePhase(String teamId, String phase, String name, RepoCallback<Void> cb) {
+        team(teamId).get(Source.SERVER).addOnSuccessListener(snapshot -> {
+            try { checkPhase(snapshot, phase, name); }
+            catch (RepoException e) { cb.onError(e); return; }
+            collectPhaseDocuments(teamId, phase, name, 0, new ArrayList<>(), cb);
+        }).addOnFailureListener(e -> cb.onError(asRepo(e)));
+    }
+
+    private void checkPhase(DocumentSnapshot snapshot, String phase, String name) throws RepoException {
+        if (!snapshot.exists()) throw new RepoException(R.string.err_project_missing);
+        if (uid().isEmpty() || !uid().equals(snapshot.getString("leaderUid")))
+            throw new RepoException(R.string.err_edit_needs_leader);
+        List<?> phases = (List<?>) snapshot.get("phases");
+        if (phase == null || phase.isEmpty() || phases == null || !phases.contains(phase))
+            throw new RepoException(R.string.role_phase_missing);
+        if (name != null && (name.isEmpty() || phases.contains(name)))
+            throw new RepoException(R.string.role_phase_invalid);
+    }
+
+    private static final String[] PHASE_COLLECTIONS = {"tasks", "slots", "delays", "taskEdits", "taskEditLogs", "notices"};
+
+    private void collectPhaseDocuments(String teamId, String phase, String name, int index,
+                                       List<DocumentSnapshot> documents, RepoCallback<Void> cb) {
+        if (index < PHASE_COLLECTIONS.length) {
+            team(teamId).collection(PHASE_COLLECTIONS[index]).get(Source.SERVER).addOnSuccessListener(snap -> {
+                documents.addAll(snap.getDocuments());
+                collectPhaseDocuments(teamId, phase, name, index + 1, documents, cb);
+            }).addOnFailureListener(e -> cb.onError(asRepo(e)));
+            return;
+        }
+        // 참조를 먼저 모아 미배치 문서 칸과 요청 소식도 빠짐없이 정리한다.
+        java.util.Set<String> taskIds = new java.util.HashSet<>(), refs = new java.util.HashSet<>();
+        for (DocumentSnapshot d : documents)
+            if ("tasks".equals(d.getReference().getParent().getId()) && phase.equals(d.getString("phase"))) taskIds.add(d.getId());
+        refs.addAll(taskIds);
+        for (DocumentSnapshot d : documents) {
+            String collection = d.getReference().getParent().getId();
+            if (("slots".equals(collection) && (phase.equals(d.getString("phase")) || taskIds.contains(d.getString("taskId"))))
+                    || ("delays".equals(collection) && taskIds.contains(d.getString("taskId")))) refs.add(d.getId());
+        }
+        List<DocumentSnapshot> affected = new ArrayList<>();
+        Map<String, Map<String, Object>> updates = new HashMap<>();
+        for (DocumentSnapshot d : documents) {
+            String collection = d.getReference().getParent().getId();
+            Map<String, Object> fields = new HashMap<>();
+            boolean remove = name == null && (
+                    ("tasks".equals(collection) && taskIds.contains(d.getId()))
+                    || ("slots".equals(collection) && refs.contains(d.getId()))
+                    || (("delays".equals(collection) || "taskEdits".equals(collection) || "taskEditLogs".equals(collection)) && taskIds.contains(d.getString("taskId")))
+                    || ("notices".equals(collection) && refs.contains(d.getString("refId"))));
+            if (!remove && ("tasks".equals(collection) || "slots".equals(collection) || "taskEdits".equals(collection))
+                    && phase.equals(d.getString("phase"))) fields.put("phase", name == null ? "" : name);
+            if (!remove && name == null && "tasks".equals(collection) && d.get("dependsOn") instanceof List) {
+                List<?> dependencies = new ArrayList<>((List<?>) d.get("dependsOn"));
+                if (dependencies.removeAll(taskIds)) fields.put("dependsOn", dependencies);
+            }
+            if (remove || !fields.isEmpty()) {
+                affected.add(d);
+                if (!remove) updates.put(d.getReference().getPath(), fields);
+            }
+        }
+        // 업무를 마지막에 지워야 중간 실패 뒤 재시도할 때 연결된 기록을 다시 찾을 수 있다.
+        affected.sort((a, b) -> Integer.compare(phaseCleanupOrder(a, updates), phaseCleanupOrder(b, updates)));
+        writePhaseChunks(teamId, phase, name, affected, updates, 0, cb);
+    }
+
+    private int phaseCleanupOrder(DocumentSnapshot doc, Map<String, Map<String, Object>> updates) {
+        String collection = doc.getReference().getParent().getId();
+        // 소식의 refId를 찾는 데 필요한 칸·요청은 소식을 지운 뒤에 지운다.
+        if ("notices".equals(collection)) return 0;
+        if ("tasks".equals(collection) && !updates.containsKey(doc.getReference().getPath())) return 2;
+        return 1;
+    }
+
+    private void writePhaseChunks(String teamId, String phase, String name, List<DocumentSnapshot> docs,
+                                  Map<String, Map<String, Object>> updates, int offset, RepoCallback<Void> cb) {
+        int end = Math.min(offset + 450, docs.size());
+        db.runTransaction(tx -> {
+            DocumentSnapshot snapshot = tx.get(team(teamId));
+            try { checkPhase(snapshot, phase, name); }
+            catch (RepoException e) { return e.messageRes; }
+            // 조회 뒤 다른 사람이 고친 기록을 낡은 값으로 덮어쓰지 않는다.
+            for (int i = offset; i < end; i++) {
+                DocumentSnapshot current = tx.get(docs.get(i).getReference());
+                if (!java.util.Objects.equals(current.getData(), docs.get(i).getData()))
+                    return R.string.role_phase_retry;
+            }
+            for (int i = offset; i < end; i++) {
+                DocumentReference ref = docs.get(i).getReference();
+                if (updates.containsKey(ref.getPath())) tx.update(ref, updates.get(ref.getPath()));
+                else tx.delete(ref);
+            }
+            if (end == docs.size()) {
+                List<String> phases = new ArrayList<>((List<String>) snapshot.get("phases"));
+                if (name == null) phases.remove(phase); else phases.set(phases.indexOf(phase), name);
+                tx.update(team(teamId), "phases", phases);
+            }
+            return 0;
+        }).addOnSuccessListener(error -> {
+            if (error != 0) { cb.onError(new RepoException(error)); return; }
+            if (end < docs.size()) writePhaseChunks(teamId, phase, name, docs, updates, end, cb);
+            else cb.onResult(null);
+        }).addOnFailureListener(e -> cb.onError(asRepo(e)));
+    }
+
     // ───────────────────────── 업무와 제출 칸 (②) ─────────────────────────
 
     private com.google.firebase.firestore.CollectionReference tasks(String teamId) {

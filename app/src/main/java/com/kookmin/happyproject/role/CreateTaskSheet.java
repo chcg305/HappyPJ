@@ -109,6 +109,7 @@ class CreateTaskSheet {
     private Timestamp dueDate = null;
     private String assigneeUid = "";                    // "" = [미정] (F-28)
     private boolean creating;
+    private boolean changingPhase;
     private android.app.Dialog childDialog;
     // 난이도 (v1.8). null = 고르지 않음(빈 값). 고른 칩을 다시 누르면 빈 값으로 돌아간다
     private Integer difficulty = null;
@@ -120,7 +121,7 @@ class CreateTaskSheet {
     private TextView chipUnassigned;
     private final Map<String, FrameLayout> avatarRings = new HashMap<>();
 
-    CreateTaskSheet(Context c, String teamId, Listener listener) {
+    CreateTaskSheet(Context c, String teamId, Listener listener, Runnable onPhasesChanged) {
         this.c = c;
         this.teamId = teamId;
         this.listener = listener;
@@ -128,7 +129,7 @@ class CreateTaskSheet {
         this.editing = null;
         this.needsApproval = false;
         this.editHelp = 0;
-        this.onSaved = null;
+        this.onSaved = onPhasesChanged;
     }
 
     /** 고치기 모드. 담당자는 여기서 바꾸지 않는다 — [가져가기] · [되돌리기] 로 바꾼다 */
@@ -242,18 +243,123 @@ class CreateTaskSheet {
 
     private void renderPhases() {
         llPhases.removeAllViews();
+        if (phases.isEmpty()) llPhases.addView(chip(c.getString(R.string.role_phase_none)));
         for (String p : phases) {
             TextView chip = chip(p);
             chip.setSelected(p.equals(selectedPhase));
             chip.setOnClickListener(x -> { selectedPhase = p; renderPhases(); updateCreateEnabled(); });
+            chip.setEnabled(!changingPhase);
             llPhases.addView(chip);
+            if (form != null && !FirestoreRepo.get().currentUid().isEmpty()
+                    && FirestoreRepo.get().currentUid().equals(form.leaderUid)) {
+                TextView rename = chip(c.getString(R.string.role_phase_edit_icon));
+                rename.setContentDescription(c.getString(R.string.role_phase_rename, p));
+                rename.setEnabled(!changingPhase);
+                rename.setOnClickListener(x -> askRenamePhase(p));
+                llPhases.addView(rename);
+                TextView delete = chip(c.getString(R.string.role_phase_delete_icon));
+                delete.setContentDescription(c.getString(R.string.role_phase_delete, p));
+                delete.setEnabled(!changingPhase);
+                delete.setOnClickListener(x -> askDeletePhase(p));
+                llPhases.addView(delete);
+            }
         }
         // [＋ 새 단계] — Chip 모양에 배경만 점선 (스펙 9절)
         TextView add = chip(c.getString(R.string.role_btn_new_phase));
         add.setBackgroundResource(R.drawable.bg_dashed);
         add.setTextColor(ContextCompat.getColor(c, R.color.primary));
+        add.setEnabled(!changingPhase);
         add.setOnClickListener(x -> askNewPhase());
         llPhases.addView(add);
+    }
+
+    private void setChangingPhase(boolean busy) {
+        changingPhase = busy;
+        renderPhases();
+        updateCreateEnabled();
+    }
+
+    private void askRenamePhase(String phase) {
+        EditText input = new EditText(c);
+        input.setSingleLine(true);
+        input.setText(phase);
+        AlertDialog prompt = new AlertDialog.Builder(c)
+                .setTitle(c.getString(R.string.role_phase_rename, phase)).setView(input)
+                .setNegativeButton(R.string.role_btn_cancel, null)
+                .setPositiveButton(R.string.role_btn_save, null).create();
+        childDialog = prompt;
+        prompt.setOnShowListener(d -> prompt.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
+            String name = input.getText().toString().trim();
+            if (name.isEmpty() || phases.contains(name)) {
+                input.setError(c.getString(R.string.role_phase_invalid)); return;
+            }
+            prompt.dismiss();
+            setChangingPhase(true);
+            FirestoreRepo.get().renamePhase(teamId, phase, name, phaseCallback(phase, name, false));
+        }));
+        prompt.show();
+    }
+
+    private void askDeletePhase(String phase) {
+        setChangingPhase(true);
+        FirestoreRepo.get().loadTasks(teamId, new RepoCallback<List<Task>>() {
+            @Override public void onResult(List<Task> tasks) {
+                if (!dialog.isShowing()) return;
+                java.util.Set<String> ids = new java.util.HashSet<>();
+                for (Task task : tasks) if (phase.equals(task.phase)) ids.add(task.taskId);
+                FirestoreRepo.get().loadSlots(teamId, new RepoCallback<List<com.kookmin.happyproject.model.Slot>>() {
+                    @Override public void onResult(List<com.kookmin.happyproject.model.Slot> slots) {
+                        if (!dialog.isShowing()) return;
+                        int count = 0;
+                        for (com.kookmin.happyproject.model.Slot slot : slots)
+                            if (phase.equals(slot.phase) || ids.contains(slot.taskId)) count++;
+                        AlertDialog prompt = new AlertDialog.Builder(c)
+                                .setTitle(c.getString(R.string.role_phase_delete, phase))
+                                .setMessage(c.getString(R.string.role_phase_delete_confirm, phase, ids.size(), count))
+                                .setNegativeButton(R.string.role_btn_cancel, (d, w) -> setChangingPhase(false))
+                                .setPositiveButton(R.string.role_phase_delete_action, (d, w) ->
+                                        FirestoreRepo.get().deletePhase(teamId, phase,
+                                                phaseCallback(phase, null, editing != null && ids.contains(editing.taskId))))
+                                .create();
+                        prompt.setOnCancelListener(d -> setChangingPhase(false));
+                        childDialog = prompt;
+                        prompt.show();
+                    }
+                    @Override public void onError(Exception e) { phaseError(e); }
+                });
+            }
+            @Override public void onError(Exception e) { phaseError(e); }
+        });
+    }
+
+    private void phaseError(Exception e) {
+        if (!dialog.isShowing()) return;
+        setChangingPhase(false);
+        toast(Ui.errorText(c, e));
+    }
+
+    private RepoCallback<Void> phaseCallback(String oldName, String newName, boolean deletedEditing) {
+        return new RepoCallback<Void>() {
+            @Override public void onResult(Void ignored) {
+                if (!dialog.isShowing()) return;
+                // 고치던 업무까지 삭제됐으면 저장 버튼으로 되살릴 수 없도록 시트를 닫는다.
+                if (deletedEditing) {
+                    dialog.dismiss();
+                    if (onSaved != null) onSaved.run();
+                    return;
+                }
+                int index = phases.indexOf(oldName);
+                if (index >= 0) {
+                    if (newName == null) phases.remove(index); else phases.set(index, newName);
+                }
+                if (oldName.equals(selectedPhase))
+                    selectedPhase = newName != null ? newName : phases.isEmpty() ? "" : phases.get(0);
+                if (editing != null && oldName.equals(editing.phase) && newName != null) editing.phase = newName;
+                setChangingPhase(false);
+                if (onSaved != null) onSaved.run();
+            }
+            @Override public void onError(Exception e) { phaseError(e); }
+        };
     }
 
     private void askNewPhase() {
@@ -488,7 +594,7 @@ class CreateTaskSheet {
 
     private void updateCreateEnabled() {
         boolean hasTitle = !etTaskTitle.getText().toString().trim().isEmpty();   // F-23 공백만은 안 된다
-        btnCreate.setEnabled(!creating && hasTitle && !selectedPhase.isEmpty());
+        btnCreate.setEnabled(!creating && !changingPhase && form != null && hasTitle);
     }
 
     private void create() {

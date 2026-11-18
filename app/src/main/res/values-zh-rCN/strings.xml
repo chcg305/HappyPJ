@@ -672,4 +672,14 @@
     <string name="credit_member_counts">已完成 %1$d项 · 已分配 %2$d项</string>
     <string name="credit_progress_explanation">圆环按任务数量显示团队进度，贡献占比按已完成任务的分数计算</string>
     <string name="credit_progress_pct">%1$d%%</string>
+
+    <!-- 단계 관리 (11/18 G) -->
+    <string name="role_phase_none">无阶段</string>
+    <string name="role_phase_rename">重命名阶段%1$s</string>
+    <string name="role_phase_delete">删除阶段%1$s</string>
+    <string name="role_phase_delete_confirm">要删除阶段%1$s吗？该阶段的%2$d项任务和%3$d个文档栏（含链接·文件）也将永久删除。</string>
+    <string name="role_phase_delete_action">删除</string>
+    <string name="role_phase_invalid">请输入非空且未使用的新名称。</string>
+    <string name="role_phase_missing">该阶段已不存在，请重新打开。</string>
+    <string name="role_phase_retry">记录已更改，请检查后重试。</string>
 </resources>

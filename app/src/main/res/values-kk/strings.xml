@@ -672,4 +672,14 @@
     <string name="credit_member_counts">Аяқталғаны %1$d · Тағайындалғаны %2$d</string>
     <string name="credit_progress_explanation">Сақина тапсырма саны бойынша топтың ілгерілеуін көрсетеді. Үлес аяқталған тапсырмалардың ұпайымен есептеледі</string>
     <string name="credit_progress_pct">%1$d%%</string>
+
+    <!-- 단계 관리 (11/18 G) -->
+    <string name="role_phase_none">Кезең жоқ</string>
+    <string name="role_phase_rename">%1$s кезеңінің атын өзгерту</string>
+    <string name="role_phase_delete">%1$s кезеңін жою</string>
+    <string name="role_phase_delete_confirm">%1$s кезеңін жоясыз ба? Оның %2$d тапсырмасы мен %3$d құжат ұяшығы (сілтемелер·файлдармен бірге) біржола жойылады.</string>
+    <string name="role_phase_delete_action">Жою</string>
+    <string name="role_phase_invalid">Бос емес және қолданылмаған жаңа атауды енгізіңіз.</string>
+    <string name="role_phase_missing">Бұл кезең енді жоқ. Терезені қайта ашыңыз.</string>
+    <string name="role_phase_retry">Деректер өзгерді. Тексеріп, қайталап көріңіз.</string>
 </resources>

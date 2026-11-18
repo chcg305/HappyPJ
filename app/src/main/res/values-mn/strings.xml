@@ -672,4 +672,14 @@
     <string name="credit_member_counts">Дууссан %1$d · Хариуцсан %2$d</string>
     <string name="credit_progress_explanation">Цагираг нь ажлын тоогоор багийн явцыг харуулна. Хувийг дууссан ажлын оноогоор тооцно</string>
     <string name="credit_progress_pct">%1$d%%</string>
+
+    <!-- 단계 관리 (11/18 G) -->
+    <string name="role_phase_none">Үе шатгүй</string>
+    <string name="role_phase_rename">%1$s үе шатны нэрийг солих</string>
+    <string name="role_phase_delete">%1$s үе шатыг устгах</string>
+    <string name="role_phase_delete_confirm">%1$s үе шатыг устгах уу? Энэ үе шатны %2$d ажил болон %3$d баримтын нүд (холбоос·файл орно) мөн бүрмөсөн устах бөгөөд сэргээх боломжгүй.</string>
+    <string name="role_phase_delete_action">Устгах</string>
+    <string name="role_phase_invalid">Хоосон биш, давхцаагүй шинэ нэр оруулна уу.</string>
+    <string name="role_phase_missing">Энэ үе шат байхгүй болсон. Дахин нээнэ үү.</string>
+    <string name="role_phase_retry">Мэдээлэл өөрчлөгдсөн. Шалгаад дахин оролдоно уу.</string>
 </resources>

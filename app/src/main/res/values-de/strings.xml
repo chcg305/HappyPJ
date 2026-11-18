@@ -672,4 +672,14 @@
     <string name="credit_member_counts">Erledigt %1$d · Zugewiesen %2$d</string>
     <string name="credit_progress_explanation">Der Ring zeigt den Teamfortschritt nach Aufgabenanzahl. Der Anteil basiert auf den Punkten erledigter Aufgaben</string>
     <string name="credit_progress_pct">%1$d%%</string>
+
+    <!-- 단계 관리 (11/18 G) -->
+    <string name="role_phase_none">Keine Phase</string>
+    <string name="role_phase_rename">Phase %1$s umbenennen</string>
+    <string name="role_phase_delete">Phase %1$s löschen</string>
+    <string name="role_phase_delete_confirm">Phase %1$s löschen? Auch %2$d Aufgaben und %3$d Dokumentfelder (einschließlich Links·Dateien) werden unwiderruflich gelöscht.</string>
+    <string name="role_phase_delete_action">Löschen</string>
+    <string name="role_phase_invalid">Bitte einen neuen, nicht leeren und noch nicht verwendeten Namen eingeben.</string>
+    <string name="role_phase_missing">Diese Phase existiert nicht mehr. Bitte erneut öffnen.</string>
+    <string name="role_phase_retry">Die Daten wurden geändert. Bitte prüfen und erneut versuchen.</string>
 </resources>

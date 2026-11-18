@@ -455,7 +455,7 @@ class SplitTabView implements RoleFragment.Tab {
             newTaskId = assignee.isEmpty() ? created.taskId : "";
             load();
             if (!newTaskId.isEmpty()) svSplit.post(() -> svSplit.smoothScrollTo(0, 0));
-        }).show();
+        }, () -> { if (fragment.isAdded()) load(); }).show();
     }
 
     private void setBusy(boolean busy) {

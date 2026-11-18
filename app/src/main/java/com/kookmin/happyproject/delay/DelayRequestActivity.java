@@ -36,12 +36,18 @@ public class DelayRequestActivity extends AppCompatActivity {
 
     public static final String EXTRA_TEAM_ID = "teamId";
     public static final String EXTRA_TASK_ID = "taskId";
+    /** 처음 고를 범위 "팀 전체" | "팀장에게만". 없으면 "팀 전체" (일정 탭의 [팀장에게 기한 조정 요청] 이 "팀장에게만" 으로 연다) */
+    public static final String EXTRA_SCOPE = "scope";
 
     /** 화면 사이에는 ID만 넘긴다 (마스터 8.6) */
     public static Intent intent(Context c, String teamId, String taskId) {
         return new Intent(c, DelayRequestActivity.class)
                 .putExtra(EXTRA_TEAM_ID, teamId)
                 .putExtra(EXTRA_TASK_ID, taskId);
+    }
+
+    public static Intent intent(Context c, String teamId, String taskId, String scope) {
+        return intent(c, teamId, taskId).putExtra(EXTRA_SCOPE, scope);
     }
 
     private int generation;
@@ -69,6 +75,8 @@ public class DelayRequestActivity extends AppCompatActivity {
 
         teamId = getIntent().getStringExtra(EXTRA_TEAM_ID);
         taskId = getIntent().getStringExtra(EXTRA_TASK_ID);
+        String firstScope = getIntent().getStringExtra(EXTRA_SCOPE);
+        if ("팀장에게만".equals(firstScope)) scope = firstScope;
         // 회전 뒤 칩 표시와 전송값이 어긋나지 않게 같은 선택을 복원한다 (F-05, F-07, F-08).
         if (savedInstanceState != null) {
             pickedPlus = savedInstanceState.getInt("delayPlus", 0);
@@ -150,7 +158,8 @@ public class DelayRequestActivity extends AppCompatActivity {
 
         btnSend = findViewById(R.id.btnSend);
         btnSendNoReason = findViewById(R.id.btnSendNoReason);
-        btnSend.setOnClickListener(v -> trySend(reason));
+        // 한 마디(선택)는 칩 사유 뒤에 붙여 reason 하나로 보낸다. 모델을 바꾸지 않으려고 칸을 따로 두지 않는다
+        btnSend.setOnClickListener(v -> trySend(withNote(reason)));
         btnSendNoReason.setOnClickListener(v -> trySend(""));   // F-13: 골라 둔 사유가 있어도 비운다
 
         findViewById(R.id.progressDelay).setVisibility(View.GONE);
@@ -223,6 +232,15 @@ public class DelayRequestActivity extends AppCompatActivity {
         chipLeader.setSelected("팀장에게만".equals(scope));
         chipTeam.setOnClickListener(v -> { scope = "팀 전체"; chipTeam.setSelected(true); chipLeader.setSelected(false); });
         chipLeader.setOnClickListener(v -> { scope = "팀장에게만"; chipLeader.setSelected(true); chipTeam.setSelected(false); });
+    }
+
+    /** 칩 사유 + 한 마디. 둘 다 없으면 "" */
+    private String withNote(String chipReason) {
+        android.widget.EditText et = findViewById(R.id.etDelayNote);
+        String note = et == null ? "" : et.getText().toString().trim();
+        if (note.isEmpty()) return chipReason;
+        if (chipReason == null || chipReason.isEmpty()) return note;
+        return getString(R.string.delay_reason_with_note, chipReason, note);
     }
 
     /** F-09 ~ F-11 확인 뒤 보낸다 */

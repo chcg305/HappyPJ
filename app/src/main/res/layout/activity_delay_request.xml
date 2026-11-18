@@ -112,6 +112,23 @@
                 android:layout_marginTop="8dp"
                 android:text="@string/delay_reason_note" />
 
+            <!-- 한 마디 (선택, 40자). 팀장 동의를 받아 더했다 (11/11). 칩 사유 뒤에 붙여 reason 하나로 보낸다 -->
+            <EditText
+                android:id="@+id/etDelayNote"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="12dp"
+                android:background="@drawable/bg_input"
+                android:hint="@string/delay_note_hint"
+                android:importantForAutofill="no"
+                android:inputType="text"
+                android:maxLength="40"
+                android:maxLines="1"
+                android:padding="14dp"
+                android:textColor="@color/ink"
+                android:textColorHint="@color/muted"
+                android:textSize="@dimen/text_body" />
+
             <TextView
                 style="@style/Text.Section"
                 android:layout_width="wrap_content"

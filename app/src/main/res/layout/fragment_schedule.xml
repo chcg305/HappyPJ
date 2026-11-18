@@ -138,13 +138,22 @@
                     android:layout_marginTop="@dimen/card_gap"
                     android:orientation="horizontal">
 
+                    <!-- 회의 시간 맞추기는 이 화면의 주 동작이라 진한 primary 로 크게 둔다 -->
                     <androidx.appcompat.widget.AppCompatButton
                         android:id="@+id/btnPoll"
-                        style="@style/Button.Tonal"
+                        style="@style/Button.Primary"
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
                         android:layout_weight="1"
-                        android:text="@string/schedule_card_title" />
+                        android:drawableStart="@drawable/ic_tab_schedule"
+                        android:drawablePadding="8dp"
+                        android:drawableTint="@color/on_primary"
+                        android:minHeight="@dimen/button_height_large"
+                        android:paddingStart="20dp"
+                        android:paddingEnd="20dp"
+                        android:text="@string/schedule_card_title"
+                        android:textSize="@dimen/text_section"
+                        android:textStyle="bold" />
 
                     <androidx.appcompat.widget.AppCompatButton
                         android:id="@+id/btnDecide"
@@ -153,7 +162,10 @@
                         android:layout_height="wrap_content"
                         android:layout_marginStart="@dimen/card_gap"
                         android:layout_weight="1"
+                        android:minHeight="@dimen/button_height_large"
                         android:text="@string/schedule_btn_decide"
+                        android:textSize="@dimen/text_section"
+                        android:textStyle="bold"
                         android:visibility="gone" />
                 </LinearLayout>
 
@@ -162,10 +174,21 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="24dp"
-                    android:text="@string/schedule_week_title" />
+                    android:text="@string/schedule_calendar_title" />
 
-                <!-- 7칸 날짜 줄 (11/04 보강) -->
+                <!-- 7칸 날짜 줄(F-43)은 마감 달력으로 바꾸어 숨긴다. ScheduleOverview 가 아직 찾으므로 뷰는 남긴다 -->
                 <include layout="@layout/view_schedule_days" />
+
+                <!-- 마감 달력 (11/11) -->
+                <include layout="@layout/view_schedule_month" />
+
+                <!-- 달력 아래 목록 제목: "이번 주 마감" 또는 "11월 14일 (토) 마감 · 다시 누르면 이번 주" -->
+                <TextView
+                    android:id="@+id/tvListLabel"
+                    style="@style/Text.CardTitle"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="20dp" />
 
                 <FrameLayout
                     android:layout_width="match_parent"

@@ -55,6 +55,13 @@ public class ScheduleFragment extends Fragment {
     // 프로젝트 일정 카드 · 날짜 줄 · 다음 마감 (11/04 보강, F-39~F-45)
     private ScheduleOverview overview;
     private List<Task> lastTasks = new ArrayList<>();
+    private List<Member> lastMembers = new ArrayList<>();
+    private String lastSlot = "";
+    // 7칸 격자에서 고른 날(그날 0시 ms). -1 이면 이번 주 전체
+    private long selectedDay = -1;
+    private int monthOffset = 0;
+    private ScheduleMonth month;
+    private TextView tvListLabel;
 
     private String teamId = "";
     private MeetingPoll poll;
@@ -85,6 +92,21 @@ public class ScheduleFragment extends Fragment {
         progressNext = view.findViewById(R.id.progressNext);
         progressWeek = view.findViewById(R.id.progressWeek);
         rvWeek = view.findViewById(R.id.rvWeek);
+        tvListLabel = view.findViewById(R.id.tvListLabel);
+        month = new ScheduleMonth(view, new ScheduleMonth.Listener() {
+            @Override
+            public void onDayPick(long dayStart) {
+                selectedDay = dayStart;
+                renderDays();
+                renderWeek(lastTasks, lastMembers);
+            }
+
+            @Override
+            public void onMonthMove(int delta) {
+                monthOffset += delta;
+                renderDays();
+            }
+        });
         btnPoll = view.findViewById(R.id.btnPoll);
         btnDecide = view.findViewById(R.id.btnDecide);
 
@@ -164,8 +186,10 @@ public class ScheduleFragment extends Fragment {
                             public void onResult(List<Task> tasks) {
                                 if (!alive(gen)) return;
                                 lastTasks = tasks;
+                                lastMembers = members;
                                 overview.bindProject(team, tasks);
                                 renderWeek(tasks, members);
+                                renderDays();
                                 loadMeeting(gen, members);
                             }
 
@@ -238,7 +262,9 @@ public class ScheduleFragment extends Fragment {
                 : split ? R.string.schedule_btn_paint : R.string.schedule_card_title);
 
         String slot = poll == null || poll.confirmedSlot == null ? "" : poll.confirmedSlot;
-        // 7칸 날짜 줄(F-43)은 잠시 숨긴다. 마감 날짜는 업무 카드 왼쪽에 크게 보여 준다
+        // 회의 점은 확정 칸이 있어야 찍히므로 회의를 읽은 뒤에 격자를 다시 그린다 (F-43)
+        lastSlot = slot;
+        renderDays();
         if (slot.isEmpty()) {
             tvNextSlot.setText(R.string.schedule_next_none);
             tvNextSlot.setTextAppearance(R.style.Text_Body);
@@ -271,13 +297,31 @@ public class ScheduleFragment extends Fragment {
 
     // ── 이번 주 마감 (F-06 ~ F-10) ──
 
+    /** 마감 달력. 칸을 누르면 그날로 거르고, 같은 칸을 다시 누르면 이번 주로 돌아간다. ‹ › 는 달을 옮긴다 */
+    private void renderDays() {
+        if (!isAdded() || month == null) return;
+        long today = startOfToday();
+        long meetingDay = lastSlot.isEmpty() ? -1
+                : today + ScheduleOverview.daysUntilSlot(lastSlot) * DAY_MS;
+        month.bind(lastTasks, FirestoreRepo.get().currentUid(), meetingDay, selectedDay, monthOffset, today);
+    }
+
     private void renderWeek(List<Task> tasks, List<Member> members) {
         long today = startOfToday();
         long limit = today + 8 * DAY_MS;   // 오늘부터 7일 뒤의 하루 끝까지
+        boolean filtered = selectedDay >= 0;
+        tvListLabel.setText(filtered ? getString(R.string.schedule_list_day,
+                Ui.formatKo(getString(R.string.schedule_due_long), new java.util.Date(selectedDay)))
+                : getString(R.string.schedule_list_week));
         List<Task> onTime = new ArrayList<>(), late = new ArrayList<>();
         for (Task t : tasks) {
             if ("완료".equals(t.status) || t.dueDate == null) continue;
-            if (t.dueDate.toDate().getTime() >= limit) continue;
+            // 하루를 골랐으면 그날만 (이번 주 밖의 날도 된다), 아니면 이번 주와 늦어진 일
+            if (!filtered && t.dueDate.toDate().getTime() >= limit) continue;
+            if (filtered) {
+                long ms = t.dueDate.toDate().getTime();
+                if (ms < selectedDay || ms >= selectedDay + DAY_MS) continue;
+            }
             // 기한 지난 미완료는 넣는다 (계약 5절)
             if (ScheduleRowAdapter.isLate(t, today)) late.add(t);
             else onTime.add(t);
@@ -289,10 +333,14 @@ public class ScheduleFragment extends Fragment {
         rows.addAll(late);
 
         progressWeek.setVisibility(View.GONE);
+        adapter.setShowDate(!filtered);
+        adapter.setMine(FirestoreRepo.get().currentUid(), teamId);
         adapter.setData(rows, tasks, members, today);
         rvWeek.setVisibility(rows.isEmpty() ? View.GONE : View.VISIBLE);
         tvWeekEmpty.setVisibility(rows.isEmpty() ? View.VISIBLE : View.GONE);
-        overview.bindLater(tasks, members, today, limit, rows.isEmpty());
+        tvWeekEmpty.setText(filtered ? R.string.schedule_day_empty : R.string.schedule_week_empty);
+        // 하루를 거르는 중에는 "다음 마감" 을 보이지 않는다. 그날이 빈 것이지 이번 주가 빈 것이 아니다
+        overview.bindLater(tasks, members, today, limit, rows.isEmpty() && !filtered);
     }
 
     private static long startOfToday() {

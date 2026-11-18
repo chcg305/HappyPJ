@@ -1,11 +1,19 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- 날짜 줄의 하루 — 요일 · 날짜 · 마감 점(primary) · 회의 점(done) (F-43).  담당 : 망다흐바야르 -->
+<!-- 이번 주 마감 위 7칸 격자의 하루 — 요일 · 큰 날짜 · 마감 개수 · 회의 점.  담당 : 망다흐바야르
+     누르면 아래 목록이 그날 마감만 보이게 걸러진다. 다시 누르면 전체 -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="0dp"
     android:layout_height="wrap_content"
+    android:layout_marginStart="2dp"
+    android:layout_marginEnd="2dp"
     android:layout_weight="1"
+    android:background="@drawable/bg_card_select"
+    android:clickable="true"
+    android:focusable="true"
     android:gravity="center_horizontal"
-    android:orientation="vertical">
+    android:orientation="vertical"
+    android:paddingTop="10dp"
+    android:paddingBottom="10dp">
 
     <TextView
         android:id="@+id/tvDayName"
@@ -16,29 +24,32 @@
 
     <TextView
         android:id="@+id/tvDayNum"
-        style="@style/Text.Body"
-        android:layout_width="32dp"
-        android:layout_height="32dp"
-        android:layout_marginTop="4dp"
-        android:gravity="center"
-        android:importantForAccessibility="no" />
-
-    <LinearLayout
+        style="@style/Text"
         android:layout_width="wrap_content"
-        android:layout_height="6dp"
+        android:layout_height="wrap_content"
         android:layout_marginTop="4dp"
-        android:orientation="horizontal">
+        android:importantForAccessibility="no"
+        android:textSize="@dimen/text_heading_s"
+        android:textStyle="bold" />
 
-        <View
-            android:id="@+id/viewDayDue"
-            android:layout_width="6dp"
-            android:layout_height="6dp"
-            android:background="@drawable/dot_primary" />
+    <!-- 그날 마감 개수. 없으면 같은 높이의 빈 자리 -->
+    <TextView
+        android:id="@+id/tvDayCount"
+        android:layout_width="wrap_content"
+        android:layout_height="20dp"
+        android:layout_marginTop="6dp"
+        android:gravity="center"
+        android:importantForAccessibility="no"
+        android:minWidth="20dp"
+        android:paddingStart="6dp"
+        android:paddingEnd="6dp"
+        android:textColor="@color/on_primary"
+        android:textSize="@dimen/text_label"
+        android:textStyle="bold" />
 
-        <View
-            android:id="@+id/viewDayMeeting"
-            android:layout_width="6dp"
-            android:layout_height="6dp"
-            android:layout_marginStart="3dp" />
-    </LinearLayout>
+    <View
+        android:id="@+id/viewDayMeeting"
+        android:layout_width="6dp"
+        android:layout_height="6dp"
+        android:layout_marginTop="4dp" />
 </LinearLayout>

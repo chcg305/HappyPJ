@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 사용 한도 안내 글 번역. 숫자는 data/Limits.java 와 같아야 한다 (11/18) -->
+<resources>
+    <string name="err_limit_joined">参加できるプロジェクトは最大10件です</string>
+    <string name="err_limit_created">自分で作成できるプロジェクトは最大5件です</string>
+    <string name="err_limit_members">このプロジェクトには12人まで参加できます</string>
+    <string name="err_limit_tasks">タスクはプロジェクトごとに最大200件まで作成できます</string>
+    <string name="err_limit_text">文章が長すぎます。短くしてもう一度お試しください</string>
+</resources>

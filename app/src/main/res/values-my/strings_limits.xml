@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 사용 한도 안내 글 번역. 숫자는 data/Limits.java 와 같아야 한다 (11/18) -->
+<resources>
+    <string name="err_limit_joined">ပရောဂျက် ၁၀ ခုအထိ ပါဝင်နိုင်ပါသည်</string>
+    <string name="err_limit_created">ကိုယ်တိုင် ပရောဂျက် ၅ ခုအထိ ဖန်တီးနိုင်ပါသည်</string>
+    <string name="err_limit_members">ဤပရောဂျက်တွင် လူ ၁၂ ဦးအထိ ပါဝင်နိုင်ပါသည်</string>
+    <string name="err_limit_tasks">ပရောဂျက်တစ်ခုစီတွင် လုပ်ငန်း ၂၀၀ ခုအထိ ဖန်တီးနိုင်ပါသည်</string>
+    <string name="err_limit_text">စာသား ရှည်လွန်းပါသည်။ တိုအောင်ပြင်ပြီး ထပ်စမ်းကြည့်ပါ</string>
+</resources>

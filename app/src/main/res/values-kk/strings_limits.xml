@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 사용 한도 안내 글 번역. 숫자는 data/Limits.java 와 같아야 한다 (11/18) -->
+<resources>
+    <string name="err_limit_joined">Ең көбі 10 жобаға қатыса аласыз</string>
+    <string name="err_limit_created">Өзіңіз ең көбі 5 жоба жасай аласыз</string>
+    <string name="err_limit_members">Бұл жобаға 12 адамға дейін қатыса алады</string>
+    <string name="err_limit_tasks">Әр жобада 200 тапсырмаға дейін жасауға болады</string>
+    <string name="err_limit_text">Мәтін тым ұзын. Қысқартып, қайта байқап көріңіз</string>
+</resources>

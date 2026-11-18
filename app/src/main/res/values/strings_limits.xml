@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 사용 한도 안내 글. 숫자는 data/Limits.java 와 같아야 한다 -->
+<resources>
+    <string name="err_limit_joined">프로젝트는 최대 10개까지 참여할 수 있어요</string>
+    <string name="err_limit_created">직접 만들 수 있는 프로젝트는 최대 5개예요</string>
+    <string name="err_limit_members">이 프로젝트는 12명까지 참여할 수 있어요</string>
+    <string name="err_limit_tasks">업무는 프로젝트마다 최대 200개까지 만들 수 있어요</string>
+    <string name="err_limit_text">글이 너무 길어요. 줄여서 다시 해 주세요</string>
+</resources>

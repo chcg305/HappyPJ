@@ -244,24 +244,19 @@ class CreateTaskSheet {
     private void renderPhases() {
         llPhases.removeAllViews();
         if (phases.isEmpty()) llPhases.addView(chip(c.getString(R.string.role_phase_none)));
+        boolean leader = form != null && !FirestoreRepo.get().currentUid().isEmpty()
+                && FirestoreRepo.get().currentUid().equals(form.leaderUid);
         for (String p : phases) {
-            TextView chip = chip(p);
-            chip.setSelected(p.equals(selectedPhase));
-            chip.setOnClickListener(x -> { selectedPhase = p; renderPhases(); updateCreateEnabled(); });
-            chip.setEnabled(!changingPhase);
-            llPhases.addView(chip);
-            if (form != null && !FirestoreRepo.get().currentUid().isEmpty()
-                    && FirestoreRepo.get().currentUid().equals(form.leaderUid)) {
-                TextView rename = chip(c.getString(R.string.role_phase_edit_icon));
-                rename.setContentDescription(c.getString(R.string.role_phase_rename, p));
-                rename.setEnabled(!changingPhase);
-                rename.setOnClickListener(x -> askRenamePhase(p));
-                llPhases.addView(rename);
-                TextView delete = chip(c.getString(R.string.role_phase_delete_icon));
-                delete.setContentDescription(c.getString(R.string.role_phase_delete, p));
-                delete.setEnabled(!changingPhase);
-                delete.setOnClickListener(x -> askDeletePhase(p));
-                llPhases.addView(delete);
+            View.OnClickListener select = x -> { selectedPhase = p; renderPhases(); updateCreateEnabled(); };
+            // 팀장에게도 ✎ · × 는 고른 단계 하나에만 보인다. 모든 칩에 두면 줄이 복잡해서 (11/19)
+            if (leader && p.equals(selectedPhase)) {
+                llPhases.addView(editablePhaseChip(p, select));
+            } else {
+                TextView chip = chip(p);
+                chip.setSelected(p.equals(selectedPhase));
+                chip.setOnClickListener(select);
+                chip.setEnabled(!changingPhase);
+                llPhases.addView(chip);
             }
         }
         // [＋ 새 단계] — Chip 모양에 배경만 점선 (스펙 9절)
@@ -271,6 +266,50 @@ class CreateTaskSheet {
         add.setEnabled(!changingPhase);
         add.setOnClickListener(x -> askNewPhase());
         llPhases.addView(add);
+    }
+
+    /**
+     * 팀장이 고른 단계 칩 — 이름 옆에 ✎(이름 바꾸기) · ×(삭제)를 같은 칩 안에 넣는다.
+     * ✎ · × 를 따로 칩으로 두면 그것도 단계처럼 보여서 하나로 묶었다. 이름을 누르면 그 단계를 고른다
+     */
+    private View editablePhaseChip(String p, View.OnClickListener select) {
+        LinearLayout box = new LinearLayout(c);
+        box.setOrientation(LinearLayout.HORIZONTAL);
+        box.setGravity(Gravity.CENTER_VERTICAL);
+        box.setBackgroundResource(R.drawable.bg_chip_select);
+        box.setPadding(Ui.dp(c, 14), Ui.dp(c, 4), Ui.dp(c, 4), Ui.dp(c, 4));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        lp.setMarginEnd(Ui.dp(c, 8));
+        box.setLayoutParams(lp);
+        box.setSelected(p.equals(selectedPhase));
+        box.setEnabled(!changingPhase);
+        box.setOnClickListener(select);
+
+        TextView label = new TextView(c, null, 0, R.style.Chip);
+        label.setBackground(null);
+        label.setPadding(0, Ui.dp(c, 4), Ui.dp(c, 2), Ui.dp(c, 4));
+        label.setText(p);
+        box.addView(label);   // 글자는 눌러도 칩(box)이 받는다 — 고르기
+
+        box.addView(chipIcon(R.string.role_phase_edit_icon,
+                c.getString(R.string.role_phase_rename, p), x -> askRenamePhase(p)));
+        box.addView(chipIcon(R.string.role_phase_delete_icon,
+                c.getString(R.string.role_phase_delete, p), x -> askDeletePhase(p)));
+        return box;
+    }
+
+    private TextView chipIcon(int icon, String description, View.OnClickListener onClick) {
+        TextView t = new TextView(c, null, 0, R.style.Chip);
+        t.setBackground(null);
+        t.setText(icon);
+        t.setTextColor(ContextCompat.getColor(c, R.color.sub));
+        int h = Ui.dp(c, 8);
+        t.setPadding(h, Ui.dp(c, 4), h, Ui.dp(c, 4));   // 손가락으로 누르기 쉽게 여백을 둔다
+        t.setContentDescription(description);
+        t.setEnabled(!changingPhase);
+        t.setOnClickListener(onClick);
+        return t;
     }
 
     private void setChangingPhase(boolean busy) {

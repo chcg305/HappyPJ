@@ -9,6 +9,12 @@
     android:background="@color/bg"
     android:fitsSystemWindows="true">
 
+<!-- 아래로 당겨 새로 고치기 -->
+<com.kookmin.happyproject.mypage.PullRefreshLayout
+    android:id="@+id/pullScheduleRefresh"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent">
+
 <androidx.core.widget.NestedScrollView
     android:layout_width="match_parent"
     android:layout_height="match_parent"
@@ -238,6 +244,7 @@
         </LinearLayout>
     </FrameLayout>
 </androidx.core.widget.NestedScrollView>
+</com.kookmin.happyproject.mypage.PullRefreshLayout>
 
     <FrameLayout
         android:id="@+id/pollContainer"

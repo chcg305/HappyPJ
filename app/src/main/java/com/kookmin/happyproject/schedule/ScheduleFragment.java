@@ -63,6 +63,9 @@ public class ScheduleFragment extends Fragment {
     private FragmentManager.OnBackStackChangedListener pollBackStackListener;
     // 시작할 때마다 1씩 올린다. 이전 시작의 늦은 콜백이 새 화면을 덮어쓰지 않게 한다
     private int generation;
+    // 아래로 당겨 새로 고치기 (마이페이지와 같은 PullRefreshLayout). 당겨서 읽을 때는 화면을 비우지 않는다
+    private com.kookmin.happyproject.mypage.PullRefreshLayout pullRefresh;
+    private boolean quietReload;
 
     @Nullable
     @Override
@@ -96,6 +99,12 @@ public class ScheduleFragment extends Fragment {
         btnPoll.setOnClickListener(v -> openPoll());
         btnDecide.setOnClickListener(v -> launchPoll(true));
         view.findViewById(R.id.btnRetry).setOnClickListener(v -> start());
+        pullRefresh = view.findViewById(R.id.pullScheduleRefresh);
+        pullRefresh.setOnRefresh(() -> {
+            com.kookmin.happyproject.mypage.ProfilePhotos.expireAll();   // 팀원이 바꾼 프로필 사진도 다시 읽는다
+            quietReload = true;
+            start();
+        });
 
         // S-07 을 닫고 돌아오면 onStart 가 다시 불리지 않으므로 여기서 다시 읽는다 (F-12)
         pollBackStackListener = () -> {
@@ -128,6 +137,7 @@ public class ScheduleFragment extends Fragment {
         if (pollBackStackListener != null) getChildFragmentManager().removeOnBackStackChangedListener(pollBackStackListener);
         pollBackStackListener = null;
         pendingPollTeamId = null;
+        pullRefresh = null;
         super.onDestroyView();
     }
 
@@ -147,7 +157,9 @@ public class ScheduleFragment extends Fragment {
             showNoProject();
             return;
         }
-        showLoading();
+        // 당겨서 새로 고칠 때는 지금 화면을 그대로 두고 위의 동그라미만 돈다
+        if (quietReload) quietReload = false;
+        else showLoading();
         FirestoreRepo repo = FirestoreRepo.get();
         repo.loadTeam(teamId, new RepoCallback<Team>() {
             @Override
@@ -227,6 +239,7 @@ public class ScheduleFragment extends Fragment {
     // ── 다음 회의 카드 (F-02 ~ F-05, F-11a) ──
 
     private void renderNext(@Nullable Map<String, List<String>> votes, List<Member> members) {
+        stopRefresh();
         progressNext.setVisibility(View.GONE);
         boxNext.setVisibility(View.VISIBLE);
         btnPoll.setEnabled(true);
@@ -371,7 +384,12 @@ public class ScheduleFragment extends Fragment {
         overview.hide();
     }
 
+    private void stopRefresh() {
+        if (pullRefresh != null) pullRefresh.setRefreshing(false);
+    }
+
     private void showNoProject() {
+        stopRefresh();
         tvProjectName.setText("");
         boxContent.setVisibility(View.GONE);
         boxError.setVisibility(View.GONE);
@@ -379,6 +397,7 @@ public class ScheduleFragment extends Fragment {
     }
 
     private void showError() {
+        stopRefresh();
         boxContent.setVisibility(View.GONE);
         tvNoProject.setVisibility(View.GONE);
         boxError.setVisibility(View.VISIBLE);

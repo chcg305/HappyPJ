@@ -32,7 +32,7 @@ public final class DisplayText {
     }
     public static String weekday(Context c, String raw) {
         String[] days = {"일", "월", "화", "수", "목", "금", "토"};
-        String[] labels = new java.text.DateFormatSymbols(c.getResources().getConfiguration().getLocales().get(0)).getShortWeekdays();
+        String[] labels = new java.text.DateFormatSymbols(java.util.Locale.KOREAN).getShortWeekdays();
         for (int i = 0; i < days.length; i++) if (days[i].equals(raw)) return labels[i + 1];
         return raw;
     }

@@ -1,9 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<!-- 사용 한도 안내 글 번역. 숫자는 data/Limits.java 와 같아야 한다 (11/18) -->
-<resources>
-    <string name="err_limit_joined">Можно участвовать максимум в 5 проектах, включая созданные вами</string>
-    <string name="err_limit_created">Можно создать не более 5 проектов</string>
-    <string name="err_limit_members">В этом проекте может быть до 12 участников</string>
-    <string name="err_limit_tasks">В каждом проекте может быть до 200 задач</string>
-    <string name="err_limit_text">Текст слишком длинный. Сократите его и попробуйте снова</string>
-</resources>

@@ -34,9 +34,6 @@ public class SettingsSheet extends BottomSheetDialogFragment {
     private TextView[] modeChips;
     private static final String[] MODES = {AppSettings.MODE_LIGHT, AppSettings.MODE_DARK, AppSettings.MODE_SYSTEM};
     private AlertDialog logoutDialog;
-    private AlertDialog languageDialog;
-    private static final String[] LANGUAGE_TAGS = {"", "ko", "en", "ja", "zh-CN", "vi", "id", "es", "it", "de", "ru", "kk", "mn", "uz", "ne", "my"};
-    private static final String[] LANGUAGE_NAMES = {"", "한국어", "English", "日本語", "简体中文", "Tiếng Việt", "Bahasa Indonesia", "Español", "Italiano", "Deutsch", "Русский", "Қазақша", "Монгол", "O‘zbekcha", "नेपाली", "မြန်မာ"};
 
     @Nullable @Override
     public View onCreateView(@NonNull LayoutInflater inflater, @Nullable ViewGroup container,
@@ -56,12 +53,6 @@ public class SettingsSheet extends BottomSheetDialogFragment {
             modeChips[i].setOnClickListener(v -> pickMode(mode));
         }
         showMode();
-        TextView language = view.findViewById(R.id.tvAppLanguage);
-        String current = androidx.appcompat.app.AppCompatDelegate.getApplicationLocales().toLanguageTags();
-        int selected = 0;
-        for (int i = 1; i < LANGUAGE_TAGS.length; i++) if (LANGUAGE_TAGS[i].equalsIgnoreCase(current)) selected = i;
-        language.setText(getString(R.string.app_language_value, languageLabel(selected)));
-        language.setOnClickListener(v -> pickLanguage());
 
         String email = FirestoreRepo.get().currentEmail();
         TextView tvEmail = view.findViewById(R.id.tvAccountEmail);
@@ -84,7 +75,6 @@ public class SettingsSheet extends BottomSheetDialogFragment {
     public void onDestroyView() {
         // 화면이 다시 만들어질 때 확인 창이 옛 화면에 매달려 새지 않게 닫는다
         if (logoutDialog != null) { logoutDialog.dismiss(); logoutDialog = null; }
-        if (languageDialog != null) { languageDialog.dismiss(); languageDialog = null; }
         modeChips = null;
         super.onDestroyView();
     }
@@ -111,29 +101,6 @@ public class SettingsSheet extends BottomSheetDialogFragment {
         }
     }
 
-    private String languageLabel(int i) {
-        if (i == 0) return getString(R.string.app_language_system);
-        return i == 1 ? LANGUAGE_NAMES[i] : getString(R.string.app_language_automatic, LANGUAGE_NAMES[i]);
-    }
-
-    private void pickLanguage() {
-        String[] labels = new String[LANGUAGE_TAGS.length];
-        String current = androidx.appcompat.app.AppCompatDelegate.getApplicationLocales().toLanguageTags();
-        int selected = 0;
-        for (int i = 0; i < labels.length; i++) {
-            labels[i] = languageLabel(i);
-            if (LANGUAGE_TAGS[i].equalsIgnoreCase(current)) selected = i;
-        }
-        languageDialog = new AlertDialog.Builder(requireContext())
-                .setTitle(R.string.app_language_title)
-                .setSingleChoiceItems(labels, selected, (dialog, which) -> {
-                    dialog.dismiss();
-                    dismiss();
-                    androidx.appcompat.app.AppCompatDelegate.setApplicationLocales(
-                            androidx.core.os.LocaleListCompat.forLanguageTags(LANGUAGE_TAGS[which]));
-                }).create();
-        languageDialog.show();
-    }
 
     // ───────────────────────── 내 계정 ─────────────────────────
 

@@ -56,7 +56,7 @@ public final class Ui {
      * (대화 탭 ChatAdapter 와 같은 규칙, 11/03 에뮬레이터 확인).
      */
     public static String formatKo(Context context, String pattern, java.util.Date date) {
-        return new java.text.SimpleDateFormat(pattern, context.getResources().getConfiguration().getLocales().get(0)).format(date);
+        return new java.text.SimpleDateFormat(pattern, java.util.Locale.KOREAN).format(date);
     }
 
     public static int dp(Context c, int v) {

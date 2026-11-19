@@ -44,7 +44,7 @@ class ChatAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
     }
 
     private String timeOf(android.content.Context c, com.google.firebase.Timestamp at) {
-        if (time == null) time = new SimpleDateFormat(c.getString(R.string.time_format_ahm), c.getResources().getConfiguration().getLocales().get(0));
+        if (time == null) time = new SimpleDateFormat(c.getString(R.string.time_format_ahm), java.util.Locale.KOREAN);
         return time.format(at.toDate());
     }
 
@@ -54,7 +54,7 @@ class ChatAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
         d.setTime(at.toDate());
         boolean thisYear = d.get(Calendar.YEAR) == Calendar.getInstance().get(Calendar.YEAR);
         String pattern = c.getString(thisYear ? R.string.chat_date_format : R.string.chat_date_format_year);
-        return new SimpleDateFormat(pattern, c.getResources().getConfiguration().getLocales().get(0)).format(at.toDate());
+        return new SimpleDateFormat(pattern, java.util.Locale.KOREAN).format(at.toDate());
     }
 
     void setData(List<ChatItem> next, List<Member> ms, List<Task> ts, String uid) {

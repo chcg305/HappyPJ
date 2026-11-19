@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- 앱 설정 시트 (11/16 스프린트 리뷰).  담당 : UI(강상준)
-     위에서부터 구역을 쌓는다: 화면 모드 · 내 계정. 새 구역(언어 등)은 "구역 제목 + 내용 + 구분선" 묶음을
+     위에서부터 구역을 쌓는다: 화면 모드 · 내 계정. 새 구역은 "구역 제목 + 내용 + 구분선" 묶음을
      화면 모드와 내 계정 사이에 그대로 더하면 된다 -->
 <androidx.core.widget.NestedScrollView
     xmlns:android="http://schemas.android.com/apk/res/android"
@@ -78,23 +78,6 @@
                 android:text="@string/app_settings_mode_system" />
         </LinearLayout>
 
-        <View
-            android:layout_width="match_parent"
-            android:layout_height="@dimen/card_stroke"
-            android:layout_marginTop="20dp"
-            android:background="@color/border" />
-
-        <TextView
-            android:id="@+id/tvAppLanguage"
-            style="@style/Text.Body"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:minHeight="@dimen/button_height"
-            android:gravity="center_vertical"
-            android:layout_marginTop="@dimen/card_gap"
-            android:background="?attr/selectableItemBackground"
-            android:clickable="true"
-            android:focusable="true" />
 
         <!-- 구역 — 내 계정 -->
         <TextView

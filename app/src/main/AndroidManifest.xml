@@ -2,7 +2,7 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
     <!-- HappyApplication — 첫 화면보다 먼저 화면 모드(밝게 · 어둡게 · 시스템 따름)를 건다 (11/16) -->
-    <application android:localeConfig="@xml/locales_config"
+    <application
         android:name=".HappyApplication"
         android:allowBackup="true"
         android:icon="@mipmap/ic_launcher"
@@ -42,10 +42,5 @@
                 <data android:mimeType="text/plain" />
             </intent-filter>
         </activity>
-
-        <service android:name="androidx.appcompat.app.AppLocalesMetadataHolderService"
-            android:enabled="false" android:exported="false">
-            <meta-data android:name="autoStoreLocales" android:value="true" />
-        </service>
     </application>
 </manifest>

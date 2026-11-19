@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 마이페이지 줄 왼쪽 아이콘 동그라미.  담당 : 망다흐바야르 -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="oval">
+    <solid android:color="@color/primary_tint" />
+</shape>

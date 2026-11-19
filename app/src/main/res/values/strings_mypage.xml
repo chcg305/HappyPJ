@@ -1,0 +1,105 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 마이페이지 글.  담당 : 망다흐바야르 -->
+<resources>
+    <string name="mypage_title">마이페이지</string>
+    <string name="mypage_back">닫기</string>
+    <string name="mypage_entry_hint">내 프로젝트 · 마감 · 기한 조정 보기</string>
+    <string name="mypage_loading">불러오는 중…</string>
+    <string name="mypage_name_unknown">이름 없음</string>
+
+    <string name="mypage_stat_projects">참여 프로젝트</string>
+    <string name="mypage_stat_doing">해야 할 일</string>
+    <string name="mypage_stat_done">끝낸 일</string>
+    <string name="mypage_stat_late">마감 지남</string>
+
+    <string name="mypage_section_projects">내 프로젝트</string>
+    <string name="mypage_section_due">다가오는 내 마감</string>
+    <string name="mypage_section_delay">내 기한 조정 요청</string>
+
+    <string name="mypage_role_leader">팀장</string>
+    <string name="mypage_role_member">팀원</string>
+    <string name="mypage_viewing">보는 중</string>
+    <string name="mypage_project_line">%1$s · 내 업무 %2$d/%3$d 끝남</string>
+    <string name="mypage_project_no_due">마감 없음</string>
+    <string name="mypage_switched">%1$s 프로젝트로 바꿨어요</string>
+
+    <string name="mypage_dday_today">D-day</string>
+    <string name="mypage_dday_left">D-%1$d</string>
+    <string name="mypage_dday_over">D+%1$d</string>
+    <string name="mypage_due_line">%1$s · %2$s</string>
+    <string name="mypage_date_format">M월 d일 (E)</string>
+    <string name="mypage_date_short">M/d</string>
+
+    <string name="mypage_delay_line">%1$s → %2$s · %3$s</string>
+    <string name="mypage_delay_acks">%1$d명 확인</string>
+    <string name="mypage_delay_no_ack">아직 확인 전</string>
+    <string name="mypage_delay_task_gone">지워진 업무</string>
+
+    <string name="mypage_empty_projects">아직 참여한 프로젝트가 없어요</string>
+    <string name="mypage_empty_due">남은 마감이 없어요</string>
+    <string name="mypage_empty_delay">보낸 요청이 없어요</string>
+    <string name="mypage_error">불러오지 못했어요. 잠시 뒤 다시 열어 주세요</string>
+    <string name="mypage_section_account">계정 관리</string>
+
+    <!-- 프로필 사진 -->
+    <string name="mypage_photo_edit">프로필 사진 바꾸기</string>
+    <string name="mypage_photo_row">프로필 바꾸기</string>
+    <string name="mypage_photo_row_sub">캐릭터나 내 사진으로 — 모든 프로젝트에 보여요</string>
+    <string name="mypage_photo_pick">사진 고르기</string>
+    <string name="mypage_photo_remove">사진 지우기</string>
+    <string name="mypage_photo_saved">프로필을 바꿨어요</string>
+    <string name="mypage_photo_removed">이름 첫 글자로 돌아갔어요</string>
+    <string name="mypage_photo_fail">사진을 읽지 못했어요. 다른 사진을 골라 주세요</string>
+
+    <!-- 이름 -->
+    <string name="mypage_name_row">이름 바꾸기</string>
+    <string name="mypage_name_row_sub">모든 프로젝트에 같은 이름으로</string>
+    <string name="mypage_name_hint">새 이름 (12자까지)</string>
+    <string name="mypage_name_note">참여 중인 모든 프로젝트의 닉네임이 함께 바뀌어요. 한 프로젝트만 바꾸려면 홈 카드의 닉네임을 누르세요.</string>
+    <string name="mypage_name_saved">이름을 %1$s(으)로 바꿨어요</string>
+    <string name="mypage_name_partial">%1$d개 프로젝트 중 %2$d개만 바꿨어요. 잠시 뒤 다시 해 주세요</string>
+    <string name="mypage_name_empty">이름을 적어 주세요</string>
+
+    <!-- 비밀번호 -->
+    <string name="mypage_pw_row">비밀번호 바꾸기</string>
+    <string name="mypage_pw_row_sub">지금 비밀번호를 확인한 뒤 바꿔요</string>
+    <string name="mypage_pw_title">비밀번호 바꾸기</string>
+    <string name="mypage_pw_now">지금 비밀번호</string>
+    <string name="mypage_pw_new">새 비밀번호 (6자 이상)</string>
+    <string name="mypage_pw_again">새 비밀번호 한 번 더</string>
+    <string name="mypage_pw_forgot">지금 비밀번호가 기억나지 않나요? 재설정 메일 받기</string>
+    <string name="mypage_pw_err_empty">세 칸을 모두 적어 주세요</string>
+    <string name="mypage_pw_err_short">새 비밀번호는 6자 이상이어야 해요</string>
+    <string name="mypage_pw_err_same">새 비밀번호가 서로 달라요</string>
+    <string name="mypage_pw_err_unchanged">지금 비밀번호와 다른 것으로 정해 주세요</string>
+    <string name="mypage_pw_err_wrong">지금 비밀번호가 맞지 않아요</string>
+    <string name="mypage_pw_err_weak">더 어려운 비밀번호로 정해 주세요</string>
+    <string name="mypage_pw_err_many">시도가 너무 많아요. 잠시 뒤 다시 해 주세요</string>
+    <string name="mypage_pw_err_net">인터넷 연결을 확인해 주세요</string>
+    <string name="mypage_pw_err_other">바꾸지 못했어요. 잠시 뒤 다시 해 주세요</string>
+    <string name="mypage_pw_done">비밀번호를 바꿨어요</string>
+    <string name="mypage_pw_google">구글 계정으로 들어와서 이 앱의 비밀번호가 없어요. 구글 계정에서 바꿔 주세요</string>
+    <string name="mypage_pw_demo">데모 계정에서는 비밀번호를 바꿀 수 없어요</string>
+    <string name="mypage_pw_mail_sent">%1$s(으)로 재설정 메일을 보냈어요</string>
+    <string name="mypage_save">저장</string>
+    <string name="mypage_change">바꾸기</string>
+    <string name="mypage_cancel">취소</string>
+
+    <!-- 캐릭터 아바타 (남자 셋 · 여자 둘) -->
+    <string name="mypage_avatar_title">프로필 바꾸기</string>
+    <string name="mypage_avatar_hint">마음에 드는 캐릭터를 고르거나 내 사진을 올려요</string>
+    <string name="mypage_avatar_random">🎲 아무거나 골라 줘</string>
+    <string name="mypage_avatar_my_photo">📷 내 사진</string>
+    <string name="mypage_avatar_remove">기본으로</string>
+    <string name="mypage_avatar_picked">%1$s(으)로 바꿨어요</string>
+    <string name="mypage_avatar_1">민준</string>
+    <string name="mypage_avatar_2">서준</string>
+    <string name="mypage_avatar_3">도윤</string>
+    <string name="mypage_avatar_4">서연</string>
+    <string name="mypage_avatar_5">하은</string>
+    <string name="mypage_avatar_preview">미리 보기</string>
+    <string name="mypage_avatar_now">지금 프로필</string>
+    <string name="mypage_avatar_photo_picked">내 사진</string>
+    <string name="mypage_avatar_default">이름 첫 글자</string>
+    <string name="mypage_avatar_pick_first">바꿀 것을 먼저 골라 주세요</string>
+</resources>

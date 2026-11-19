@@ -1538,6 +1538,21 @@ final class RealBackend {
         }).addOnFailureListener(e -> cb.onError(asRepo(e)));
     }
 
+    /** profilePhotos/{uid} 한 문서에 사진을 쓴다. null 이면 문서를 지운다 (마이페이지, 망다흐바야르) */
+    void updateMyPhoto(String uid, String photo, RepoCallback<Void> cb) {
+        DocumentReference ref = db.collection("profilePhotos").document(uid);
+        (photo == null ? ref.delete() : ref.set(java.util.Collections.singletonMap("photo", photo)))
+                .addOnSuccessListener(v -> cb.onResult(null))
+                .addOnFailureListener(e -> cb.onError(asRepo(e)));
+    }
+
+    /** profilePhotos/{uid} 의 사진. 문서가 없으면 null (마이페이지, 망다흐바야르) */
+    void loadPhoto(String uid, RepoCallback<String> cb) {
+        db.collection("profilePhotos").document(uid).get()
+                .addOnSuccessListener(doc -> cb.onResult(doc.exists() ? doc.getString("photo") : null))
+                .addOnFailureListener(e -> cb.onError(asRepo(e)));
+    }
+
     /** 팀장 자리 · 모든 팀원의 역할 · "팀장확정" 소식을 한 묶음으로 바꾼다 (한 팀에 팀장은 한 명) */
     void setLeader(String teamId, String uid, String senderUid, RepoCallback<Void> cb) {
         db.collection("teams").document(teamId).collection("members").get().addOnSuccessListener(snap -> {

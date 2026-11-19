@@ -747,7 +747,7 @@ public class MeetingPollFragment extends Fragment {
             row.setAlpha(1f);
             return;
         }
-        Ui.bindAvatar(avatar, m.name, m.color);
+        Ui.bindAvatar(avatar, m);
         boolean isMe = m.uid.equals(FirestoreRepo.get().currentUid());
         name.setText(isMe ? m.name + " (" + getString(R.string.schedule_me) + ")" : m.name);
 

@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 마이페이지 묶음 카드 — 줄 여러 개를 한 카드에 담는다. 안쪽 여백은 줄이 가진다.  담당 : 망다흐바야르 -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
+    <solid android:color="@color/surface" />
+    <stroke android:width="@dimen/card_stroke" android:color="@color/border" />
+    <corners android:radius="@dimen/card_radius" />
+</shape>

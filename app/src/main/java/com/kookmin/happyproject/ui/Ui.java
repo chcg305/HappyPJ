@@ -1,6 +1,8 @@
 package com.kookmin.happyproject.ui;
 
 import android.content.Context;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.ColorFilter;
@@ -9,11 +11,15 @@ import android.graphics.PixelFormat;
 import android.graphics.drawable.Drawable;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
+import android.util.Base64;
+import android.util.LruCache;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.widget.TextView;
 
 import androidx.core.content.ContextCompat;
+import androidx.core.graphics.drawable.RoundedBitmapDrawable;
+import androidx.core.graphics.drawable.RoundedBitmapDrawableFactory;
 
 import com.kookmin.happyproject.R;
 import com.kookmin.happyproject.data.RepoException;
@@ -102,14 +108,47 @@ public final class Ui {
     /** 팀원 아바타. 팀장이면 왕관을 단다. 목록 행에서 재사용될 때 왕관도 지워지도록 늘 다시 정한다 */
     public static void bindAvatar(TextView t, Member m) {
         bindAvatar(t, m == null ? null : m.name, m == null ? null : m.color);
+        com.kookmin.happyproject.mypage.ProfilePhotos.bind(t, m == null ? null : m.uid);   // 프로필 사진 (마이페이지)
         setCrown(t, isLeader(m));
     }
 
     /** 코드로 만드는 팀원 아바타. 팀장이면 왕관을 단다 */
     public static TextView avatar(Context c, Member m, int sizeDp) {
         TextView t = avatar(c, m == null ? null : m.name, m == null ? null : m.color, sizeDp);
+        com.kookmin.happyproject.mypage.ProfilePhotos.bind(t, m == null ? null : m.uid);   // 프로필 사진 (마이페이지)
         setCrown(t, isLeader(m));
         return t;
+    }
+
+    // ───────────────────────── 프로필 사진 (마이페이지, 망다흐바야르) ─────────────────────────
+    // 사람마다 한 장(profilePhotos/{uid}, base64 JPEG)인 사진을 mypage/ProfilePhotos 가 읽어 와 여기로 얹는다.
+    // 사진이 있으면 글자 동그라미 대신 동그란 사진을 깐다. 없으면 아무것도 하지 않아
+    // 바로 앞의 bindAvatar(이름 · 색)가 그대로 남는다. 목록 행이 재사용돼도 bindAvatar 가 글자 · 배경을 늘 다시 정한다
+
+    private static final LruCache<String, Bitmap> PHOTOS = new LruCache<>(64);
+
+    public static void bindPhoto(TextView t, String photo) {
+        Bitmap b = photoBitmap(photo);
+        if (b == null) return;
+        RoundedBitmapDrawable d = RoundedBitmapDrawableFactory.create(t.getResources(), b);
+        d.setCircular(true);
+        t.setBackground(d);
+        t.setText("");
+    }
+
+    public static Bitmap photoBitmap(String photo) {
+        if (photo == null || photo.isEmpty()) return null;
+        String key = photo.length() + ":" + photo.hashCode();
+        Bitmap b = PHOTOS.get(key);
+        if (b != null) return b;
+        try {
+            byte[] bytes = Base64.decode(photo, Base64.DEFAULT);
+            b = BitmapFactory.decodeByteArray(bytes, 0, bytes.length);
+        } catch (IllegalArgumentException e) {
+            b = null;
+        }
+        if (b != null) PHOTOS.put(key, b);
+        return b;
     }
 
     public static boolean isLeader(Member m) {

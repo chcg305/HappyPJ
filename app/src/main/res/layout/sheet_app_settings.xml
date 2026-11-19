@@ -30,6 +30,49 @@
             android:layout_marginTop="16dp"
             android:text="@string/app_settings_title" />
 
+        <!-- 마이페이지로 가는 줄 (담당 : 망다흐바야르 — 화면은 mypage/MyPageSheet) -->
+        <LinearLayout
+            android:id="@+id/rowMyPage"
+            style="@style/Card"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="16dp"
+            android:background="@drawable/bg_card"
+            android:clickable="true"
+            android:focusable="true"
+            android:foreground="?attr/selectableItemBackground"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <LinearLayout
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:orientation="vertical">
+
+                <TextView
+                    style="@style/Text.CardTitle"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="@string/mypage_title" />
+
+                <TextView
+                    style="@style/Text.Caption"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="2dp"
+                    android:text="@string/mypage_entry_hint" />
+            </LinearLayout>
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:importantForAccessibility="no"
+                android:text="›"
+                android:textColor="@color/muted"
+                android:textSize="24sp" />
+        </LinearLayout>
+
         <!-- 구역 1 — 화면 모드 -->
         <TextView
             style="@style/Text.Caption"

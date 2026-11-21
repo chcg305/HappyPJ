@@ -8,6 +8,7 @@ public class Member {
     public int weeklyHours;
     public String name;              // 팀에 들어올 때 users에서 복사한다. 홈 카드에서 프로젝트마다 닉네임으로 바꿀 수 있다 (updateMyName)
     public String color;
+    public String joinCode;          // 참여할 때 쓴 초대 코드. 보안 규칙이 "이 팀의 코드가 맞는가"를 확인하는 근거다. 팀을 만든 사람은 비어 있다
 
     public Member() {}
 }

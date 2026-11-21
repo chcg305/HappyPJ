@@ -64,6 +64,11 @@ final class RealBackend {
 
     RealBackend(FirestoreRepo repo) {
         this.repo = repo;
+        // 보안 규칙 시험용. 다른 Firestore 호출보다 먼저 한 번만 걸어야 한다 (Backend.EMULATOR)
+        if (Backend.EMULATOR) {
+            auth.useEmulator(Backend.EMULATOR_HOST, 9099);
+            db.useEmulator(Backend.EMULATOR_HOST, 8080);
+        }
     }
 
     String uid() {
@@ -167,6 +172,7 @@ final class RealBackend {
         Member m = box.members.get(me.uid);
         team.plan = Limits.FREE_PLAN;
         team.memberCount = 1;
+        team.invitePublished = true;
         // 같은 계정의 여러 기기에서 동시에 만들어도 합계 5개를 넘지 않게 한다.
         db.runTransaction((Transaction.Function<Integer>) tx -> {
             DocumentReference userRef = db.collection("users").document(me.uid);
@@ -175,6 +181,8 @@ final class RealBackend {
                 return R.string.err_limit_joined;
             tx.set(db.collection("teams").document(team.teamId), team);
             tx.set(db.collection("teams").document(team.teamId).collection("members").document(me.uid), m);
+            // 팀원이 아닌 사람이 코드로 볼 수 있는 것은 이 안내 문서 하나뿐이다 (보안 규칙)
+            tx.set(db.collection("inviteCodes").document(team.inviteCode), invitePreview(team));
                 tx.update(db.collection("users").document(me.uid), "teamIds", FieldValue.arrayUnion(team.teamId));
             // 템플릿 업무 · 제출 칸도 같은 묶음에 넣는다. 팀만 생기고 업무가 없는 어긋남을 막는다
             for (Task t : box.tasks.values()) tx.set(tasks(team.teamId).document(t.taskId), t);
@@ -188,86 +196,114 @@ final class RealBackend {
                 .addOnFailureListener(e -> cb.onError(asRepo(e)));
     }
 
+    /** 초대 코드로 팀을 찾을 때 팀원이 아닌 사람에게 보이는 안내 문서. 이름 · 마감 · 템플릿 · 단계만 담는다 */
+    private static Map<String, Object> invitePreview(Team team) {
+        Map<String, Object> m = new HashMap<>();
+        m.put("teamId", team.teamId);
+        m.put("name", team.name);
+        m.put("template", team.template);
+        m.put("dueDate", team.dueDate);
+        m.put("phases", team.phases == null ? new ArrayList<String>() : new ArrayList<>(team.phases));
+        return m;
+    }
+
+    /**
+     * 코드로 찾는다. 팀원이 아니면 팀 문서를 읽을 수 없으므로 inviteCodes 안내 문서로 미리보기용 Team 을 만든다.
+     * 팀원 아바타는 참여한 뒤부터 보인다 (보안 규칙으로 팀원 목록은 팀원만 읽는다).
+     */
+    @SuppressWarnings("unchecked")
     void findTeamByCode(String code, RepoCallback<Team> cb) {
-        db.collection("teams").whereEqualTo("inviteCode", code).limit(1).get()
-                .addOnSuccessListener(snap -> {
-                    if (snap.isEmpty()) { cb.onResult(null); return; }
-                    cb.onResult(mirrorTeam(snap.getDocuments().get(0)));
+        db.collection("inviteCodes").document(code).get()
+                .addOnSuccessListener(d -> {
+                    if (!d.exists() || d.getString("teamId") == null) { cb.onResult(null); return; }
+                    Team t = new Team();
+                    t.teamId = d.getString("teamId");
+                    t.name = d.getString("name") == null ? "" : d.getString("name");
+                    t.template = d.getString("template");
+                    t.dueDate = d.getTimestamp("dueDate");
+                    t.inviteCode = code;
+                    t.leaderUid = "";
+                    Object ph = d.get("phases");
+                    t.phases = ph instanceof List ? new ArrayList<>((List<String>) ph) : new ArrayList<String>();
+                    cb.onResult(t);
                 })
                 .addOnFailureListener(e -> cb.onError(asRepo(e)));
     }
 
     void joinTeam(String code, RepoCallback<Team> cb) {
         withMe(cb, me -> findTeamByCode(code, new RepoCallback<Team>() {
-            @Override public void onResult(Team team) {
-                if (team == null) { cb.onError(new RepoException(R.string.err_wrong_code)); return; }
-                addMeToTeam(team, me, cb);
+            @Override public void onResult(Team preview) {
+                if (preview == null) { cb.onError(new RepoException(R.string.err_wrong_code)); return; }
+                addMeToTeam(preview, code, me, cb);
             }
             @Override public void onError(Exception e) { cb.onError(e); }
         }));
     }
 
-    private void addMeToTeam(Team team, User me, RepoCallback<Team> cb) {
+    private void addMeToTeam(Team preview, String code, User me, RepoCallback<Team> cb) {
         DocumentReference memberRef =
-                db.collection("teams").document(team.teamId).collection("members").document(me.uid);
+                db.collection("teams").document(preview.teamId).collection("members").document(me.uid);
+        // 내 팀원 문서는 팀원이 아니어도 읽을 수 있다(없다는 답을 받으려고). 이미 팀원이면 역할을 덮어쓰지 않는다
         memberRef.get().addOnSuccessListener(existing -> {
-            if (existing.exists()) { cb.onResult(team); return; }   // 이미 팀원이면 역할을 덮어쓰지 않는다
-            checkCanJoin(team, me.uid, new RepoCallback<Void>() {
-                @Override public void onResult(Void ok) { writeJoin(team, me, memberRef, cb); }
+            if (existing.exists()) { loadJoinedTeam(preview.teamId, me, cb); return; }
+            checkCanJoin(me.uid, new RepoCallback<Void>() {
+                @Override public void onResult(Void ok) { writeJoin(preview, code, me, memberRef, cb); }
                 @Override public void onError(Exception e) { cb.onError(e); }
             });
-        }).addOnFailureListener(e -> cb.onError(asRepo(e)));
+        }).addOnFailureListener(e -> cb.onError(joinError(e)));
     }
 
-    /** 내가 참여한 프로젝트 수와 이 프로젝트의 인원을 서버 값으로 확인한다 (data/Limits) */
-    private void checkCanJoin(Team team, String uid, RepoCallback<Void> cb) {
-        Limits lim = Limits.of(team.plan);
+    /** 내가 참여한 프로젝트 수를 서버 값으로 확인한다 (data/Limits). 인원은 서버 규칙이 확인한다 */
+    private void checkCanJoin(String uid, RepoCallback<Void> cb) {
+        Limits lim = Limits.of(null);
         db.collection("users").document(uid).get().addOnSuccessListener(doc -> {
             User u = doc.toObject(User.class);
             int joined = u == null || u.teamIds == null ? 0 : u.teamIds.size();
-            if (joined >= lim.maxJoined) { cb.onError(new RepoException(R.string.err_limit_joined)); return; }
-            // memberCount 가 없는 옛 팀이 있어서, 한 번만 members 를 직접 센다 (최대 한도만큼만 읽는다)
-            db.collection("teams").document(team.teamId).collection("members").limit(lim.maxMembers).get()
-                    .addOnSuccessListener(snap -> {
-                        if (snap.size() >= lim.maxMembers) cb.onError(new RepoException(R.string.err_limit_members));
-                        else cb.onResult(null);
-                    })
-                    .addOnFailureListener(e -> cb.onError(asRepo(e)));
+            if (joined >= lim.maxJoined) cb.onError(new RepoException(R.string.err_limit_joined));
+            else cb.onResult(null);
         }).addOnFailureListener(e -> cb.onError(asRepo(e)));
     }
 
-    private void writeJoin(Team team, User me, DocumentReference memberRef, RepoCallback<Team> cb) {
-        {
-            Member m = new Member();
-            m.uid = me.uid;
-            m.role = "팀원";
-            m.roleName = "";
-            m.roleDetail = "";
-            m.weeklyHours = 8;
-            m.name = me.name;
-            m.color = me.color;
-            db.runTransaction((Transaction.Function<Integer>) tx -> {
-                DocumentReference userRef = db.collection("users").document(me.uid);
-                User fresh = tx.get(userRef).toObject(User.class);
-                DocumentSnapshot currentTeam = tx.get(memberRef.getParent().getParent());
-                DocumentSnapshot existing = tx.get(memberRef);
-                if (!currentTeam.exists()) return R.string.err_project_missing;
-                if (existing.exists()) return 0;
-                if (fresh != null && fresh.teamIds != null && fresh.teamIds.size() >= Limits.of(null).maxJoined)
-                    return R.string.err_limit_joined;
-                tx.set(memberRef, m);
-                tx.update(db.collection("users").document(me.uid), "teamIds", FieldValue.arrayUnion(team.teamId));
-                tx.update(db.collection("teams").document(team.teamId), "memberCount", FieldValue.increment(1));
-                return 0;
-            })
-                    .addOnSuccessListener(error -> {
-                        if (error != 0) { cb.onError(new RepoException(error)); return; }
-                        FirestoreRepo.TeamBox box = repo.teams.get(team.teamId);
-                        if (box != null) repo.addMember(box, me, "팀원");
-                        cb.onResult(team);
-                    })
-                    .addOnFailureListener(e -> cb.onError(asRepo(e)));
-        }
+    /**
+     * 팀원 문서 · 내 teamIds · 인원 수를 한 묶음으로 쓴다. 팀원이 아니면 팀 문서를 읽을 수 없어 읽기 없이 쓰기만 한다.
+     * 코드가 맞고 인원 · 참여 한도 안일 때만 서버 규칙이 받아 준다. 거절되면 이유를 구분할 수 없어 한 문구로 알린다.
+     */
+    private void writeJoin(Team preview, String code, User me, DocumentReference memberRef, RepoCallback<Team> cb) {
+        Member m = new Member();
+        m.uid = me.uid;
+        m.role = "팀원";
+        m.roleName = "";
+        m.roleDetail = "";
+        m.weeklyHours = 8;
+        m.name = me.name;
+        m.color = me.color;
+        m.joinCode = code;
+        WriteBatch b = db.batch();
+        b.set(memberRef, m);
+        b.update(db.collection("users").document(me.uid), "teamIds", FieldValue.arrayUnion(preview.teamId));
+        b.update(db.collection("teams").document(preview.teamId), "memberCount", FieldValue.increment(1));
+        b.commit()
+                .addOnSuccessListener(v -> loadJoinedTeam(preview.teamId, me, cb))
+                .addOnFailureListener(e -> cb.onError(joinError(e)));
+    }
+
+    /** 참여가 끝난 뒤에는 팀원이라 팀 문서를 읽을 수 있다. 가짜 저장소 쪽에도 팀과 나를 넣어 둔다(거울) */
+    private void loadJoinedTeam(String teamId, User me, RepoCallback<Team> cb) {
+        db.collection("teams").document(teamId).get().addOnSuccessListener(doc -> {
+            if (!doc.exists()) { cb.onError(new RepoException(R.string.err_project_missing)); return; }
+            Team team = mirrorTeam(doc);
+            FirestoreRepo.TeamBox box = repo.teams.get(team.teamId);
+            if (box != null && !box.members.containsKey(me.uid)) repo.addMember(box, me, "팀원");
+            cb.onResult(team);
+        }).addOnFailureListener(e -> cb.onError(asRepo(e)));
+    }
+
+    /** 서버 규칙이 거절한 것은 인원이 찼거나 코드가 맞지 않은 경우다 */
+    private Exception joinError(Exception e) {
+        if (e instanceof FirebaseFirestoreException
+                && ((FirebaseFirestoreException) e).getCode() == FirebaseFirestoreException.Code.PERMISSION_DENIED)
+            return new RepoException(R.string.err_join_denied);
+        return asRepo(e);
     }
 
     void loadMyTeams(RepoCallback<List<Team>> cb) {
@@ -292,22 +328,71 @@ final class RealBackend {
         final boolean[] fromServer = {true};
         for (int i = 0; i < ids.size(); i += 10) pending[0]++;
         for (int i = 0; i < ids.size(); i += 10) {
-            List<String> chunk = ids.subList(i, Math.min(i + 10, ids.size()));
-            db.collection("teams").whereIn(FieldPath.documentId(), chunk).get()
-                    .addOnSuccessListener((QuerySnapshot snap) -> {
-                        if (snap.getMetadata().isFromCache()) fromServer[0] = false;
-                        for (DocumentSnapshot d : snap.getDocuments()) out.add(mirrorTeam(d));
-                        if (--pending[0] == 0 && !failed[0]) {
-                            // 가입한 순서(teamIds 순서)를 지킨다
-                            List<Team> sorted = new ArrayList<>();
-                            for (String id : ids) for (Team t : out) if (t.teamId.equals(id)) sorted.add(t);
-                            if (fromServer[0]) forgetDeletedTeams(myUid, ids, sorted);
-                            cb.onResult(sorted);
-                        }
-                    })
-                    .addOnFailureListener(e -> {
-                        if (!failed[0]) { failed[0] = true; cb.onError(asRepo(e)); }
-                    });
+            List<String> chunk = new ArrayList<>(ids.subList(i, Math.min(i + 10, ids.size())));
+            loadChunk(chunk, (docs, fromCache) -> {
+                if (fromCache) fromServer[0] = false;
+                for (DocumentSnapshot d : docs) out.add(mirrorTeam(d));
+                if (--pending[0] == 0 && !failed[0]) {
+                    // 가입한 순서(teamIds 순서)를 지킨다
+                    List<Team> sorted = new ArrayList<>();
+                    for (String id : ids) for (Team t : out) if (t.teamId.equals(id)) sorted.add(t);
+                    if (fromServer[0]) forgetDeletedTeams(myUid, ids, sorted);
+                    publishInviteDocs(myUid, sorted);
+                    cb.onResult(sorted);
+                }
+            }, e -> {
+                if (!failed[0]) { failed[0] = true; cb.onError(e); }
+            });
+        }
+    }
+
+    /**
+     * 팀 문서 열 개 이하를 읽는다. 보안 규칙은 목록 조회에서 한 곳이라도 못 읽으면 전부 거절하므로,
+     * 지워졌거나 내가 더는 팀원이 아닌 팀이 끼어 있으면 한 문서씩 다시 읽는다. 읽지 못한 팀은 "내가 볼 수 없는 팀"으로 빼고,
+     * 권한 거절이 아닌 실패(오프라인 등)는 "없다"의 근거가 못 되므로 캐시 응답처럼 취급해 내 목록을 정리하지 않게 한다.
+     */
+    private void loadChunk(List<String> chunk, java.util.function.BiConsumer<List<DocumentSnapshot>, Boolean> done,
+                           java.util.function.Consumer<Exception> fail) {
+        db.collection("teams").whereIn(FieldPath.documentId(), chunk).get()
+                .addOnSuccessListener((QuerySnapshot snap) -> done.accept(snap.getDocuments(), snap.getMetadata().isFromCache()))
+                .addOnFailureListener(e -> {
+                    if (!isDenied(e)) { fail.accept(asRepo(e)); return; }
+                    final List<DocumentSnapshot> docs = new ArrayList<>();
+                    final int[] left = {chunk.size()};
+                    final boolean[] unsure = {false};
+                    for (String id : chunk) {
+                        db.collection("teams").document(id).get().addOnCompleteListener(task -> {
+                            if (task.isSuccessful()) {
+                                DocumentSnapshot d = task.getResult();
+                                if (d.exists()) docs.add(d);
+                                if (d.getMetadata().isFromCache()) unsure[0] = true;
+                            } else if (!isDenied(task.getException())) {
+                                unsure[0] = true;
+                            }
+                            if (--left[0] == 0) done.accept(docs, unsure[0]);
+                        });
+                    }
+                });
+    }
+
+    private static boolean isDenied(Exception e) {
+        return e instanceof FirebaseFirestoreException
+                && ((FirebaseFirestoreException) e).getCode() == FirebaseFirestoreException.Code.PERMISSION_DENIED;
+    }
+
+    /**
+     * 안내 문서(inviteCodes)가 없던 옛 팀을 팀장이 한 번만 채운다. 새로 만든 팀은 만들 때 이미 만들어져 invitePublished 가 true 다.
+     * 실패해도 목록을 막지 않는다 — 다음에 읽을 때 다시 한다.
+     */
+    private void publishInviteDocs(String myUid, List<Team> teams) {
+        if (myUid.isEmpty() || !myUid.equals(uid())) return;
+        for (Team t : teams) {
+            if (!myUid.equals(t.leaderUid) || t.invitePublished || t.inviteCode == null || t.inviteCode.isEmpty()) continue;
+            WriteBatch b = db.batch();
+            b.set(db.collection("inviteCodes").document(t.inviteCode), invitePreview(t));
+            b.update(db.collection("teams").document(t.teamId), "invitePublished", true);
+            b.commit();
+            t.invitePublished = true;
         }
     }
 
@@ -478,11 +563,16 @@ final class RealBackend {
             // 다른 사람의 프로필 읽기 권한을 요구하지 않고 teamIds 한 필드만 제거한다.
             // 사용자 문서가 없는 비정상 데이터는 실패로 남겨 회원 정보가 복구된 뒤 재시도한다.
             for (int i = from; i < to; i++) {
+                // removedFrom 은 보안 규칙이 "팀장이 이 팀을 지우며 teamIds 에서 뺀 것"임을 확인하는 표시다
                 tx.update(db.collection("users").document(ids.get(i)),
-                        "teamIds", FieldValue.arrayRemove(teamRef.getId()));
+                        "teamIds", FieldValue.arrayRemove(teamRef.getId()), "removedFrom", teamRef.getId());
                 tx.delete(teamRef.collection("members").document(ids.get(i)));
             }
-            if (last) tx.delete(teamRef);
+            if (last) {
+                String inviteCode = current.getString("inviteCode");
+                if (inviteCode != null && !inviteCode.isEmpty()) tx.delete(db.collection("inviteCodes").document(inviteCode));
+                tx.delete(teamRef);
+            }
             return 0;
         }).addOnSuccessListener(error -> {
             if (error != 0) { cb.onError(new RepoException(error)); return; }

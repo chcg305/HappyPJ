@@ -1,0 +1,3 @@
+# Emulator 가 만드는 기록
+*.log
+node_modules/

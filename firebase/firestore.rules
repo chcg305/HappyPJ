@@ -1,0 +1,213 @@
+// Firestore 보안 규칙 (배포 준비안). 콘솔에 붙여넣기 전에 반드시 firebase/ 폴더의 Emulator 시험을 통과시킨다.
+//
+// 목표: ① 팀원이 아닌 사람은 그 팀의 어떤 데이터도 읽거나 쓰지 못한다(팀 격리)
+//       ② 남의 이름으로 글을 쓰지 못한다 ③ 사용 한도(data/Limits.java)를 서버에서도 지킨다
+// 한도 숫자를 바꾸면 data/Limits.java 와 strings_limits.xml 도 함께 고친다. 규칙은 앱 코드를 읽을 수 없다.
+//
+// 이 안이 하지 않는 것(알고 두는 한계):
+// - 같은 팀 안의 세부 권한(팀장만 승인 등)은 앱 화면에서만 지킨다. 팀원은 그 팀의 데이터를 쓸 수 있다.
+// - 팀장은 팀 삭제 때 하위 문서를 모두 읽어야 해서 개인 업무노트도 읽을 수 있다.
+// - 업무 개수(200개)는 규칙으로 셀 수 없어 앱에서만 막는다.
+// - 팀을 지울 때의 하위 문서 정리는 클라이언트가 한다. 중간에 앱이 꺼지면 일부 문서가 남을 수 있다.
+
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ── 한도 (data/Limits.java 와 같은 숫자) ──
+    function maxJoined() { return 5; }
+    function maxMembers() { return 12; }
+    function maxName() { return 30; }
+    function maxChat() { return 1000; }
+
+    function signedIn() { return request.auth != null; }
+    function me() { return request.auth.uid; }
+    function teamPath(t) { return /databases/$(database)/documents/teams/$(t); }
+    function memberPath(t, u) { return /databases/$(database)/documents/teams/$(t)/members/$(u); }
+    function userPath(u) { return /databases/$(database)/documents/users/$(u); }
+    function codePath(c) { return /databases/$(database)/documents/inviteCodes/$(c); }
+    function roomPath(t, r) { return /databases/$(database)/documents/teams/$(t)/rooms/$(r); }
+
+    function member(t) { return signedIn() && exists(memberPath(t, me())); }
+    function leader(t) { return member(t) && get(teamPath(t)).data.leaderUid == me(); }
+    // 팀을 만드는 같은 묶음 안에서는 팀 · 팀원 문서가 아직 없다. 만드는 사람이 곧 팀장이면 템플릿 업무와 칸을 함께 쓸 수 있다.
+    function bootstrap(t) {
+      return signedIn() && !exists(teamPath(t)) && getAfter(teamPath(t)).data.leaderUid == me();
+    }
+
+    // ── 사용자 ──
+    // 팀장이 프로젝트를 지울 때 다른 팀원의 teamIds 에서 그 프로젝트 하나만 뺀다(removedFrom 에 그 팀 ID 를 적는다).
+    function removedByLeader(u) {
+      return request.resource.data.diff(resource.data).affectedKeys().hasOnly(['teamIds', 'removedFrom'])
+        && request.resource.data.removedFrom is string
+        && leader(request.resource.data.removedFrom)
+        && exists(memberPath(request.resource.data.removedFrom, u))
+        && !existsAfter(memberPath(request.resource.data.removedFrom, u))
+        && resource.data.teamIds.toSet().difference(request.resource.data.teamIds.toSet())
+             == [request.resource.data.removedFrom].toSet();
+    }
+
+    match /users/{u} {
+      allow read: if signedIn() && u == me();
+      allow create: if signedIn() && u == me() && request.resource.data.uid == u
+        && request.resource.data.get('teamIds', []).size() <= maxJoined();
+      allow update: if signedIn() && (
+        (u == me() && request.resource.data.uid == resource.data.uid
+          && request.resource.data.get('teamIds', []).size() <= maxJoined())
+        || removedByLeader(u));
+      allow delete: if false;
+    }
+
+    // 프로필 사진: 누구나(로그인한 사람) 볼 수 있고 본인 것만 바꾼다. 사진 한 장은 작게 줄여 저장한다(앱이 줄인다).
+    match /profilePhotos/{u} {
+      allow read: if signedIn();
+      allow create, update: if signedIn() && u == me()
+        && request.resource.data.keys().hasOnly(['photo'])
+        && request.resource.data.photo is string
+        && request.resource.data.photo.size() <= 200000;
+      allow delete: if signedIn() && u == me();
+    }
+
+    // ── 초대 코드 ── 코드를 알아야만 한 문서씩 조회할 수 있고, 목록은 볼 수 없다.
+    match /inviteCodes/{code} {
+      allow get: if signedIn();
+      allow list: if false;
+      allow create: if signedIn()
+        && request.resource.data.keys().hasOnly(['teamId', 'name', 'template', 'dueDate', 'phases'])
+        && request.resource.data.teamId is string
+        && getAfter(teamPath(request.resource.data.teamId)).data.leaderUid == me()
+        && getAfter(teamPath(request.resource.data.teamId)).data.inviteCode == code;
+      allow update: if false;
+      allow delete: if signedIn() && leader(resource.data.teamId);
+    }
+
+    // ── 프로젝트(팀) ──
+    function countChange(t) {
+      return request.resource.data.diff(resource.data).affectedKeys().hasOnly(['memberCount'])
+        && request.resource.data.memberCount <= maxMembers()
+        && (
+          (request.resource.data.memberCount == resource.data.get('memberCount', 0) + 1
+            && !exists(memberPath(t, me())) && existsAfter(memberPath(t, me())))
+          || (request.resource.data.memberCount == resource.data.get('memberCount', 0) - 1
+            && exists(memberPath(t, me())) && !existsAfter(memberPath(t, me()))));
+    }
+
+    match /teams/{t} {
+      allow read: if member(t);
+      allow create: if signedIn() && request.resource.data.teamId == t
+        && request.resource.data.leaderUid == me()
+        && request.resource.data.name is string && request.resource.data.name.size() <= maxName()
+        && request.resource.data.get('memberCount', 0) == 1
+        && existsAfter(memberPath(t, me()))
+        && t in getAfter(userPath(me())).data.teamIds
+        && getAfter(userPath(me())).data.teamIds.size() <= maxJoined();
+      allow update: if signedIn() && (
+        (leader(t) && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'name', 'phases', 'dueDate', 'template', 'inviteCode', 'leaderUid',
+          'creditFields', 'creditFormRevision', 'memberCount', 'invitePublished']))
+        || (member(t) && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['phases']))
+        || countChange(t));
+      allow delete: if leader(t);
+
+      match /members/{u} {
+        // 내 문서는 팀원이 아니어도 한 번 읽을 수 있다("아직 팀원이 아님"을 알려면). 목록은 팀원만
+        allow get: if signedIn() && (u == me() || member(t));
+        allow list: if member(t);
+        allow create: if signedIn() && u == me() && request.resource.data.uid == u && (
+          // 팀 만들기: 팀 문서가 같은 묶음에서 함께 만들어진다
+          (!exists(teamPath(t)) && getAfter(teamPath(t)).data.leaderUid == me())
+          // 초대 코드로 참여: 그 코드가 이 팀의 것이고 한도 안일 때만
+          || (exists(teamPath(t)) && request.resource.data.role == '팀원'
+            && get(codePath(request.resource.data.joinCode)).data.teamId == t
+            && t in getAfter(userPath(me())).data.teamIds
+            && getAfter(userPath(me())).data.teamIds.size() <= maxJoined()
+            && getAfter(teamPath(t)).data.get('memberCount', 0) <= maxMembers()));
+        allow update: if member(t) && request.resource.data.uid == resource.data.uid
+          && (leader(t) || (u == me() && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+            'name', 'roleName', 'roleDetail', 'weeklyHours', 'color'])));
+        allow delete: if signedIn() && (leader(t) || u == me());
+      }
+
+      match /tasks/{id} {
+        allow read, update, delete: if member(t);
+        allow create: if member(t) || bootstrap(t);
+      }
+      match /slots/{id} {
+        allow read, update, delete: if member(t);
+        allow create: if member(t) || bootstrap(t);
+      }
+      match /files/{id} {
+        allow read, create, update, delete: if member(t);
+      }
+      match /conditions/{id} {
+        allow read, create, update, delete: if member(t);
+      }
+      match /taskEdits/{id} {
+        allow read, create, update, delete: if member(t);
+      }
+      match /taskEditLogs/{id} {
+        allow read, create, update, delete: if member(t);
+      }
+      match /leaderVotes/{id} {
+        allow read, create, update, delete: if member(t);
+      }
+      match /chatMeta/{id} {
+        allow read, create, update, delete: if member(t);
+      }
+      match /polls/{p} {
+        allow read, create, update, delete: if member(t);
+        match /votes/{u} {
+          allow read, create, update, delete: if member(t);
+        }
+      }
+
+      // 개인 업무노트: 본인만. 팀장은 프로젝트를 지울 때 목록을 읽어야 해서 목록 조회만 허용한다.
+      match /notes/{u} {
+        allow get: if member(t) && u == me();
+        allow list: if leader(t);
+        allow create, update: if member(t) && u == me();
+        allow delete: if member(t) && (u == me() || leader(t));
+      }
+
+      // 글은 남의 이름으로 쓰지 못한다
+      match /messages/{id} {
+        allow read: if member(t);
+        allow create: if member(t) && request.resource.data.senderUid == me()
+          && request.resource.data.body is string && request.resource.data.body.size() <= maxChat();
+        allow update: if false;
+        allow delete: if leader(t) || (member(t) && resource.data.senderUid == me());
+      }
+      match /notices/{id} {
+        allow read: if member(t);
+        allow create: if member(t) && request.resource.data.senderUid == me();
+        allow update: if member(t);
+        allow delete: if member(t);
+      }
+      match /delays/{id} {
+        allow read: if member(t);
+        allow create: if member(t) && request.resource.data.requesterUid == me();
+        allow update: if member(t);
+        allow delete: if member(t);
+      }
+
+      match /rooms/{r} {
+        allow read: if member(t);
+        allow create: if member(t) && request.resource.data.creatorUid == me();
+        allow update: if member(t);
+        allow delete: if leader(t) || (member(t) && resource.data.creatorUid == me());
+        match /messages/{id} {
+          allow read: if member(t);
+          allow create: if member(t) && request.resource.data.senderUid == me()
+            && request.resource.data.body is string && request.resource.data.body.size() <= maxChat();
+          allow update: if false;
+          allow delete: if leader(t) || (member(t) && get(roomPath(t, r)).data.creatorUid == me());
+        }
+      }
+    }
+
+    // 나머지는 모두 거부
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

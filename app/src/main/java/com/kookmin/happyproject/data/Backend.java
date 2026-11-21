@@ -11,5 +11,13 @@ final class Backend {
 
     static final boolean REAL = true;
 
+    /**
+     * true 면 진짜 서버 대신 이 맥에서 도는 Firebase Emulator(firebase/ 폴더)에 연결한다. 보안 규칙을 앱 화면으로 시험할 때만 쓴다.
+     * 출시 직전에는 반드시 false 여야 한다. 에뮬레이터 안의 앱이 맥에 닿는 주소는 10.0.2.2 이다.
+     * 평문 통신이 필요해서 app/src/debug 의 매니페스트가 디버그 빌드에만 허용한다.
+     */
+    static final boolean EMULATOR = false;
+    static final String EMULATOR_HOST = "10.0.2.2";
+
     private Backend() {}
 }

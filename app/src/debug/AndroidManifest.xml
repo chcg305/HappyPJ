@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 디버그 빌드에만 합쳐진다. Backend.EMULATOR 로 Firebase Emulator 에 연결할 때 평문(http) 통신이 필요하다. 릴리스 빌드에는 들어가지 않는다 -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application android:usesCleartextTraffic="true" />
+</manifest>

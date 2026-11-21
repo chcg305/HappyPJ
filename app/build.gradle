@@ -2,6 +2,12 @@ plugins {
     id 'com.android.application'
 }
 
+// 릴리스 서명 키는 저장소 밖(~/.happypj)에 둔다. 이 파일이 없는 팀원은 서명 없이 릴리스를 만들 수 없고 디버그 빌드는 그대로 된다.
+// 키를 잃어버리면 같은 앱을 업데이트할 수 없으므로 ~/.happypj 폴더를 따로 백업해 둔다. 깃에 올리지 않는다.
+def keystoreFile = file("${System.getProperty('user.home')}/.happypj/keystore.properties")
+def keystoreProps = new Properties()
+if (keystoreFile.exists()) keystoreFile.withInputStream { keystoreProps.load(it) }
+
 android {
     namespace 'com.kookmin.happyproject'
     compileSdk 36
@@ -14,9 +20,31 @@ android {
         versionName "1.0"
     }
 
+    signingConfigs {
+        if (keystoreFile.exists()) {
+            release {
+                storeFile file(keystoreProps['storeFile'])
+                storePassword keystoreProps['storePassword']
+                keyAlias keystoreProps['keyAlias']
+                keyPassword keystoreProps['keyPassword']
+            }
+        }
+    }
+
     buildTypes {
         release {
-            minifyEnabled false
+            // 코드 · 리소스를 줄이고 이름을 바꾼다. Firestore 모델이 깨지지 않게 proguard-rules.pro 에서 지켜 둔다
+            minifyEnabled true
+            shrinkResources true
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+            if (keystoreFile.exists()) signingConfig signingConfigs.release
+        }
+        debug {
+            // ./gradlew assembleDebug -PminifyDebug : 릴리스와 같은 최적화를 디버그 빌드로 시험한다(Emulator 에 붙여 눌러 볼 때)
+            if (project.hasProperty('minifyDebug')) {
+                minifyEnabled true
+                proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+            }
         }
     }
 

@@ -885,6 +885,26 @@ public class FirestoreRepo {
 
     public static final int NICKNAME_MAX = 12;
 
+    // ───────────────────────── 프로필 사진 (마이페이지, 망다흐바야르) ─────────────────────────
+    // 사람마다 한 장만 profilePhotos/{uid} 에 둔다 (팀마다 복사하지 않는다). 값은 96px JPEG 의 base64.
+    // 사진만 든 문서라 로그인한 누구나 읽고, 쓰기는 본인만 하도록 규칙을 둔다 (users 문서는 이메일 · 팀 목록이 있어 쓰지 않는다)
+
+    final Map<String, String> photos = new HashMap<>();   // 가짜 저장소 전용
+
+    /** 내 프로필 사진을 바꾼다. null 이면 지운다 */
+    public void updateMyPhoto(String photo, RepoCallback<Void> cb) {
+        String uid = currentUid();
+        if (real != null) { real.updateMyPhoto(uid, photo, cb); return; }
+        if (photo == null) photos.remove(uid); else photos.put(uid, photo);
+        ok(cb, null);
+    }
+
+    /** 한 사람의 프로필 사진. 없으면 null */
+    public void loadPhoto(String uid, RepoCallback<String> cb) {
+        if (real != null) { real.loadPhoto(uid, cb); return; }
+        ok(cb, photos.get(uid));
+    }
+
     /**
      * 옛 이름으로 시작하는 소식 글을 새 이름으로 바꾼 글. 바꿀 게 없으면 null.
      * 소식 글은 모두 "〈이름〉님이 …" 꼴이다. 내가 일으킨 소식만 바꾸되, "팀장확정"은 확정한 사람이

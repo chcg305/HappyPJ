@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 마이페이지 아바타 오른쪽 아래 ✎ 동그라미.  담당 : 망다흐바야르 -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="oval">
+    <solid android:color="@color/primary" />
+    <stroke android:width="2dp" android:color="@color/surface" />
+</shape>

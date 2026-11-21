@@ -58,6 +58,13 @@ public class SettingsSheet extends BottomSheetDialogFragment {
         TextView tvEmail = view.findViewById(R.id.tvAccountEmail);
         tvEmail.setText(email.isEmpty() ? getString(R.string.app_settings_email_unknown) : email);
         view.findViewById(R.id.btnLogout).setOnClickListener(v -> confirmLogout());
+
+        // 마이페이지 (담당 : 망다흐바야르). 설정 시트를 닫고 전체 화면으로 연다
+        view.findViewById(R.id.rowMyPage).setOnClickListener(v -> {
+            androidx.fragment.app.FragmentManager fm = getParentFragmentManager();
+            dismiss();
+            com.kookmin.happyproject.mypage.MyPageSheet.show(fm);
+        });
     }
 
     @Override

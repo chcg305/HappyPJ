@@ -1,6 +1,17 @@
 {
   "name": "happy-firestore-rules-tests",
   "private": true,
-  "scripts": { "test": "firebase emulators:exec --only firestore --project demo-happy \"node tests/rules.test.js\"" },
-  "devDependencies": { "@firebase/rules-unit-testing": "^3.0.4", "firebase": "^10.14.1", "firebase-tools": "^13.35.1" }
+  "scripts": {
+    "test": "firebase emulators:exec --only firestore --project demo-happy \"node tests/rules.test.js\"",
+    "test:admin": "firebase emulators:exec --only firestore --project demo-happy \"node tests/admin.test.js\""
+  },
+  "devDependencies": {
+    "@firebase/rules-unit-testing": "6.0.0",
+    "firebase": "13.2.0",
+    "firebase-admin": "14.5.0",
+    "firebase-tools": "15.35.0"
+  },
+  "overrides": {
+    "@grpc/grpc-js": "1.14.7"
+  }
 }

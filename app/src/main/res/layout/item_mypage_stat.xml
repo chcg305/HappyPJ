@@ -13,7 +13,7 @@
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:includeFontPadding="false"
-        android:text="–"
+        android:text="@string/mypage_unavailable"
         android:textColor="@color/ink"
         android:textSize="@dimen/text_heading_m"
         android:textStyle="bold" />

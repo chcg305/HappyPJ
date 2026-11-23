@@ -54,29 +54,29 @@ class ProgressTabView extends RoleTabView {
     }
 
     @Override
-    protected void fetch() {
+    protected void fetch(int gen) {
         FirestoreRepo.get().loadMembers(teamId, new RepoCallback<List<Member>>() {
             @Override
             public void onResult(List<Member> ms) {
-                if (!alive()) return;
+                if (!alive(gen)) return;
                 FirestoreRepo.get().loadTasks(teamId, new RepoCallback<List<Task>>() {
                     @Override
                     public void onResult(List<Task> ts) {
-                        if (!alive()) return;
+                        if (!alive(gen)) return;
                         render(ms, ts);
                         showContent();
                     }
 
                     @Override
                     public void onError(Exception e) {
-                        if (alive()) showError(R.string.role_err_load_progress, true);
+                        if (alive(gen)) showError(R.string.role_err_load_progress, true);
                     }
                 });
             }
 
             @Override
             public void onError(Exception e) {
-                if (alive()) showError(R.string.role_err_load_progress, true);
+                if (alive(gen)) showError(R.string.role_err_load_progress, true);
             }
         });
     }

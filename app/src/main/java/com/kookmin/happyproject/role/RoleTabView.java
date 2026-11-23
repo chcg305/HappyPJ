@@ -33,12 +33,17 @@ abstract class RoleTabView implements RoleFragment.Tab {
     private final TextView tvError;
     private final View btnRetry;
 
-    protected String teamId = "";
+    protected final String teamId;
+    private final String ownerUid;
+    private boolean disposed;
+    private int generation;
     // 처음 한 번만 ProgressBar 를 보인다. 다시 읽을 때마다 화면이 깜빡이지 않게
     private boolean loadedOnce;
 
     RoleTabView(Fragment fragment, ViewGroup parent, @LayoutRes int layout) {
         this.fragment = fragment;
+        teamId = CurrentProject.get(parent.getContext());
+        ownerUid = FirestoreRepo.get().currentUid();
         root = LayoutInflater.from(parent.getContext()).inflate(layout, parent, false);
         parent.addView(root);
         svTab = root.findViewById(R.id.svTab);
@@ -52,20 +57,30 @@ abstract class RoleTabView implements RoleFragment.Tab {
     @Override
     public final void load() {
         if (!alive()) return;
-        teamId = CurrentProject.get(ctx());
+        int gen = ++generation;
         if (teamId.isEmpty()) {          // E-19 — 저장소를 부르지 않는다
             showError(R.string.role_no_project, false);
             return;
         }
         if (!loadedOnce) showLoading();
-        fetch();
+        fetch(gen);
     }
 
     /** 저장소에서 읽고, 다 읽으면 showContent() · 실패하면 showError() 를 부른다 */
-    protected abstract void fetch();
+    protected abstract void fetch(int gen);
 
     protected boolean alive() {
-        return fragment.isAdded();
+        return !disposed && fragment.isAdded() && root.getParent() != null
+                && teamId.equals(CurrentProject.get(ctx()))
+                && ownerUid.equals(FirestoreRepo.get().currentUid());
+    }
+
+    protected boolean alive(int gen) { return gen == generation && alive(); }
+
+    @Override public void dispose() {
+        // 세그가 교체되면 같은 Fragment가 붙어 있어도 옛 뷰의 응답은 끝난 것이다.
+        disposed = true;
+        generation++;
     }
 
     protected Context ctx() {

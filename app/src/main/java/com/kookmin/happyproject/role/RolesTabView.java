@@ -43,11 +43,11 @@ class RolesTabView extends RoleTabView {
     }
 
     @Override
-    protected void fetch() {
+    protected void fetch(int gen) {
         FirestoreRepo.get().loadMembers(teamId, new RepoCallback<List<Member>>() {
             @Override
             public void onResult(List<Member> ms) {
-                if (!alive()) return;
+                if (!alive(gen)) return;
                 members = ms;
                 render();
                 showContent();
@@ -55,7 +55,7 @@ class RolesTabView extends RoleTabView {
 
             @Override
             public void onError(Exception e) {
-                if (alive()) showError(R.string.role_err_load_roles, true);
+                if (alive(gen)) showError(R.string.role_err_load_roles, true);
             }
         });
     }

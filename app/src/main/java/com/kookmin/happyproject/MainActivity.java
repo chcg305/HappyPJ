@@ -21,6 +21,7 @@ import com.kookmin.happyproject.data.CurrentProject;
 import com.kookmin.happyproject.data.FirestoreRepo;
 import com.kookmin.happyproject.data.RepoCallback;
 import com.kookmin.happyproject.doc.DocFragment;
+import com.kookmin.happyproject.doc.ShareReceiveActivity;
 import com.kookmin.happyproject.home.HomeFragment;
 import com.kookmin.happyproject.home.ProjectMenuDialog;
 import com.kookmin.happyproject.home.TopActions;
@@ -38,6 +39,7 @@ public class MainActivity extends AppCompatActivity {
     // 상태 저장 뒤에 도착한 화면 전환. 버리면 탭이 빈 채로 남으므로 화면이 다시 보일 때 붙인다
     private Fragment pending;
     private boolean restoringNavigation;
+    private boolean pendingOpenDoc;
     private com.kookmin.happyproject.data.Subscription projectWatch, selectionWatch;
     private boolean watching;
     private int watchGeneration;
@@ -146,6 +148,8 @@ public class MainActivity extends AppCompatActivity {
 
         setContentView(R.layout.activity_main);
         bottomNav = findViewById(R.id.bottomNav);
+        pendingOpenDoc = savedInstanceState != null && savedInstanceState.getBoolean("pendingOpenDoc");
+        readRequestedTab(getIntent());
         bottomNav.setOnItemSelectedListener(item -> {
             // 선택 복원은 FragmentManager가 복원한 화면을 새 인스턴스로 덮으면 안 된다.
             if (restoringNavigation) return true;
@@ -160,6 +164,29 @@ public class MainActivity extends AppCompatActivity {
 
         // 저장된 상태보다 실제 화면을 본다. 첫 응답 전에 회전하면 저장된 화면이 없을 수 있다.
         if (getSupportFragmentManager().findFragmentById(R.id.fragmentContainer) == null) pickProjectThenShowHome();
+    }
+
+    @Override protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        readRequestedTab(intent);
+    }
+
+    private void readRequestedTab(Intent intent) {
+        if (intent == null) return;
+        try {
+            if (ShareReceiveActivity.TAB_DOC.equals(intent.getStringExtra(ShareReceiveActivity.EXTRA_OPEN_TAB)))
+                pendingOpenDoc = true;
+            // 회전하거나 다시 돌아왔을 때 이미 처리한 요청으로 탭을 되돌리지 않는다.
+            intent.removeExtra(ShareReceiveActivity.EXTRA_OPEN_TAB);
+        } catch (RuntimeException ignored) {
+            // 외부에서 넘긴 잘못된 extras는 기존 탭 선택을 유지한다.
+        }
+    }
+
+    @Override protected void onSaveInstanceState(@NonNull Bundle outState) {
+        outState.putBoolean("pendingOpenDoc", pendingOpenDoc);
+        super.onSaveInstanceState(outState);
     }
 
     @Override
@@ -244,6 +271,12 @@ public class MainActivity extends AppCompatActivity {
     @Override
     protected void onPostResume() {
         super.onPostResume();
+        // 화면 상태 복원이 끝난 뒤 선택해야 첫 실행과 기존 Activity 재사용 모두 같은 탭이 열린다.
+        if (bottomNav != null && pendingOpenDoc) {
+            pendingOpenDoc = false;
+            if (bottomNav.getSelectedItemId() == R.id.nav_doc) showFragment(new DocFragment());
+            else bottomNav.setSelectedItemId(R.id.nav_doc);
+        }
         if (bottomNav != null) backToHome.setEnabled(bottomNav.getSelectedItemId() != R.id.nav_home);
         if (pending != null) showFragment(pending);
         if (pendingDeletedNotice) showDeletedHome();

@@ -23,7 +23,7 @@
             android:layout_gravity="center"
             android:gravity="center"
             android:textColor="@color/on_avatar"
-            android:textSize="40sp"
+            android:textSize="@dimen/text_display"
             android:textStyle="bold" />
 
         <ImageView

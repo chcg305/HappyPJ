@@ -47,9 +47,9 @@
                         android:background="?attr/selectableItemBackgroundBorderless"
                         android:contentDescription="@string/mypage_back"
                         android:gravity="center"
-                        android:text="‹"
+                        android:text="@string/mypage_symbol_back"
                         android:textColor="@color/ink"
-                        android:textSize="30sp" />
+                        android:textSize="@dimen/text_display" />
 
                     <TextView
                         style="@style/Text.Section"
@@ -77,7 +77,7 @@
                         android:gravity="center"
                         android:importantForAccessibility="no"
                         android:textColor="@color/on_avatar"
-                        android:textSize="38sp"
+                        android:textSize="@dimen/text_display"
                         android:textStyle="bold" />
 
                     <ImageView
@@ -96,9 +96,9 @@
                         android:background="@drawable/bg_mypage_edit"
                         android:gravity="center"
                         android:importantForAccessibility="no"
-                        android:text="✎"
+                        android:text="@string/mypage_symbol_edit"
                         android:textColor="@color/on_primary"
-                        android:textSize="14sp" />
+                        android:textSize="@dimen/text_body" />
                 </FrameLayout>
 
                 <TextView
@@ -200,6 +200,15 @@
                     android:layout_marginTop="20dp"
                     android:gravity="center"
                     android:text="@string/mypage_loading" />
+
+                <androidx.appcompat.widget.AppCompatButton
+                    android:id="@+id/btnMyRetry"
+                    style="@style/Button.Tonal"
+                    android:layout_width="wrap_content"
+                    android:layout_height="@dimen/button_height"
+                    android:layout_gravity="center_horizontal"
+                    android:text="@string/mypage_retry"
+                    android:visibility="gone" />
 
             <!-- mypage_section_projects -->
             <LinearLayout

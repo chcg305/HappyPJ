@@ -29,11 +29,7 @@ import java.util.List;
  */
 public class ShareReceiveActivity extends AppCompatActivity {
 
-    /**
-     * 저장 뒤 MainActivity 에 "문서 탭을 열어 달라" 고 넘기는 값 (F-35).
-     * TODO(몸통 박재현) MainActivity 가 이 값을 읽어 nav_doc 을 고르게 해 주세요.
-     *  그 전까지는 저장 뒤 홈이 열린다.
-     */
+    /** 저장 뒤 MainActivity 에 문서 탭을 열도록 넘기는 값 (F-35). */
     public static final String EXTRA_OPEN_TAB = "openTab";
     public static final String TAB_DOC = "doc";
 
@@ -95,15 +91,18 @@ public class ShareReceiveActivity extends AppCompatActivity {
         super.onDestroy();
     }
 
-    /** 글자 공유면 그 글자, 파일이거나 비어 있으면 null */
+    /** 다른 앱의 extras는 타입이나 직렬화 상태가 틀릴 수 있어 검증 실패로 처리한다. */
     private static String readSharedText(Intent intent) {
-        if (intent == null || !Intent.ACTION_SEND.equals(intent.getAction())) return null;
-        if (intent.hasExtra(Intent.EXTRA_STREAM)) return null;
-        CharSequence text = intent.getCharSequenceExtra(Intent.EXTRA_TEXT);
-        if (text == null) return null;
-        // 글자 전체를 그대로 쓴다. 주소만 골라내지 않는다 (E-2)
-        String s = text.toString().trim();
-        return s.isEmpty() ? null : s;
+        try {
+            if (intent == null || !Intent.ACTION_SEND.equals(intent.getAction())
+                    || !"text/plain".equalsIgnoreCase(intent.getType())
+                    || intent.hasExtra(Intent.EXTRA_STREAM)) return null;
+            CharSequence text = intent.getCharSequenceExtra(Intent.EXTRA_TEXT);
+            if (text == null || text.length() > SharedLink.MAX_LENGTH) return null;
+            return SharedLink.validated(text.toString());
+        } catch (RuntimeException e) {
+            return null;
+        }
     }
 
     private void load() {
@@ -145,8 +144,7 @@ public class ShareReceiveActivity extends AppCompatActivity {
     private void save() {
         Slot slot = adapter.picked();
         if (slot == null) return;
-        // 문서 탭 칸 채우기와 같은 검사 — http(s) 로 시작하지 않으면 저장하지 않는다 (F-34, F-18)
-        if (!sharedText.startsWith("http://") && !sharedText.startsWith("https://")) {
+        if (SharedLink.validated(sharedText) == null) {
             showSaveError(getString(R.string.doc_bad_link));
             return;
         }
@@ -159,7 +157,7 @@ public class ShareReceiveActivity extends AppCompatActivity {
                 // 대화 탭 소식은 saveSlotLink 가 남긴다 (스펙 1.1)
                 Intent i = new Intent(ShareReceiveActivity.this, MainActivity.class);
                 i.putExtra(EXTRA_OPEN_TAB, TAB_DOC);
-                i.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);
+                i.setFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
                 startActivity(i);
                 finish();
             }

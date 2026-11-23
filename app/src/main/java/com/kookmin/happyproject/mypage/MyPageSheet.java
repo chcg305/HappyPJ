@@ -74,6 +74,8 @@ public class MyPageSheet extends DialogFragment {
 
     private View root;
     private String uid;
+    private int photoGeneration;
+    private boolean photoSaving;
     private int generation;   // 다시 불러오는 사이에 늦게 온 옛 응답을 버린다
     private final List<String> teamIds = new ArrayList<>();   // 이름 바꾸기가 모든 프로젝트에 돈다
     private String shownName = "";
@@ -125,6 +127,7 @@ public class MyPageSheet extends DialogFragment {
     public void onViewCreated(@NonNull View view, @Nullable Bundle savedInstanceState) {
         root = view;
         view.findViewById(R.id.btnMyBack).setOnClickListener(v -> dismiss());
+        view.findViewById(R.id.btnMyRetry).setOnClickListener(v -> load());
         PullRefreshLayout refresh = view.findViewById(R.id.pullMyRefresh);
         refresh.setOnRefresh(() -> { ProfilePhotos.expireAll(); load(); });
 
@@ -149,6 +152,7 @@ public class MyPageSheet extends DialogFragment {
     @Override
     public void onDestroyView() {
         generation++;
+        photoGeneration++;
         if (dialog != null) { dialog.dismiss(); dialog = null; }
         verificationRow = null;
         root = null;
@@ -157,50 +161,74 @@ public class MyPageSheet extends DialogFragment {
 
     // ───────────────────────── 불러오기 ─────────────────────────
 
+    private boolean alive(int gen) {
+        return gen == generation && root != null && isAdded()
+                && uid.equals(FirestoreRepo.get().currentUid());
+    }
+
     private void load() {
+        if (root == null || !isAdded()) return;
         final int gen = ++generation;
+        showUnavailable(R.string.mypage_loading);
+        root.findViewById(R.id.btnMyRetry).setVisibility(View.GONE);
+        syncPhoto();
         FirestoreRepo.get().loadMyTeams(new RepoCallback<List<Team>>() {
             @Override public void onResult(List<Team> teams) {
-                if (gen != generation) return;
+                if (!alive(gen)) return;
                 if (teams == null || teams.isEmpty()) { render(new ArrayList<>()); return; }
                 List<TeamData> all = new ArrayList<>();
                 int[] left = {teams.size() * 3};
-                Runnable step = () -> { if (--left[0] == 0 && gen == generation) render(all); };
+                boolean[] failed = {false};
+                // 일부 조회만 성공한 합계는 0건처럼 오해할 수 있어 전체가 성공해야 숫자를 보여 준다.
+                Runnable step = () -> {
+                    if (alive(gen) && --left[0] == 0) {
+                        if (failed[0]) showError();
+                        else render(all);
+                    }
+                };
+                Runnable failure = () -> {
+                    if (!alive(gen)) return;
+                    failed[0] = true;
+                    showError();
+                    step.run();
+                };
                 for (Team t : teams) {
                     TeamData td = new TeamData();
                     td.team = t;
                     all.add(td);
-                    loadTeam(td, step);
+                    loadTeam(td, gen, step, failure);
                 }
             }
-            @Override public void onError(Exception e) { if (gen == generation) showError(); }
+            @Override public void onError(Exception e) { if (alive(gen)) showError(); }
         });
     }
 
-    /** 한 팀에서 팀원 · 업무 · 기한 조정을 따로 부른다. 하나가 실패해도 나머지는 그대로 보여 준다 */
-    private void loadTeam(TeamData td, Runnable step) {
+    private void loadTeam(TeamData td, int gen, Runnable step, Runnable failure) {
         FirestoreRepo repo = FirestoreRepo.get();
         String id = td.team.teamId;
         repo.loadMembers(id, new RepoCallback<List<Member>>() {
             @Override public void onResult(List<Member> list) {
+                if (!alive(gen)) return;
                 if (list != null) for (Member m : list) if (uid.equals(m.uid)) td.me = m;
                 step.run();
             }
-            @Override public void onError(Exception e) { step.run(); }
+            @Override public void onError(Exception e) { failure.run(); }
         });
         repo.loadTasks(id, new RepoCallback<List<Task>>() {
             @Override public void onResult(List<Task> list) {
+                if (!alive(gen)) return;
                 if (list != null) td.tasks.addAll(list);
                 step.run();
             }
-            @Override public void onError(Exception e) { step.run(); }
+            @Override public void onError(Exception e) { failure.run(); }
         });
         repo.loadDelayRequests(id, new RepoCallback<List<DelayRequest>>() {
             @Override public void onResult(List<DelayRequest> list) {
+                if (!alive(gen)) return;
                 if (list != null) for (DelayRequest r : list) if (uid.equals(r.requesterUid)) td.delays.add(r);
                 step.run();
             }
-            @Override public void onError(Exception e) { step.run(); }
+            @Override public void onError(Exception e) { failure.run(); }
         });
     }
 
@@ -211,6 +239,7 @@ public class MyPageSheet extends DialogFragment {
         Context c = requireContext();
         TextView status = root.findViewById(R.id.tvMyStatus);
         status.setVisibility(View.GONE);
+        root.findViewById(R.id.btnMyRetry).setVisibility(View.GONE);
         ((PullRefreshLayout) root.findViewById(R.id.pullMyRefresh)).setRefreshing(false);
         teamIds.clear();
         for (TeamData td : all) teamIds.add(td.team.teamId);
@@ -223,7 +252,6 @@ public class MyPageSheet extends DialogFragment {
             if (me == null || td.team.teamId.equals(current)) me = td.me;
         }
         if (me != null && me.name != null && !me.name.isEmpty()) bindMe(me.name, me.color);
-        syncPhoto();
 
         // 숫자 넷과 마감 목록
         int doing = 0, done = 0, late = 0;
@@ -265,7 +293,7 @@ public class MyPageSheet extends DialogFragment {
             View row = row(box);
             TextView lead = row.findViewById(R.id.tvRowLead);
             lead.setTextColor(ContextCompat.getColor(c, R.color.on_avatar));
-            lead.setTextSize(16);
+            lead.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, getResources().getDimension(R.dimen.text_section));
             Ui.bindAvatar(lead, td.team.name, td.me == null ? null : td.me.color);
             Ui.setCrown(lead, Ui.isLeader(td.me));
 
@@ -313,7 +341,7 @@ public class MyPageSheet extends DialogFragment {
             TextView lead = row.findViewById(R.id.tvRowLead);
             boolean urgent = days <= 1;
             lead.setText(dday(days));
-            lead.setTextSize(12);
+            lead.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, getResources().getDimension(R.dimen.text_caption));
             lead.setTextColor(ContextCompat.getColor(c, urgent ? R.color.late : R.color.primary));
             lead.setBackgroundResource(urgent ? R.drawable.bg_tag_late : R.drawable.bg_tag_primary);
             // D+12 처럼 긴 글도 들어가게 알약을 조금 넓힌다
@@ -349,10 +377,10 @@ public class MyPageSheet extends DialogFragment {
 
             View row = row(box);
             TextView lead = row.findViewById(R.id.tvRowLead);
-            iconLead(lead, "⏳");
+            iconLead(lead, getString(R.string.mypage_icon_delay));
             text(row, R.id.tvRowTitle, task == null ? getString(R.string.mypage_delay_task_gone) : task.title);
-            String from = r.oldDue == null ? "–" : Ui.formatKo(c, shortFmt, r.oldDue.toDate());
-            String to = r.newDue == null ? "–" : Ui.formatKo(c, shortFmt, r.newDue.toDate());
+            String from = r.oldDue == null ? getString(R.string.mypage_unavailable) : Ui.formatKo(c, shortFmt, r.oldDue.toDate());
+            String to = r.newDue == null ? getString(R.string.mypage_unavailable) : Ui.formatKo(c, shortFmt, r.newDue.toDate());
             text(row, R.id.tvRowSub, getString(R.string.mypage_delay_line, from, to, td.team.name));
 
             int acks = r.acks == null ? 0 : r.acks.size();
@@ -384,9 +412,9 @@ public class MyPageSheet extends DialogFragment {
     private void buildAccountRows() {
         LinearLayout box = root.findViewById(R.id.llMyAccount);
         box.removeAllViews();
-        accountRow(box, "📷", R.string.mypage_photo_row, R.string.mypage_photo_row_sub, this::photoMenu);
-        accountRow(box, "✏️", R.string.mypage_name_row, R.string.mypage_name_row_sub, this::nameDialog);
-        accountRow(box, "🔒", R.string.mypage_pw_row, R.string.mypage_pw_row_sub, this::passwordDialog);
+        accountRow(box, getString(R.string.mypage_icon_photo), R.string.mypage_photo_row, R.string.mypage_photo_row_sub, this::photoMenu);
+        accountRow(box, getString(R.string.mypage_icon_name), R.string.mypage_name_row, R.string.mypage_name_row_sub, this::nameDialog);
+        accountRow(box, getString(R.string.mypage_icon_password), R.string.mypage_pw_row, R.string.mypage_pw_row_sub, this::passwordDialog);
         verificationRow = getLayoutInflater().inflate(R.layout.item_account_verification, box, false);
         box.addView(verificationRow);
         verificationRow.findViewById(R.id.btnResendVerification).setOnClickListener(v -> resendVerification());
@@ -444,8 +472,8 @@ public class MyPageSheet extends DialogFragment {
         TextView tag = row.findViewById(R.id.tvRowTag);
         tag.setVisibility(View.VISIBLE);
         tag.setBackground(null);
-        tag.setText("›");
-        tag.setTextSize(22);
+        tag.setText(R.string.mypage_symbol_next);
+        tag.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, getResources().getDimension(R.dimen.text_heading_m));
         tag.setTextColor(ContextCompat.getColor(requireContext(), R.color.muted));
         tag.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
         row.setClickable(true);
@@ -456,9 +484,13 @@ public class MyPageSheet extends DialogFragment {
 
     /** 사진이 있으면 동그랗게 보여 주고, 없으면 이름 첫 글자 아바타로 돌아간다 */
     private void showPhoto() {
+        if (root == null || !isAdded()) return;
+        showPhoto(MyPageAccount.loadPhoto(requireContext(), uid));
+    }
+
+    private void showPhoto(@Nullable Bitmap bmp) {
         if (root == null) return;
         ImageView iv = root.findViewById(R.id.ivMyPhoto);
-        Bitmap bmp = MyPageAccount.loadPhoto(requireContext(), uid);
         if (bmp == null) {
             iv.setImageDrawable(null);
             iv.setVisibility(View.GONE);
@@ -470,44 +502,60 @@ public class MyPageSheet extends DialogFragment {
         iv.setVisibility(View.VISIBLE);
     }
 
-    /** 다른 휴대폰에서 사진을 바꿨으면 이 휴대폰 사본(큰 아바타용)도 새로 둔다 */
+    /** 서버에서 없다고 확인한 사진만 지운다. 조회 실패 때는 기기 사본을 보존한다. */
     private void syncPhoto() {
-        ProfilePhotos.load(uid, () -> {
-            if (!isAdded()) return;
-            Context c = requireContext();
-            String photo = ProfilePhotos.cached(uid);
-            if (photo == null) {
-                // 서버에는 없는데 이 휴대폰 사본만 있으면(예전 방식으로 팀마다 올렸던 사진) 한 곳에 다시 올린다
-                Bitmap local = MyPageAccount.loadPhoto(c, uid);
-                if (local != null) pushPhoto(MyPageAccount.encodeShared(local), null);
-                return;
+        if (photoSaving) return;
+        final int gen = ++photoGeneration;
+        ProfilePhotos.load(uid, new RepoCallback<String>() {
+            @Override public void onResult(String photo) {
+                if (!photoAlive(gen)) return;
+                showPhoto(cacheServerPhoto(requireContext(), uid, photo));
             }
-            if (!MyPageAccount.photoFile(c, uid).exists() || !photo.equals(lastPushed)) {
-                Bitmap b = Ui.photoBitmap(photo);
-                if (b != null) { MyPageAccount.cachePhoto(c, uid, b); showPhoto(); }
+            @Override public void onError(Exception e) {
+                // 옛 사진의 자동 이전은 하지 않는다. 실패한 조회를 삭제로 해석해서도 안 된다.
             }
         });
     }
 
-    @Nullable private String lastPushed;   // 이 휴대폰에서 마지막으로 올린 사진 (같은 사진이면 사본을 다시 만들지 않는다)
+    private boolean photoAlive(int gen) {
+        return gen == photoGeneration && isAdded() && root != null
+                && uid.equals(FirestoreRepo.get().currentUid());
+    }
 
-    /** 사진을 profilePhotos/{내 uid} 한 곳에 올린다(null 이면 지운다). 앱 곳곳의 아바타가 이 한 장을 읽어 그린다 */
+    @Nullable private static Bitmap cacheServerPhoto(Context c, String uid, @Nullable String photo) {
+        Bitmap bitmap = Ui.photoBitmap(photo);
+        if (bitmap == null) MyPageAccount.removePhoto(c, uid);
+        else MyPageAccount.cachePhoto(c, uid, bitmap);
+        return bitmap;
+    }
+
+    /** 서버 저장에 성공한 사진만 기기 사본에 반영한다. 실패한 사진이 다음 진입 때 재업로드되지 않게 한다. */
     private void pushPhoto(@Nullable String photo, @Nullable String doneText) {
+        if (photoSaving) return;
+        photoSaving = true;
+        final int gen = ++photoGeneration;
+        final String owner = uid;
         Context app = requireContext().getApplicationContext();
         FirestoreRepo.get().updateMyPhoto(photo, new RepoCallback<Void>() {
             @Override public void onResult(Void v) {
-                lastPushed = photo;
-                ProfilePhotos.put(uid, photo);
+                photoSaving = false;
+                if (!owner.equals(FirestoreRepo.get().currentUid())) return;
+                ProfilePhotos.put(owner, photo);
+                Bitmap bitmap = cacheServerPhoto(app, owner, photo);
+                if (!photoAlive(gen)) return;
+                showPhoto(bitmap);
                 if (doneText != null) Toast.makeText(app, doneText, Toast.LENGTH_SHORT).show();
             }
             @Override public void onError(Exception e) {
-                Toast.makeText(app, Ui.errorText(app, e), Toast.LENGTH_LONG).show();
+                photoSaving = false;
+                if (photoAlive(gen)) Toast.makeText(app, Ui.errorText(app, e), Toast.LENGTH_LONG).show();
             }
         });
     }
 
     /** 프로필 바꾸기 창 — 위 미리 보기, 캐릭터 다섯 · 아무거나 · 내 사진 · 기본으로. [저장]을 눌러야 바뀐다 */
     private void photoMenu() {
+        if (photoSaving) return;
         Context c = requireContext();
         View form = LayoutInflater.from(c).inflate(R.layout.dialog_mypage_avatar, null);
         avatarForm = form;
@@ -535,7 +583,7 @@ public class MyPageSheet extends DialogFragment {
             TextView name = new TextView(c);
             name.setText(MyPageAvatars.NAMES[i]);
             name.setTextColor(ContextCompat.getColor(c, R.color.sub));
-            name.setTextSize(11);
+            name.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, getResources().getDimension(R.dimen.text_label));
             name.setPadding(0, Ui.dp(c, 4), 0, 0);
             name.setGravity(android.view.Gravity.CENTER);
             cell.addView(name, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
@@ -612,16 +660,11 @@ public class MyPageSheet extends DialogFragment {
 
     /** [저장] — 이 휴대폰 사본을 바꾸고 모든 프로젝트에 올린다 */
     private void applyPending() {
-        Context c = requireContext();
         if (pendingRemove) {
-            MyPageAccount.removePhoto(c, uid);
-            showPhoto();
             pushPhoto(null, getString(R.string.mypage_photo_removed));
             return;
         }
         if (pendingBitmap == null) return;
-        MyPageAccount.cachePhoto(c, uid, pendingBitmap);
-        showPhoto();
         String done = pendingIndex >= 0
                 ? getString(R.string.mypage_avatar_picked, getString(MyPageAvatars.NAMES[pendingIndex]))
                 : getString(R.string.mypage_photo_saved);
@@ -637,7 +680,9 @@ public class MyPageSheet extends DialogFragment {
     /** 참여 중인 모든 프로젝트의 닉네임을 같은 이름으로 바꾼다 (저장소의 updateMyName 을 프로젝트마다 부른다) */
     private void nameDialog() {
         if (teamIds.isEmpty()) {
-            Toast.makeText(requireContext(), R.string.mypage_empty_projects, Toast.LENGTH_SHORT).show();
+            TextView status = root.findViewById(R.id.tvMyStatus);
+            Toast.makeText(requireContext(), status.getVisibility() == View.VISIBLE
+                    ? status.getText() : getString(R.string.mypage_empty_projects), Toast.LENGTH_SHORT).show();
             return;
         }
         View form = LayoutInflater.from(requireContext()).inflate(R.layout.dialog_mypage_name, null);
@@ -791,7 +836,7 @@ public class MyPageSheet extends DialogFragment {
 
     private void iconLead(TextView lead, String icon) {
         lead.setText(icon);
-        lead.setTextSize(18);
+        lead.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, getResources().getDimension(R.dimen.text_lead));
         lead.setBackgroundResource(R.drawable.bg_mypage_icon);
     }
 
@@ -817,8 +862,28 @@ public class MyPageSheet extends DialogFragment {
     }
 
     private void showError() {
-        if (root == null) return;
+        if (root == null || !isAdded()) return;
         ((PullRefreshLayout) root.findViewById(R.id.pullMyRefresh)).setRefreshing(false);
-        ((TextView) root.findViewById(R.id.tvMyStatus)).setText(R.string.mypage_error);
+        showUnavailable(R.string.mypage_error);
+        root.findViewById(R.id.btnMyRetry).setVisibility(View.VISIBLE);
+    }
+
+    private void showUnavailable(int message) {
+        teamIds.clear();
+        TextView status = root.findViewById(R.id.tvMyStatus);
+        status.setText(message);
+        status.setVisibility(View.VISIBLE);
+        for (int id : new int[]{R.id.statProjects, R.id.statDoing, R.id.statDone, R.id.statLate}) {
+            TextView value = root.findViewById(id).findViewById(R.id.tvStatValue);
+            value.setText(R.string.mypage_unavailable);
+            value.setTextColor(ContextCompat.getColor(requireContext(), R.color.muted));
+        }
+        for (int id : new int[]{R.id.tvMyProjectsCount, R.id.tvMyDueCount, R.id.tvMyDelayCount})
+            ((TextView) root.findViewById(id)).setText(R.string.mypage_unavailable);
+        for (int id : new int[]{R.id.llMyProjects, R.id.llMyDue, R.id.llMyDelay}) {
+            LinearLayout box = root.findViewById(id);
+            box.removeAllViews();
+            empty(box, message);
+        }
     }
 }

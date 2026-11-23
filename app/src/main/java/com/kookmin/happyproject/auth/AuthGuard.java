@@ -13,6 +13,8 @@ final class AuthGuard {
     long remaining(long now) {
         long until = prefs.getLong("unlockAt", 0);
         if (until != 0 && until <= now) { clear(); return 0; }
+        // 기기 시계를 뒤로 돌리면 남은 시간이 5분보다 길게 계산된다. 잠금은 길어야 5분이므로 그 이상이면 지금부터 5분으로 다시 잡는다
+        if (until - now > LOCK_MS) { lock(now); return LOCK_MS; }
         return Math.max(0, until - now);
     }
 

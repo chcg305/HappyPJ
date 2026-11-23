@@ -63,7 +63,10 @@ class SplitTabView implements RoleFragment.Tab {
     private boolean iAmLeader;
     private boolean busy;
 
-    private String teamId = "";
+    private final String teamId;
+    private final String ownerUid;
+    private boolean disposed;
+    private int generation;
     // 이 화면에서 방금 만든 주인 없는 업무. 세그나 탭을 떠나면 이 객체가 새로 만들어져 저절로 지워진다 (F-05, Q-11)
     private String newTaskId = "";
     // 처음 한 번만 ProgressBar 를 보인다. 다시 읽을 때마다 목록이 깜빡이지 않게
@@ -72,6 +75,8 @@ class SplitTabView implements RoleFragment.Tab {
     SplitTabView(Fragment fragment, ViewGroup parent) {
         this.fragment = fragment;
         Context c = parent.getContext();
+        teamId = CurrentProject.get(c);
+        ownerUid = FirestoreRepo.get().currentUid();
         root = LayoutInflater.from(c).inflate(R.layout.view_role_split, parent, false);
         parent.addView(root);
 
@@ -115,6 +120,19 @@ class SplitTabView implements RoleFragment.Tab {
                 fragment.startActivity(new android.content.Intent(fragment.requireContext(), WorkNoteActivity.class)));
     }
 
+    private boolean alive() {
+        return !disposed && fragment.isAdded() && root.getParent() != null
+                && teamId.equals(CurrentProject.get(fragment.requireContext()))
+                && ownerUid.equals(FirestoreRepo.get().currentUid());
+    }
+
+    private boolean alive(int gen) { return gen == generation && alive(); }
+
+    @Override public void dispose() {
+        disposed = true;
+        generation++;
+    }
+
     private static LinearLayoutManager noScrollLayout(Context c) {
         return new LinearLayoutManager(c) {
             @Override
@@ -127,8 +145,8 @@ class SplitTabView implements RoleFragment.Tab {
     /** 세그를 열 때 · 탭으로 돌아올 때 · 바꾼 뒤 다시 읽는다 (E-8) */
     @Override
     public void load() {
-        if (!fragment.isAdded()) return;
-        teamId = CurrentProject.get(fragment.requireContext());
+        if (!alive()) return;
+        int gen = ++generation;
         if (teamId.isEmpty()) {          // E-19 — 저장소를 부르지 않는다
             showError(R.string.role_no_project, false);
             return;
@@ -138,45 +156,46 @@ class SplitTabView implements RoleFragment.Tab {
         FirestoreRepo.get().loadTasks(teamId, new RepoCallback<List<Task>>() {
             @Override
             public void onResult(List<Task> tasks) {
-                if (!fragment.isAdded()) return;
-                loadExtras(tasks);
+                if (!alive(gen)) return;
+                loadExtras(gen, tasks);
             }
 
             @Override
             public void onError(Exception e) {
-                if (fragment.isAdded()) showError(R.string.role_err_load_tasks, true);
+                if (alive(gen)) showError(R.string.role_err_load_tasks, true);
             }
         });
     }
 
     // 팀원(이름 · 팀장 여부)과 수정 요청을 이어서 읽는다. 둘은 못 읽어도 업무 목록은 보여 준다 —
     // 그때는 팀장 여부를 몰라 [수정]이 요청으로 가고, 저장소가 한 번 더 확인한다 (v1.6)
-    private void loadExtras(List<Task> tasks) {
+    private void loadExtras(int gen, List<Task> tasks) {
+        if (!alive(gen)) return;
         FirestoreRepo.get().loadMembers(teamId, new RepoCallback<List<Member>>() {
-            @Override public void onResult(List<Member> members) { loadEdits(tasks, members); }
-            @Override public void onError(Exception e)           { loadEdits(tasks, new ArrayList<>()); }
+            @Override public void onResult(List<Member> members) { loadEdits(gen, tasks, members); }
+            @Override public void onError(Exception e)           { loadEdits(gen, tasks, new ArrayList<>()); }
         });
     }
 
-    private void loadEdits(List<Task> tasks, List<Member> members) {
-        if (!fragment.isAdded()) return;
+    private void loadEdits(int gen, List<Task> tasks, List<Member> members) {
+        if (!alive(gen)) return;
         FirestoreRepo.get().loadTaskEdits(teamId, new RepoCallback<List<TaskEdit>>() {
-            @Override public void onResult(List<TaskEdit> edits) { loadForm(tasks, members, edits); }
-            @Override public void onError(Exception e)           { loadForm(tasks, members, new ArrayList<>()); }
+            @Override public void onResult(List<TaskEdit> edits) { loadForm(gen, tasks, members, edits); }
+            @Override public void onError(Exception e)           { loadForm(gen, tasks, members, new ArrayList<>()); }
         });
     }
 
     // 기여도 양식(팀 문서). 못 읽으면 null 로 두어 네 항목이 모두 켜진 것으로 본다 — 업무 목록은 그래도 보여 준다 (v1.8)
-    private void loadForm(List<Task> tasks, List<Member> members, List<TaskEdit> edits) {
-        if (!fragment.isAdded()) return;
+    private void loadForm(int gen, List<Task> tasks, List<Member> members, List<TaskEdit> edits) {
+        if (!alive(gen)) return;
         FirestoreRepo.get().loadTeam(teamId, new RepoCallback<Team>() {
-            @Override public void onResult(Team team) { show(tasks, members, edits, team); }
-            @Override public void onError(Exception e) { show(tasks, members, edits, null); }
+            @Override public void onResult(Team team) { show(gen, tasks, members, edits, team); }
+            @Override public void onError(Exception e) { show(gen, tasks, members, edits, null); }
         });
     }
 
-    private void show(List<Task> tasks, List<Member> members, List<TaskEdit> edits, Team form) {
-        if (!fragment.isAdded()) return;
+    private void show(int gen, List<Task> tasks, List<Member> members, List<TaskEdit> edits, Team form) {
+        if (!alive(gen)) return;
         unassignedAdapter.setForm(form);
         mineAdapter.setForm(form);
         loadedOnce = true;
@@ -365,7 +384,7 @@ class SplitTabView implements RoleFragment.Tab {
         int help = !mine ? R.string.role_edit_help_direct
                 : iAmLeader ? R.string.role_edit_help_leader : R.string.role_edit_help_request;
         new CreateTaskSheet(fragment.requireContext(), teamId, task, needsApproval, help, () -> {
-            if (fragment.isAdded()) load();
+            if (alive()) load();
         }).show();
     }
 
@@ -401,13 +420,13 @@ class SplitTabView implements RoleFragment.Tab {
                     setBusy(true);
                     FirestoreRepo.get().requestTaskEdit(teamId, e, new RepoCallback<Void>() {
                         @Override public void onResult(Void data) {
-                            if (!fragment.isAdded()) return;
+                            if (!alive()) return;
                             Toast.makeText(fragment.requireContext(), R.string.role_release_requested, Toast.LENGTH_SHORT).show();
                             setBusy(false);
                             load();
                         }
                         @Override public void onError(Exception ex) {
-                            if (!fragment.isAdded()) return;
+                            if (!alive()) return;
                             setBusy(false);
                             Toast.makeText(fragment.requireContext(), Ui.errorText(fragment.requireContext(), ex), Toast.LENGTH_SHORT).show();
                             load();
@@ -430,14 +449,14 @@ class SplitTabView implements RoleFragment.Tab {
         return new RepoCallback<Void>() {
             @Override
             public void onResult(Void data) {
-                if (!fragment.isAdded()) return;
+                if (!alive()) return;
                 setBusy(false);
                 load();
             }
 
             @Override
             public void onError(Exception e) {
-                if (!fragment.isAdded()) return;
+                if (!alive()) return;
                 setBusy(false);
                 Toast.makeText(fragment.requireContext(),
                         Ui.errorText(fragment.requireContext(), e), Toast.LENGTH_SHORT).show();
@@ -449,13 +468,13 @@ class SplitTabView implements RoleFragment.Tab {
     private void openCreateSheet() {
         if (teamId.isEmpty()) return;
         new CreateTaskSheet(fragment.requireContext(), teamId, created -> {
-            if (!fragment.isAdded()) return;
+            if (!alive()) return;
             // 담당을 골라 만든 업무는 주인 없는 목록에 안 뜨므로 NEW 를 붙이지 않는다 (F-30, A-17)
             String assignee = created.assigneeUid == null ? "" : created.assigneeUid;
             newTaskId = assignee.isEmpty() ? created.taskId : "";
             load();
-            if (!newTaskId.isEmpty()) svSplit.post(() -> svSplit.smoothScrollTo(0, 0));
-        }, () -> { if (fragment.isAdded()) load(); }).show();
+            if (!newTaskId.isEmpty()) svSplit.post(() -> { if (alive()) svSplit.smoothScrollTo(0, 0); });
+        }, () -> { if (alive()) load(); }).show();
     }
 
     private void setBusy(boolean busy) {

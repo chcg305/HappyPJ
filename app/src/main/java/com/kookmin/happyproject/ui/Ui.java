@@ -137,14 +137,25 @@ public final class Ui {
     }
 
     public static Bitmap photoBitmap(String photo) {
-        if (photo == null || photo.isEmpty()) return null;
+        if (photo == null || photo.isEmpty() || photo.length() > 300_000) return null;
         String key = photo.length() + ":" + photo.hashCode();
         Bitmap b = PHOTOS.get(key);
         if (b != null) return b;
         try {
             byte[] bytes = Base64.decode(photo, Base64.DEFAULT);
-            b = BitmapFactory.decodeByteArray(bytes, 0, bytes.length);
-        } catch (IllegalArgumentException e) {
+            // 작은 압축 파일도 원본은 클 수 있어 픽셀을 만들기 전에 크기를 제한한다.
+            BitmapFactory.Options bounds = new BitmapFactory.Options();
+            bounds.inJustDecodeBounds = true;
+            BitmapFactory.decodeByteArray(bytes, 0, bytes.length, bounds);
+            if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null;
+            int longest = Math.max(bounds.outWidth, bounds.outHeight);
+            BitmapFactory.Options options = new BitmapFactory.Options();
+            options.inSampleSize = 1;
+            while ((longest + (long) options.inSampleSize - 1) / options.inSampleSize > 256)
+                options.inSampleSize *= 2;
+            b = BitmapFactory.decodeByteArray(bytes, 0, bytes.length, options);
+        } catch (RuntimeException | OutOfMemoryError e) {
+            // 손상된 사진이나 메모리 부족 때문에 아바타를 그리는 화면 전체가 닫히지 않게 한다.
             b = null;
         }
         if (b != null) PHOTOS.put(key, b);

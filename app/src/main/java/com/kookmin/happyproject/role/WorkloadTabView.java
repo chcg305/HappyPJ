@@ -49,15 +49,15 @@ class WorkloadTabView extends RoleTabView {
     }
 
     @Override
-    protected void fetch() {
+    protected void fetch(int gen) {
         FirestoreRepo.get().loadMembers(teamId, new RepoCallback<List<Member>>() {
             @Override
             public void onResult(List<Member> ms) {
-                if (!alive()) return;
+                if (!alive(gen)) return;
                 FirestoreRepo.get().loadTasks(teamId, new RepoCallback<List<Task>>() {
                     @Override
                     public void onResult(List<Task> ts) {
-                        if (!alive()) return;
+                        if (!alive(gen)) return;
                         members = ms;
                         tasks = ts;
                         render();
@@ -66,14 +66,14 @@ class WorkloadTabView extends RoleTabView {
 
                     @Override
                     public void onError(Exception e) {
-                        if (alive()) showError(R.string.role_err_load_workload, true);
+                        if (alive(gen)) showError(R.string.role_err_load_workload, true);
                     }
                 });
             }
 
             @Override
             public void onError(Exception e) {
-                if (alive()) showError(R.string.role_err_load_workload, true);
+                if (alive(gen)) showError(R.string.role_err_load_workload, true);
             }
         });
     }

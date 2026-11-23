@@ -75,20 +75,20 @@ class CreditTabView extends RoleTabView {
     }
 
     @Override
-    protected void fetch() {
+    protected void fetch(int gen) {
         FirestoreRepo.get().loadMembers(teamId, new RepoCallback<List<Member>>() {
             @Override
             public void onResult(List<Member> members) {
-                if (!alive()) return;
+                if (!alive(gen)) return;
                 FirestoreRepo.get().loadTasks(teamId, new RepoCallback<List<Task>>() {
                     @Override
                     public void onResult(List<Task> tasks) {
-                        if (!alive()) return;
+                        if (!alive(gen)) return;
                         // 양식을 모르면 점수가 틀리게 나온다. 팀을 못 읽으면 숫자를 보이지 않고 오류로 둔다
                         FirestoreRepo.get().loadTeam(teamId, new RepoCallback<Team>() {
                             @Override
                             public void onResult(Team team) {
-                                if (!alive()) return;
+                                if (!alive(gen)) return;
                                 form = team;
                                 render(members, tasks);
                                 showContent();
@@ -96,21 +96,21 @@ class CreditTabView extends RoleTabView {
 
                             @Override
                             public void onError(Exception e) {
-                                if (alive()) showError(R.string.credit_err_load, true);
+                                if (alive(gen)) showError(R.string.credit_err_load, true);
                             }
                         });
                     }
 
                     @Override
                     public void onError(Exception e) {
-                        if (alive()) showError(R.string.credit_err_load, true);
+                        if (alive(gen)) showError(R.string.credit_err_load, true);
                     }
                 });
             }
 
             @Override
             public void onError(Exception e) {
-                if (alive()) showError(R.string.credit_err_load, true);
+                if (alive(gen)) showError(R.string.credit_err_load, true);
             }
         });
     }

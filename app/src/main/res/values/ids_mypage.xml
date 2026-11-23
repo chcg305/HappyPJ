@@ -3,4 +3,5 @@
 <resources>
     <!-- 아바타가 지금 누구를 그리는지 (mypage/ProfilePhotos) -->
     <item name="mypage_avatar_uid" type="id" />
+    <item name="mypage_avatar_binding" type="id" />
 </resources>

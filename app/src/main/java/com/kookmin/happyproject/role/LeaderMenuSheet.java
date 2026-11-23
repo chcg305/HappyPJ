@@ -524,7 +524,7 @@ class LeaderMenuSheet {
 
     private String name(Map<String, Member> byUid, String uid) {
         Member m = byUid.get(uid);
-        return m == null || m.name == null ? c.getString(R.string.leader_name_unknown) : m.name;
+        return m == null || m.name == null || m.name.isEmpty() ? c.getString(R.string.account_deleted_user) : m.name;
     }
 
     private static void weight(View v, float w) {

@@ -12,14 +12,10 @@ import android.util.Base64;
 
 import androidx.annotation.Nullable;
 
-import com.google.firebase.FirebaseNetworkException;
-import com.google.firebase.FirebaseTooManyRequestsException;
-import com.google.firebase.auth.EmailAuthProvider;
-import com.google.firebase.auth.FirebaseAuth;
-import com.google.firebase.auth.FirebaseAuthInvalidCredentialsException;
-import com.google.firebase.auth.FirebaseAuthWeakPasswordException;
-import com.google.firebase.auth.FirebaseUser;
-import com.google.firebase.auth.UserInfo;
+import com.kookmin.happyproject.data.AccountPolicy;
+import com.kookmin.happyproject.data.FirestoreRepo;
+import com.kookmin.happyproject.data.RepoCallback;
+import com.kookmin.happyproject.data.RepoException;
 import com.kookmin.happyproject.R;
 
 import java.io.ByteArrayOutputStream;
@@ -34,8 +30,7 @@ import java.util.function.Consumer;
  * 프로필 사진: Firebase Storage 가 없어서(build.gradle 은 공용 파일) 96px JPEG 를 base64 로 바꿔
  *   profilePhotos/{uid} 한 문서에 둔다(FirestoreRepo.updateMyPhoto). 앱 곳곳의 아바타는 ProfilePhotos 가 읽어 그린다.
  *   마이페이지 큰 아바타용으로 320px 사본을 이 휴대폰(filesDir/mypage/photo_〈uid〉.jpg)에도 둔다.
- * 비밀번호: data/ 를 고치지 않으려고 FirebaseAuth 를 여기서 바로 부른다. 지금 비밀번호로 다시 확인(재인증)한 뒤 바꾼다.
- *   데모(가짜 저장소)에서는 FirebaseAuth 에 로그인한 사람이 없으므로 바꾸지 않는다.
+ * 비밀번호: 가입과 같은 규칙으로 검사한 뒤 FirestoreRepo에서 재인증하고 바꾼다. 메모리 구현도 같은 흐름이다.
  */
 final class MyPageAccount {
 
@@ -155,50 +150,25 @@ final class MyPageAccount {
 
     // ───────────────────────── 비밀번호 ─────────────────────────
 
-    /** 비밀번호를 바꿀 수 없는 까닭(글 리소스). 바꿀 수 있으면 0 */
     static int passwordBlocker() {
-        FirebaseUser u = currentUser();
-        if (u == null) return R.string.mypage_pw_demo;
-        for (UserInfo p : u.getProviderData()) {
-            if (EmailAuthProvider.PROVIDER_ID.equals(p.getProviderId())) return 0;
-        }
-        return R.string.mypage_pw_google;
+        return FirestoreRepo.get().currentUid().isEmpty() ? R.string.err_need_login : 0;
     }
 
-    /** 지금 비밀번호로 다시 확인한 뒤 새 비밀번호로 바꾼다. 성공하면 0, 실패하면 보여 줄 글 리소스 */
     static void changePassword(String now, String next, Consumer<Integer> done) {
-        FirebaseUser u = currentUser();
-        if (u == null || u.getEmail() == null) { done.accept(R.string.mypage_pw_demo); return; }
-        u.reauthenticate(EmailAuthProvider.getCredential(u.getEmail(), now))
-                .addOnSuccessListener(a -> u.updatePassword(next)
-                        .addOnSuccessListener(b -> done.accept(0))
-                        .addOnFailureListener(e -> done.accept(errorText(e))))
-                .addOnFailureListener(e -> done.accept(errorText(e)));
+        if (!AccountPolicy.validNewPassword(next)) { done.accept(R.string.account_password_rule); return; }
+        FirestoreRepo.get().changeAccountPassword(now, next, result(done));
     }
 
-    /** 로그인 화면의 "비밀번호를 잊었나요"와 같은 재설정 메일 */
     static void sendResetMail(Consumer<Integer> done) {
-        FirebaseUser u = currentUser();
-        if (u == null || u.getEmail() == null) { done.accept(R.string.mypage_pw_demo); return; }
-        FirebaseAuth.getInstance().sendPasswordResetEmail(u.getEmail())
-                .addOnSuccessListener(v -> done.accept(0))
-                .addOnFailureListener(e -> done.accept(errorText(e)));
+        FirestoreRepo.get().sendPasswordReset(FirestoreRepo.get().currentEmail(), result(done));
     }
 
-    private static int errorText(Exception e) {
-        if (e instanceof FirebaseAuthWeakPasswordException) return R.string.mypage_pw_err_weak;
-        if (e instanceof FirebaseAuthInvalidCredentialsException) return R.string.mypage_pw_err_wrong;
-        if (e instanceof FirebaseTooManyRequestsException) return R.string.mypage_pw_err_many;
-        if (e instanceof FirebaseNetworkException) return R.string.mypage_pw_err_net;
-        return R.string.mypage_pw_err_other;
-    }
-
-    @Nullable
-    private static FirebaseUser currentUser() {
-        try {
-            return FirebaseAuth.getInstance().getCurrentUser();
-        } catch (IllegalStateException e) {
-            return null;   // Firebase 가 초기화되지 않은 데모 빌드
-        }
+    private static RepoCallback<Void> result(Consumer<Integer> done) {
+        return new RepoCallback<Void>() {
+            @Override public void onResult(Void v) { done.accept(0); }
+            @Override public void onError(Exception e) {
+                done.accept(e instanceof RepoException ? ((RepoException) e).messageRes : R.string.err_unknown);
+            }
+        };
     }
 }

@@ -65,11 +65,9 @@
     <string name="mypage_pw_row_sub">지금 비밀번호를 확인한 뒤 바꿔요</string>
     <string name="mypage_pw_title">비밀번호 바꾸기</string>
     <string name="mypage_pw_now">지금 비밀번호</string>
-    <string name="mypage_pw_new">새 비밀번호 (6자 이상)</string>
     <string name="mypage_pw_again">새 비밀번호 한 번 더</string>
     <string name="mypage_pw_forgot">지금 비밀번호가 기억나지 않나요? 재설정 메일 받기</string>
     <string name="mypage_pw_err_empty">세 칸을 모두 적어 주세요</string>
-    <string name="mypage_pw_err_short">새 비밀번호는 6자 이상이어야 해요</string>
     <string name="mypage_pw_err_same">새 비밀번호가 서로 달라요</string>
     <string name="mypage_pw_err_unchanged">지금 비밀번호와 다른 것으로 정해 주세요</string>
     <string name="mypage_pw_err_wrong">지금 비밀번호가 맞지 않아요</string>
@@ -78,7 +76,6 @@
     <string name="mypage_pw_err_net">인터넷 연결을 확인해 주세요</string>
     <string name="mypage_pw_err_other">바꾸지 못했어요. 잠시 뒤 다시 해 주세요</string>
     <string name="mypage_pw_done">비밀번호를 바꿨어요</string>
-    <string name="mypage_pw_google">구글 계정으로 들어와서 이 앱의 비밀번호가 없어요. 구글 계정에서 바꿔 주세요</string>
     <string name="mypage_pw_demo">데모 계정에서는 비밀번호를 바꿀 수 없어요</string>
     <string name="mypage_pw_mail_sent">%1$s(으)로 재설정 메일을 보냈어요</string>
     <string name="mypage_save">저장</string>

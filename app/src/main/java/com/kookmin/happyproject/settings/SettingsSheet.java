@@ -1,6 +1,13 @@
 package com.kookmin.happyproject.settings;
 
 import android.content.Intent;
+import android.content.ActivityNotFoundException;
+import android.content.ClipData;
+import android.content.ClipboardManager;
+import android.content.Context;
+import android.net.Uri;
+import android.widget.Toast;
+import com.kookmin.happyproject.legal.LegalSheet;
 import android.os.Bundle;
 import android.view.LayoutInflater;
 import android.view.View;
@@ -58,6 +65,17 @@ public class SettingsSheet extends BottomSheetDialogFragment {
         TextView tvEmail = view.findViewById(R.id.tvAccountEmail);
         tvEmail.setText(email.isEmpty() ? getString(R.string.app_settings_email_unknown) : email);
         view.findViewById(R.id.btnLogout).setOnClickListener(v -> confirmLogout());
+        view.findViewById(R.id.btnDeleteAccount).setOnClickListener(v -> AccountDeleteFlow.show(getParentFragmentManager()));
+        view.findViewById(R.id.btnSettingsTerms).setOnClickListener(v -> LegalSheet.open(getParentFragmentManager(), LegalSheet.TERMS));
+        view.findViewById(R.id.btnSettingsPrivacy).setOnClickListener(v -> LegalSheet.open(getParentFragmentManager(), LegalSheet.PRIVACY));
+        view.findViewById(R.id.btnSettingsLicenses).setOnClickListener(v -> LegalSheet.open(getParentFragmentManager(), LegalSheet.LICENSES));
+        view.findViewById(R.id.btnSettingsContact).setOnClickListener(v -> contact());
+        String version;
+        try {
+            version = requireContext().getPackageManager().getPackageInfo(requireContext().getPackageName(), 0).versionName;
+            if (version == null) version = getString(R.string.account_version_unknown);
+        } catch (android.content.pm.PackageManager.NameNotFoundException e) { version = getString(R.string.account_version_unknown); }
+        ((TextView) view.findViewById(R.id.tvAppVersion)).setText(getString(R.string.account_version, version));
 
         // 마이페이지 (담당 : 망다흐바야르). 설정 시트를 닫고 전체 화면으로 연다
         view.findViewById(R.id.rowMyPage).setOnClickListener(v -> {
@@ -119,6 +137,18 @@ public class SettingsSheet extends BottomSheetDialogFragment {
                 .setPositiveButton(R.string.app_settings_logout, (d, w) -> logout())
                 .create();
         logoutDialog.show();
+    }
+
+    private void contact() {
+        String address = getString(R.string.legal_contact_email);
+        Intent intent = new Intent(Intent.ACTION_SENDTO, Uri.parse("mailto:" + Uri.encode(address)
+                + "?subject=" + Uri.encode(getString(R.string.account_contact_subject))));
+        try { startActivity(intent); }
+        catch (ActivityNotFoundException e) {
+            ClipboardManager clipboard = (ClipboardManager) requireContext().getSystemService(Context.CLIPBOARD_SERVICE);
+            if (clipboard != null) clipboard.setPrimaryClip(ClipData.newPlainText(getString(R.string.account_contact), address));
+            Toast.makeText(requireContext(), getString(R.string.account_contact_copied, address), Toast.LENGTH_LONG).show();
+        }
     }
 
     private void logout() {

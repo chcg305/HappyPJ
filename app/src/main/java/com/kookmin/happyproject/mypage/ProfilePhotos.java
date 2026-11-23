@@ -29,6 +29,7 @@ public final class ProfilePhotos {
 
     private ProfilePhotos() {}
 
+    private static int generation;
     private static final long FRESH_MS = 5 * 60 * 1000L;
 
     private static final Map<String, String> PHOTOS = new HashMap<>();   // uid → base64 JPEG, 사진이 없으면 ""
@@ -65,6 +66,11 @@ public final class ProfilePhotos {
         LOADED_AT.clear();
     }
 
+    public static void clearAccountCache() {
+        generation++;
+        PHOTOS.clear(); LOADED_AT.clear(); WAITING.clear();
+    }
+
     private static boolean isFresh(String uid) {
         Long at = LOADED_AT.get(uid);
         return at != null && SystemClock.elapsedRealtime() - at < FRESH_MS;
@@ -77,13 +83,16 @@ public final class ProfilePhotos {
         queue = new ArrayList<>();
         queue.add(after);
         WAITING.put(uid, queue);
+        final int gen = generation;
         FirestoreRepo.get().loadPhoto(uid, new RepoCallback<String>() {
             @Override public void onResult(String photo) {
+                if (gen != generation) return;
                 put(uid, photo);
                 finish(uid);
             }
 
             @Override public void onError(Exception e) {
+                if (gen != generation) return;
                 // 못 읽었으면 글자 동그라미를 그대로 둔다. 다음 그릴 때 다시 묻는다
                 finish(uid);
             }

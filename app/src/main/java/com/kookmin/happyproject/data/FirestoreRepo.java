@@ -274,6 +274,8 @@ public class FirestoreRepo {
         User me = users.get(currentUid);
         if (box == null || me == null) return false;
         box.members.remove(me.uid);
+        box.team.memberCount = box.members.size();
+        fakeNotes.remove(teamId + "/" + me.uid);
         me.teamIds.remove(teamId);
         for (Task t : box.tasks.values()) {
             if (me.uid.equals(t.assigneeUid)) { t.assigneeUid = ""; if (!"완료".equals(t.status)) t.status = "대기"; }
@@ -304,6 +306,7 @@ public class FirestoreRepo {
     /** 앱 메모리 쪽에서도 팀을 뺀다. 남겨 두면 알림함(loadMyNotices)이 지운 팀의 소식을 계속 찾는다 */
     private void deleteLocally(String teamId) {
         teams.remove(teamId);
+        fakeNotes.keySet().removeIf(key -> key.startsWith(teamId + "/"));
         for (User user : users.values()) {
             if (user.teamIds != null) user.teamIds.remove(teamId);
         }
@@ -320,10 +323,20 @@ public class FirestoreRepo {
     }
 
     public void addPhase(String teamId, String phase, RepoCallback<Void> cb) {
+        if (phase == null || phase.length() > 100) { fail(cb, R.string.err_invalid_value); return; }
         TeamBox box = teams.get(teamId);
         if (box == null) { fail(cb, R.string.err_project_missing); return; }
+        if (real != null) {
+            real.addPhase(teamId, phase, new RepoCallback<Void>() {
+                @Override public void onResult(Void value) {
+                    if (!box.team.phases.contains(phase)) box.team.phases.add(phase);
+                    cb.onResult(null);
+                }
+                @Override public void onError(Exception e) { cb.onError(e); }
+            });
+            return;
+        }
         if (!box.team.phases.contains(phase)) box.team.phases.add(phase);
-        if (real != null) { real.addPhase(teamId, phase, cb); return; }
         ok(cb, null);
     }
 
@@ -335,6 +348,7 @@ public class FirestoreRepo {
 
     public void renamePhase(String teamId, String phase, String newName, RepoCallback<Void> cb) {
         String name = newName == null ? "" : newName.trim();
+        if (name.length() > 100) { fail(cb, R.string.err_invalid_value); return; }
         if (real != null) { real.renamePhase(teamId, phase, name, cb); return; }
         changePhase(teamId, phase, name, cb);
     }
@@ -404,7 +418,20 @@ public class FirestoreRepo {
         ok(cb, out);
     }
 
+    // 서버 규칙과 메모리 구현이 같은 입력을 받게 한다. 화면 밖의 호출도 한도를 우회하지 않는다.
+    private boolean validTaskInput(String title, String detail, int hours, String phase, String priority, Integer difficulty) {
+        Limits limits = Limits.of(null);
+        return title != null && title.length() <= limits.maxTitleChars
+                && (detail == null || detail.length() <= limits.maxDetailChars) && hours >= 0
+                && (phase == null || phase.length() <= 100)
+                && (priority == null || java.util.Arrays.asList("높음", "보통", "낮음").contains(priority))
+                && (difficulty == null || (difficulty >= 1 && difficulty <= 3));
+    }
+
     public void createTask(String teamId, Task task, RepoCallback<Task> cb) {
+        if (task == null || !validTaskInput(task.title, task.detail, task.estHours, task.phase, task.priority, task.difficulty)) {
+            fail(cb, R.string.err_invalid_value); return;
+        }
         if (real != null) { real.createTask(teamId, task, currentUid(), cb); return; }
         TeamBox box = teams.get(teamId);
         if (box == null) { fail(cb, R.string.err_project_missing); return; }
@@ -431,6 +458,7 @@ public class FirestoreRepo {
         if (real != null) { real.assignTask(teamId, taskId, uid, cb); return; }
         Task t = task(teamId, taskId);
         if (t == null) { fail(cb, R.string.err_task_missing); return; }
+        if (!uid.equals(currentUid())) { fail(cb, R.string.err_not_my_task); return; }
         if (!t.assigneeUid.isEmpty()) { fail(cb, R.string.err_task_taken); return; }
         t.assigneeUid = uid;
         // 담당과 상태를 한 번에 바꾼다. 화면이 두 번 부르면 사이에서 실패할 때 둘이 어긋난다 (역할 스펙 E-10)
@@ -441,7 +469,7 @@ public class FirestoreRepo {
     public void releaseTask(String teamId, String taskId, String uid, RepoCallback<Void> cb) {
         if (real != null) { real.releaseTask(teamId, taskId, uid, cb); return; }
         Task t = task(teamId, taskId);
-        if (t == null || !uid.equals(t.assigneeUid)) { fail(cb, R.string.err_not_my_task); return; }
+        if (t == null || !uid.equals(currentUid()) || !uid.equals(t.assigneeUid)) { fail(cb, R.string.err_not_my_task); return; }
         if (t.confirmed) { fail(cb, R.string.err_task_confirmed); return; }   // 확정된 업무는 되돌릴 수 없다 (v1.7)
         t.assigneeUid = "";
         t.status = "대기";
@@ -459,6 +487,11 @@ public class FirestoreRepo {
         if (real != null) { real.updateTaskStatus(teamId, taskId, status, cb); return; }
         Task t = task(teamId, taskId);
         if (t == null) { fail(cb, R.string.err_task_missing); return; }
+        TeamBox box = teams.get(teamId);
+        if (!currentUid().equals(t.assigneeUid) && !currentUid().equals(box.team.leaderUid)) {
+            fail(cb, R.string.err_not_my_task); return;
+        }
+        if (!java.util.Arrays.asList("대기", "진행", "완료").contains(status)) { fail(cb, R.string.err_unknown); return; }
         t.status = status;
         ok(cb, null);
     }
@@ -470,11 +503,14 @@ public class FirestoreRepo {
      * 주인 있는 업무를 팀원이 고치려면 requestTaskEdit 으로 팀장 승인을 받는다 (v1.6)
      */
     public void updateTask(String teamId, Task edited, RepoCallback<Void> cb) {
+        if (edited == null || !validTaskInput(edited.title, edited.detail, edited.estHours, edited.phase, edited.priority, edited.difficulty)) {
+            fail(cb, R.string.err_invalid_value); return;
+        }
         if (real != null) { real.updateTask(teamId, edited, currentUid(), cb); return; }
         TeamBox box = teams.get(teamId);
         Task t = box == null ? null : box.tasks.get(edited.taskId);
         if (t == null) { fail(cb, R.string.err_task_missing); return; }
-        if (!t.assigneeUid.isEmpty() && !currentUid.equals(box.team.leaderUid)) { fail(cb, R.string.err_edit_needs_leader); return; }
+        if ((!t.assigneeUid.isEmpty() || t.confirmed) && !currentUid.equals(box.team.leaderUid)) { fail(cb, R.string.err_edit_needs_leader); return; }
         applyEdit(box, t, edited.title, edited.phase, edited.estHours, edited.priority, edited.dueDate, edited.detail);
         // 난이도 — null 이면 건드리지 않는다. 팀장이 적으면 바로 확정, 팀원이 바꾸면 다시 승인을 기다린다 (v1.8)
         Integer d = cleanDifficulty(edited.difficulty);
@@ -489,12 +525,15 @@ public class FirestoreRepo {
             t.difficultyByUid = currentUid;
             if (!leader.isEmpty()) notice(box, "수정요청", leader, difficultyAskBody(t.title, d)).refId = t.taskId;
         }
-        box.taskEdits.remove(t.taskId);   // 팀장이 직접 고쳤으면 기다리던 요청은 뜻이 없다
+        if (currentUid.equals(leader)) box.taskEdits.remove(t.taskId);   // 팀장이 직접 고쳤으면 기다리던 요청은 뜻이 없다
         ok(cb, null);
     }
 
     /** 내가 맡은 업무를 고쳐 달라고 팀장에게 요청한다. 승인 전에는 업무가 그대로다 (v1.6) */
     public void requestTaskEdit(String teamId, TaskEdit edit, RepoCallback<Void> cb) {
+        if (edit == null || !validTaskInput(edit.title, edit.detail, edit.estHours, edit.phase, edit.priority, edit.difficulty)) {
+            fail(cb, R.string.err_invalid_value); return;
+        }
         if (real != null) { real.requestTaskEdit(teamId, edit, currentUid(), cb); return; }
         TeamBox box = teams.get(teamId);
         Task t = box == null ? null : box.tasks.get(edit.taskId);
@@ -682,6 +721,8 @@ public class FirestoreRepo {
     /** 내 업무노트를 읽는다. 아직 없으면 빈 노트를 준다 */
     public void loadMyNote(String teamId, RepoCallback<com.kookmin.happyproject.model.WorkNote> cb) {
         if (real != null) { real.loadMyNote(teamId, currentUid(), cb); return; }
+        TeamBox box = teams.get(teamId);
+        if (box == null || !box.members.containsKey(currentUid())) { fail(cb, R.string.err_project_missing); return; }
         com.kookmin.happyproject.model.WorkNote n = fakeNotes.get(teamId + "/" + currentUid);
         ok(cb, (n == null ? new com.kookmin.happyproject.model.WorkNote() : n).normalized());
     }
@@ -689,6 +730,9 @@ public class FirestoreRepo {
     /** 내 업무노트를 통째로 저장한다 */
     public void saveMyNote(String teamId, com.kookmin.happyproject.model.WorkNote note, RepoCallback<Void> cb) {
         if (real != null) { real.saveMyNote(teamId, currentUid(), note, cb); return; }
+        TeamBox box = teams.get(teamId);
+        if (box == null || !box.members.containsKey(currentUid())) { fail(cb, R.string.err_project_missing); return; }
+        note.normalized();
         note.updatedAt = Timestamp.now();
         fakeNotes.put(teamId + "/" + currentUid, note);
         ok(cb, null);
@@ -830,6 +874,7 @@ public class FirestoreRepo {
         if (real != null) { real.resetLeaderVotes(teamId, cb); return; }
         TeamBox box = teams.get(teamId);
         if (box == null) { fail(cb, R.string.err_project_missing); return; }
+        if (!currentUid().equals(box.team.leaderUid)) { fail(cb, R.string.err_leader_only); return; }
         box.leaderVotes.clear();
         ok(cb, null);
     }
@@ -907,12 +952,11 @@ public class FirestoreRepo {
 
     /**
      * 옛 이름으로 시작하는 소식 글을 새 이름으로 바꾼 글. 바꿀 게 없으면 null.
-     * 소식 글은 모두 "〈이름〉님이 …" 꼴이다. 내가 일으킨 소식만 바꾸되, "팀장확정"은 확정한 사람이
-     * 보낸 사람으로 남으므로 글의 이름만 보고 바꾼다 (같은 이름의 팀원이 있으면 그 사람 소식도 바뀔 수 있다)
+     * 본인이 일으킨 소식만 고친다. 타인이 쓴 팀장확정까지 바꾸면 작성자 권한을 넘고 동명이인의 기록도 바뀐다.
      */
     static String renamedBody(String body, String type, boolean mine, String oldName, String newName) {
         if (body == null || oldName == null || oldName.isEmpty() || oldName.equals(newName)) return null;
-        if (!mine && !"팀장확정".equals(type)) return null;
+        if (!mine) return null;
         String prefix = oldName + "님이 ";
         return body.startsWith(prefix) ? newName + body.substring(oldName.length()) : null;
     }
@@ -922,6 +966,11 @@ public class FirestoreRepo {
         TeamBox box = teams.get(teamId);
         Member m = box == null ? null : box.members.get(uid);
         if (m == null) { fail(cb, R.string.err_member_missing); return; }
+        String current = currentUid();
+        if (box.team.deleting || !box.members.containsKey(current) || (!current.equals(box.team.leaderUid)
+                && !(box.team.leaderUid.isEmpty() && current.equals(uid)))) {
+            fail(cb, R.string.err_edit_needs_leader); return;
+        }
         box.team.leaderUid = uid;
         for (Member each : box.members.values()) each.role = each.uid.equals(uid) ? "팀장" : "팀원";
         notice(box, "팀장확정", "", m.name + "님이 팀장이 되었어요");
@@ -1086,7 +1135,12 @@ public class FirestoreRepo {
     public void loadDelayRequests(String teamId, RepoCallback<List<DelayRequest>> cb) {
         if (real != null) { real.loadDelayRequests(teamId, cb); return; }
         TeamBox box = teams.get(teamId);
-        ok(cb, box == null ? new ArrayList<>() : new ArrayList<>(box.delays.values()));
+        List<DelayRequest> out = new ArrayList<>();
+        if (box != null && box.members.containsKey(currentUid())) for (DelayRequest req : box.delays.values()) {
+            if (!"팀장에게만".equals(req.scope) || currentUid().equals(req.requesterUid)
+                    || currentUid().equals(box.team.leaderUid)) out.add(req);
+        }
+        ok(cb, out);
     }
 
     public void sendDelayRequest(String teamId, DelayRequest req, RepoCallback<Void> cb) {
@@ -1094,6 +1148,7 @@ public class FirestoreRepo {
         TeamBox box = teams.get(teamId);
         Task t = task(teamId, req.taskId);
         if (box == null || t == null) { fail(cb, R.string.err_task_missing); return; }
+        if (!currentUid().equals(t.assigneeUid)) { fail(cb, R.string.err_not_my_task); return; }
         // 팀장이 없는데 "팀장에게만"으로 보내면 받는 사람이 비어 팀 전체에 알려진다. 화면이 먼저 묻고(기한조정 F-11), 여기서도 막는다
         if ("팀장에게만".equals(req.scope) && box.team.leaderUid.isEmpty()) { fail(cb, R.string.err_no_leader); return; }
         // 팀장이 "팀장에게만"으로 보내면 받는 사람이 자기 자신뿐이다. 화면이 칩을 숨기고(기한조정 E-8) 여기서도 막는다
@@ -1103,12 +1158,15 @@ public class FirestoreRepo {
         req.oldDue = t.dueDate;
         req.reason = req.reason == null ? "" : req.reason;
         req.scope = req.scope == null ? "팀 전체" : req.scope;
+        req.audience = "팀장에게만".equals(req.scope) ? "leader" : "team";
         req.acks = new ArrayList<>();
         req.createdAt = Timestamp.now();
         box.delays.put(req.reqId, req);
         t.dueDate = req.newDue;
         String target = "팀장에게만".equals(req.scope) ? box.team.leaderUid : "";
-        notice(box, "지연요청", target, nameOf(box, currentUid) + "님이 " + t.title + " 기한 조정을 요청했어요").refId = req.reqId;
+        Notice sent = notice(box, "지연요청", target, nameOf(box, currentUid) + "님이 " + t.title + " 기한 조정을 요청했어요");
+        sent.refId = req.reqId;
+        req.noticeId = sent.noticeId;
         ok(cb, null);
     }
 
@@ -1116,7 +1174,9 @@ public class FirestoreRepo {
         if (real != null) { real.ackDelayRequest(teamId, reqId, currentUid(), cb); return; }
         TeamBox box = teams.get(teamId);
         DelayRequest r = box == null ? null : box.delays.get(reqId);
-        if (r == null) { fail(cb, R.string.err_request_missing); return; }
+        if (r == null || !box.members.containsKey(currentUid())) { fail(cb, R.string.err_request_missing); return; }
+        if ("팀장에게만".equals(r.scope) && !currentUid().equals(r.requesterUid)
+                && !currentUid().equals(box.team.leaderUid)) { fail(cb, R.string.err_request_missing); return; }
         if (!r.acks.contains(currentUid)) r.acks.add(currentUid);
         ok(cb, null);
         changed("notices:" + teamId);
@@ -1255,9 +1315,11 @@ public class FirestoreRepo {
         if (real != null) { real.loadNotices(teamId, currentUid(), cb); return; }
         TeamBox box = teams.get(teamId);
         List<Notice> out = new ArrayList<>();
-        if (box != null) {
+        if (box != null && box.members.containsKey(currentUid())) {
             for (Notice n : box.notices.values()) {
-                if (n.targetUid.isEmpty() || n.targetUid.equals(currentUid)) out.add(n);
+                if ("지연요청".equals(n.type) && !n.targetUid.isEmpty()) {
+                    if (currentUid().equals(n.senderUid) || currentUid().equals(box.team.leaderUid)) out.add(n);
+                } else if (n.targetUid.isEmpty() || n.targetUid.equals(currentUid)) out.add(n);
             }
         }
         ok(cb, out);
@@ -1279,9 +1341,11 @@ public class FirestoreRepo {
         if (me != null) {
             for (String id : me.teamIds) {
                 TeamBox box = teams.get(id);
-                if (box == null) continue;
+                if (box == null || !box.members.containsKey(currentUid())) continue;
                 for (Notice n : box.notices.values()) {
-                    if (n.targetUid.isEmpty() || n.targetUid.equals(currentUid)) out.add(n);
+                    if ("지연요청".equals(n.type) && !n.targetUid.isEmpty()) {
+                        if (currentUid().equals(n.senderUid) || currentUid().equals(box.team.leaderUid)) out.add(n);
+                    } else if (n.targetUid.isEmpty() || n.targetUid.equals(currentUid)) out.add(n);
                 }
             }
         }
@@ -1295,7 +1359,7 @@ public class FirestoreRepo {
         if (box == null) { fail(cb, R.string.err_project_missing); return; }
         Notice saved = notice(box, notice.type, notice.targetUid == null ? "" : notice.targetUid, notice.body);
         if (notice.refId != null) saved.refId = notice.refId;
-        if (notice.senderUid != null && !notice.senderUid.isEmpty()) saved.senderUid = notice.senderUid;
+        saved.senderUid = currentUid();
         ok(cb, null);
     }
 
@@ -1303,7 +1367,9 @@ public class FirestoreRepo {
         if (real != null) { real.markNoticeRead(teamId, noticeId, currentUid(), cb); return; }
         TeamBox box = teams.get(teamId);
         Notice n = box == null ? null : box.notices.get(noticeId);
-        if (n == null) { fail(cb, R.string.err_notice_missing); return; }
+        if (n == null || !box.members.containsKey(currentUid())) { fail(cb, R.string.err_notice_missing); return; }
+        if ("지연요청".equals(n.type) && !n.targetUid.isEmpty() && !currentUid().equals(n.senderUid)
+                && !currentUid().equals(box.team.leaderUid)) { fail(cb, R.string.err_notice_missing); return; }
         if (!n.readBy.contains(currentUid)) n.readBy.add(currentUid);
         ok(cb, null);
     }
@@ -1423,6 +1489,7 @@ public class FirestoreRepo {
         n.readBy = new ArrayList<>();
         n.body = body;
         n.createdAt = at;
+        n.audience = "지연요청".equals(type) && targetUid != null && !targetUid.isEmpty() ? "leader" : "team";
         box.notices.put(n.noticeId, n);
         changed("notices:" + box.team.teamId);
         return n;

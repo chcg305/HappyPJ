@@ -29,3 +29,6 @@ app/src/debug/res/values/supabase_config.xml
 
 # AI 도구 작업 기록 (소스가 아님)
 .omc/
+
+# 운영 설정을 제외한 Emulator 검증 사본과 로컬 빌드 캐시
+.verification/

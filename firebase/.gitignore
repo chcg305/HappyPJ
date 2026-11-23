@@ -1,3 +1,5 @@
-# Emulator 가 만드는 기록
-*.log
 node_modules/
+.npm-cache/
+.local-tools/
+*-debug.log
+.local-*.log

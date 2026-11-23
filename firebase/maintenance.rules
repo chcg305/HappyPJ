@@ -1,0 +1,8 @@
+// 유지보수 규칙. 운영 자료를 옮기는 동안(migrations/README.md)에만 콘솔에 붙여 넣는다.
+// 모든 앱의 읽기 · 쓰기를 막아서, 옮기는 사이 옛 앱이 문서를 다시 쓰지 못하게 한다. 관리자 도구는 규칙과 상관없이 동작한다.
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /{document=**} { allow read, write: if false; }
+  }
+}

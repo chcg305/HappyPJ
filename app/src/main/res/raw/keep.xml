@@ -1,4 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<!-- 리소스 줄이기가 지우지 않게 한다. Dropbox 키는 getIdentifier 로 이름을 찾아 읽어서 코드에 직접 보이는 참조가 없다 -->
-<resources xmlns:tools="http://schemas.android.com/tools"
-    tools:keep="@string/dropbox_*,@string/supabase_*" />

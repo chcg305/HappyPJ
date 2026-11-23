@@ -8,6 +8,28 @@ def keystoreFile = file("${System.getProperty('user.home')}/.happypj/keystore.pr
 def keystoreProps = new Properties()
 if (keystoreFile.exists()) keystoreFile.withInputStream { keystoreProps.load(it) }
 
+// 출시(release) 빌드 안전장치 (11/23 출시 준비). 아래 셋 중 하나라도 걸리면 빌드를 멈춘다 — 조용히 잘못된 APK 가 나오는 것보다 낫다.
+//  ① 서명 키가 없다: 서명 안 된 APK 는 스토어에 올릴 수 없고, 나중에 다른 키로 올리면 업데이트가 끊긴다
+//  ② Dropbox · Supabase 키 파일이 출시 리소스 자리에 있다: APK 를 풀면 누구나 읽는다. 키 파일은 디버그 전용 자리(src/debug/res/values)에만 둔다
+//  ③ 문의 메일이 자리표시 그대로다: 약관 · 처리방침 · 문의하기에 가짜 주소가 나간다
+gradle.taskGraph.whenReady { graph ->
+    def isRelease = graph.allTasks.any { it.project == project && it.name.toLowerCase().contains('release') }
+    if (!isRelease) return
+    // -PallowUnsignedRelease : 서명 없이 내용물만 확인하려는 점검용 빌드(설치 · 업로드할 수 없다). 이때는 ① · ③ 을 넘어가고 ② 는 그대로 막는다
+    def inspectOnly = project.hasProperty('allowUnsignedRelease')
+    if (!keystoreFile.exists() && !inspectOnly) {
+        throw new GradleException("출시 빌드를 멈췄어요: 서명 키 설정(~/.happypj/keystore.properties)이 없어요. docs/03_참고/출시_절차.md 를 보세요.")
+    }
+    def leaked = ['src/main/res/values/dropbox_config.xml', 'src/main/res/values/supabase_config.xml'].findAll { file(it).exists() }
+    if (!leaked.isEmpty()) {
+        throw new GradleException("출시 빌드를 멈췄어요: 키 파일이 출시 리소스에 있어요 → ${leaked}. app/src/debug/res/values/ 로 옮기세요.")
+    }
+    def legal = file('src/main/res/values/strings_legal.xml')
+    if (!inspectOnly && legal.exists() && legal.getText('UTF-8').contains('example.invalid')) {
+        throw new GradleException("출시 빌드를 멈췄어요: 문의 메일이 아직 자리표시예요. app/src/main/res/values/strings_legal.xml 의 legal_contact_email 을 실제 주소로 바꾸세요.")
+    }
+}
+
 android {
     namespace 'com.kookmin.happyproject'
     compileSdk 36

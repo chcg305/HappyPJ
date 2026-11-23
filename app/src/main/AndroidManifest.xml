@@ -1,10 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
-    <!-- HappyApplication — 첫 화면보다 먼저 화면 모드(밝게 · 어둡게 · 시스템 따름)를 건다 (11/16) -->
+    <!-- HappyApplication — 첫 화면보다 먼저 화면 모드(밝게 · 어둡게 · 시스템 따름)를 건다 (11/16)
+         allowBackup=false — 로그인 정보 · 프로필 사진 · 대화 초안이 구글 계정 백업이나 기기 옮기기로 빠져나가지 않게 한다 (11/23) -->
     <application
         android:name=".HappyApplication"
-        android:allowBackup="true"
+        android:allowBackup="false"
         android:icon="@mipmap/ic_launcher"
         android:roundIcon="@mipmap/ic_launcher_round"
         android:label="@string/app_name"

@@ -30,7 +30,7 @@ import java.util.regex.Pattern;
  * 팀 계정의 "App folder" 앱 하나로 올린다. 그래서 키를 APK 에서 꺼내면 /Apps/<앱 이름> 안의 파일은
  * 누구나 보고 지울 수 있다. 수업 데모용이다 — 비밀 파일은 올리지 않는다 (11/11 사용자 결정).
  *
- * 키는 깃에 올리지 않는 res/values/dropbox_config.xml 에 둔다 (dropbox_app_key · dropbox_app_secret ·
+ * 키는 깃에 올리지 않는 디버그 전용 자리 app/src/debug/res/values/dropbox_config.xml 에 둔다(출시 APK 에는 들어가지 않는다) (dropbox_app_key · dropbox_app_secret ·
  * dropbox_refresh_token). 파일이 없어도 빌드되도록 getIdentifier 로 찾고, 없으면 [내 파일 올리기] 를 숨긴다.
  * 만드는 법은 docs/03_참고/드롭박스_설정.md
  */

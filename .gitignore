@@ -23,6 +23,9 @@ google-services.json
 # Dropbox · (예전) Supabase 키 — 깃에 올리지 않고 팀에 파일로 따로 준다 (google-services.json 과 같은 방식)
 app/src/main/res/values/dropbox_config.xml
 app/src/main/res/values/supabase_config.xml
+# 11/23부터 키 파일은 디버그 전용 자리에 둔다(출시 APK 에 들어가지 않게). 옛 자리도 실수로 올라가지 않게 그대로 막아 둔다
+app/src/debug/res/values/dropbox_config.xml
+app/src/debug/res/values/supabase_config.xml
 
 # AI 도구 작업 기록 (소스가 아님)
 .omc/

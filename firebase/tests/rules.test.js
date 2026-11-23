@@ -938,10 +938,31 @@ async function makeRoom(uid,id) {
     await seed(admin => admin.doc('deletedTeams/a1').set({}));
     await denyResidualReads();
     assert.strictEqual((await d.doc('teams/a1').get(server)).exists, false);
-    // 오래된 부모가 관리자 쓰기로 되살아나도 삭제 표식이 우선한다.
-    await seed(admin => admin.doc('teams/a1').set(team('a1','alice')));
+    // 삭제 표식이 있는 ID 는 앱(규칙)으로는 다시 만들 수 없다. 팀 문서가 없으니 남은 자료도 계속 읽히지 않는다.
+    await assertFails(db('bob').doc('teams/a1').set(team('a1','bob')));
+    await assertFails(db('alice').doc('teams/a1').set(team('a1','alice')));
     await denyResidualReads();
-    await assertFails(d.doc('teams/a1').get(server));
+    // 알고 두는 한계(11/24, 무료 한도에 맞춘 결정): 읽기마다 삭제 표식을 조회하지 않는다. 관리자가 규칙을 건너뛰어
+    // 표식이 있는 팀 문서를 직접 되살리면 남은 자료가 예전 멤버에게 다시 읽힌다. 관리자 도구의 되돌리기는
+    // 표식과 충돌하면 멈추므로(admin.test.js) 그 길은 도구에서 막는다.
+  });
+
+  await t('지워진 프로젝트에 남은 문서는 남은 멤버 문서로도 지우지 못한다 (탈퇴 뒤 남은 로그인 포함)', async () => {
+    await reset();
+    await createTeam('alice','a1');
+    await join('bob','a1','CODEA1');
+    await seed(async d => {
+      await d.doc('teams/a1/messages/mine').set(messageData('mine','bob'));
+      await d.doc('teams/a1').delete();
+      await d.doc('users/bob').update({teamIds: []});
+    });
+    // 팀 문서가 없으면 남은 멤버 문서만으로는 삭제도 안 된다(읽기는 위 시험).
+    await assertFails(db('bob').doc('teams/a1/slots/s1').delete());
+    await assertFails(db('bob').doc('teams/a1/messages/mine').delete());
+    // 탈퇴까지 마친 뒤에도 같다. 팀 안에서는 탈퇴 표식을 다시 조회하지 않지만 팀 문서 확인이 막는다.
+    await seed(async d => { await d.doc('accountDeletions/bob').set({}); await d.doc('users/bob').delete(); });
+    await assertFails(db('bob').doc('teams/a1/slots/s1').delete());
+    await assertFails(db('bob').doc('teams/a1/messages/mine').delete());
   });
 
   await t('팀장도 멤버만 지울 수 없고 삭제 중 타인의 소속을 함께 정리한다', async () => {

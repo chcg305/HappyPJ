@@ -231,7 +231,21 @@ function findOrphans(dump) {
     if (parts.length === 4 && (parts[2] === 'notes' || parts[2] === 'noteOwners') && !exists.has(`${team}/members/${parts[3]}`))
       leftNotes.push(d.path);
   }
-  return { leftNotes, deletedTeamDocs };
+  // 팀 문서 없이 하위 문서만 남은 프로젝트 ID 가운데 삭제 표식이 없는 것(표식 도입 전에 지워진 프로젝트).
+  // 그대로 두면 누군가 같은 ID 로 프로젝트를 다시 만들었을 때 남은 멤버 문서와 자료가 되살아난다.
+  const deadIds = [...new Set(deletedTeamDocs.map(p => p.split('/')[1]))];
+  const unmarkedDeadTeams = deadIds.filter(id => !exists.has(`deletedTeams/${id}`));
+  return { leftNotes, deletedTeamDocs, unmarkedDeadTeams };
+}
+// 찌꺼기를 지우고, 그 프로젝트 ID 에 빈 삭제 표식을 채운다(새로 지우는 프로젝트와 같은 상태로 맞춘다).
+async function cleanOrphans(db, orphans) {
+  await deletePaths(db, [...orphans.leftNotes, ...orphans.deletedTeamDocs]);
+  for (let i = 0; i < orphans.unmarkedDeadTeams.length; i += 400) {
+    const batch = db.batch();
+    for (const id of orphans.unmarkedDeadTeams.slice(i, i + 400)) batch.set(db.doc(`deletedTeams/${id}`), {});
+    await batch.commit();
+  }
+  return orphans.leftNotes.length + orphans.deletedTeamDocs.length;
 }
 function check(dump) {
   const problems = [];
@@ -265,7 +279,11 @@ function check(dump) {
       for (const t of Array.isArray(d.data.teamIds) ? d.data.teamIds : [])
         if (!byPath.has(`teams/${t}/members/${parts[1]}`)) problems.push(`소속 목록에만 있음: ${d.path} → ${t}`);
   }
-  return { problems, orphans: findOrphans(dump) };
+  const orphans = findOrphans(dump);
+  // 규칙은 읽기마다 삭제 표식을 보지 않는다. 팀 문서 없는 프로젝트 아래에 문서가 남아 있으면 규칙을 게시하기 전에 반드시 지운다.
+  if (orphans.deletedTeamDocs.length)
+    problems.push(`지워진 프로젝트 아래 남은 문서 ${orphans.deletedTeamDocs.length}건 (orphans --delete 로 정리해야 규칙을 게시할 수 있다): 예 ${orphans.deletedTeamDocs[0]}`);
+  return { problems, orphans };
 }
 
 async function deletePaths(db, paths) {
@@ -406,13 +424,14 @@ async function main(args) {
     console.log(`나간 사람의 노트 ${orphans.leftNotes.length}건 · 지워진 프로젝트의 찌꺼기 ${orphans.deletedTeamDocs.length}건 (orphans 명령으로 정리)`);
     if (problems.length) process.exitCode = 2;
   } else if (cmd === 'orphans') {
-    const { leftNotes, deletedTeamDocs } = findOrphans(await backup(ctx));
+    const orphans = findOrphans(await backup(ctx));
+    const { leftNotes, deletedTeamDocs, unmarkedDeadTeams } = orphans;
     console.log(`나간 사람의 노트 ${leftNotes.length}건\n  ${leftNotes.slice(0, 30).join('\n  ')}`);
-    console.log(`지워진 프로젝트의 찌꺼기 ${deletedTeamDocs.length}건\n  ${deletedTeamDocs.slice(0, 30).join('\n  ')}`);
+    console.log(`지워진 프로젝트의 찌꺼기 ${deletedTeamDocs.length}건 (규칙 게시 전 필수 정리)\n  ${deletedTeamDocs.slice(0, 30).join('\n  ')}`);
+    console.log(`삭제 표식이 없는 지워진 프로젝트 ID ${unmarkedDeadTeams.length}개`);
     if (args.includes('--delete')) {
       requireProject(ctx, args);
-      await deletePaths(ctx.db, [...leftNotes, ...deletedTeamDocs]);
-      console.log(`삭제 ${leftNotes.length + deletedTeamDocs.length}건 완료.`);
+      console.log(`삭제 ${await cleanOrphans(ctx.db, orphans)}건 · 표식 ${unmarkedDeadTeams.length}개 채움 완료.`);
     }
   } else if (cmd === 'restore') {
     if (!args[1]) throw new Error(USAGE);
@@ -421,5 +440,5 @@ async function main(args) {
   }
 }
 
-module.exports = { encode, decode, readAll, backup, buildPlan, summarize, apply, check, findOrphans, deletePaths, restore };
+module.exports = { encode, decode, readAll, backup, buildPlan, summarize, apply, check, findOrphans, cleanOrphans, deletePaths, restore };
 if (require.main === module) main(process.argv.slice(2)).catch(e => { console.error(e.message); process.exit(1); });

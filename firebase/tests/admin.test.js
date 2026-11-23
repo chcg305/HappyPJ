@@ -172,9 +172,12 @@ function backupOf(...entries) {
     const again = await tool.backup(ctx);
     assert.strictEqual(tool.buildPlan(again).writes.length, 0);
     const { problems, orphans } = tool.check(again);
-    assert.deepStrictEqual(problems, []);
+    // 이행은 끝났지만 팀 문서 없는 프로젝트의 찌꺼기가 남아 있으면 검사는 통과하지 않는다(규칙 게시 전 필수 정리).
+    assert.strictEqual(problems.length, 1, problems.join('|'));
+    assert.ok(problems[0].includes('지워진 프로젝트 아래 남은 문서 1건') && problems[0].includes('teams/gone/messages/m1'));
     assert.deepStrictEqual(orphans.leftNotes.sort(), ['teams/t1/noteOwners/carol', 'teams/t1/notes/carol']);
     assert.deepStrictEqual(orphans.deletedTeamDocs, ['teams/gone/messages/m1']);
+    assert.deepStrictEqual(orphans.unmarkedDeadTeams, ['gone']);
   });
 
   await test('검사는 인원 · 역할 · 소속이 어긋나면 알려 준다', async () => {
@@ -185,12 +188,18 @@ function backupOf(...entries) {
   });
 
   await test('찌꺼기 정리는 나간 사람의 노트와 지워진 팀의 문서만 지운다', async () => {
-    const { leftNotes, deletedTeamDocs } = tool.findOrphans(await tool.backup(ctx));
-    await tool.deletePaths(db, [...leftNotes, ...deletedTeamDocs]);
+    const removed = await tool.cleanOrphans(db, tool.findOrphans(await tool.backup(ctx)));
+    assert.strictEqual(removed, 3);
     assert.strictEqual((await db.doc('teams/t1/notes/carol').get()).exists, false);
     assert.strictEqual((await db.doc('teams/gone/messages/m1').get()).exists, false);
     assert.strictEqual((await get('teams/t1/notes/bob')).memo, '밥의 노트');
     assert.strictEqual((await db.doc('teams/t1/noteOwners/bob').get()).exists, true);
+    // 지워진 프로젝트 ID 에는 빈 삭제 표식이 채워져 같은 ID 로 다시 만들 수 없고, 검사도 통과한다.
+    const marker = await db.doc('deletedTeams/gone').get();
+    assert.ok(marker.exists && Object.keys(marker.data()).length === 0);
+    const after = tool.check(await tool.backup(ctx));
+    assert.deepStrictEqual(after.problems, []);
+    assert.deepStrictEqual(after.orphans.unmarkedDeadTeams, []);
   });
 
   await test('사람이 12명을 넘는 팀은 계획 단계에서 멈춘다', async () => {

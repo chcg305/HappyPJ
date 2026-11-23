@@ -5,18 +5,27 @@
 // - 프로필 사진은 본인 또는 같은 프로젝트 소속 사용자에게만 get을 허용한다.
 // - 이행 전 옛 scope/targetUid도 get에서 보호한다. 목록은 audience를 채운 뒤 새 앱의 제한 쿼리를 사용한다.
 // - 노트 배열 내부의 모든 원소를 순회할 수 없어 배열 개수 · 문서 외곽만 검증한다. 본인 외에는 본문을 읽지 못한다.
+// - 읽기마다 탈퇴 표식 · 삭제된 프로젝트 표식을 조회하지 않는다(무료 한도, 11/24). 탈퇴 표식은 팀 밖 입구에서만,
+//   삭제 표식은 프로젝트를 만들 때만 본다. 관리자가 규칙을 건너뛰어 표식이 있는 팀 문서를 되살리면 남은 자료가
+//   예전 멤버에게 다시 읽힌다. 관리자 도구의 되돌리기는 표식과 충돌하면 멈춘다.
 // 접근 수는 허용 경로의 서로 다른 문서/전후 상태 상한. 같은 경로는 캐시될 수 있으며 거절 경로도 과금될 수 있다.
+// 아래 경로별 "읽기 n회"는 멤버 문서 조회 기준이다. 팀 안의 읽기에는 팀 문서 존재 확인 1회가,
+// 팀 안의 쓰기에는 삭제 표시 확인(팀 문서 1회)이 더해진다.
 // Limits.java: 참여 5 · 인원 12 · 프로젝트 이름 30 · 제목 100 · 내용 500 · 대화 1000.
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
     function deletionPath(u) { return /databases/$(database)/documents/accountDeletions/$(u); }
     function deletedTeamPath(t) { return /databases/$(database)/documents/deletedTeams/$(t); }
-    function signedIn() { return request.auth != null && !exists(deletionPath(request.auth.uid)); }
-    // 계정 삭제와 같은 묶음에 다른 쓰기를 섞거나 삭제 중인 프로젝트에 새 자료를 남기지 않는다.
+    function authed() { return request.auth != null; }
+    // 탈퇴 표식 조회는 팀 밖 입구(가입 · 사진 · 초대 조회 · 프로젝트 만들기)에서만 한다. 무료 한도에서는 요청마다 붙는 조회가
+    // 그대로 읽기 사용량이라, 팀 안의 요청에는 붙이지 않는다. 그래도 탈퇴한 계정이 팀 자료에 닿지 못하는 이유:
+    // 팀 안의 모든 읽기 · 쓰기는 멤버 문서와 살아 있는 팀 문서를 요구하고, 탈퇴는 소속이 빈 뒤에만 끝나며,
+    // 탈퇴한 UID 는 users 를 다시 만들 수 없어(아래 users create) 새로 멤버가 될 길이 없다.
+    function signedIn() { return authed() && !exists(deletionPath(request.auth.uid)); }
+    // 삭제 중인 프로젝트에 새 자료를 남기지 않는다. 탈퇴 묶음에 팀 쓰기를 섞는 것은 위 이유로 성립하지 않아 따로 검사하지 않는다.
     function activeTeam(t) {
-      return !existsAfter(deletionPath(request.auth.uid))
-        && existsAfter(teamPath(t)) && !getAfter(teamPath(t)).data.get('deleting', false);
+      return existsAfter(teamPath(t)) && !getAfter(teamPath(t)).data.get('deleting', false);
     }
     function me() { return request.auth.uid; }
     function teamPath(t) { return /databases/$(database)/documents/teams/$(t); }
@@ -25,9 +34,13 @@ service cloud.firestore {
     function codePath(c) { return /databases/$(database)/documents/inviteCodes/$(c); }
     function roomPath(t, r) { return /databases/$(database)/documents/teams/$(t)/rooms/$(r); }
     function taskPath(t, id) { return /databases/$(database)/documents/teams/$(t)/tasks/$(id); }
-    function member(t) { return signedIn() && exists(memberPath(t, me())); }
-    // 부모 삭제는 하위를 지우지 않는다. 표식 도입 전의 빈 부모도 읽기 권한을 주지 않는다.
-    function liveTeam(t) { return exists(teamPath(t)) && !exists(deletedTeamPath(t)); }
+    function member(t) { return authed() && exists(memberPath(t, me())); }
+    // 부모 삭제는 하위를 지우지 않는다. 팀 문서가 없으면(지워졌거나 표식 도입 전의 빈 부모) 읽기 권한을 주지 않는다.
+    // 삭제 표식은 여기서 다시 보지 않는다: 표식은 팀 문서를 지우는 묶음에서만 생기고(deletedTeams create),
+    // 표식이 있는 ID 로는 팀을 다시 만들 수 없어(teams create) "팀 문서도 있고 표식도 있는" 상태가 규칙으로는 생기지 않는다.
+    function liveTeam(t) { return exists(teamPath(t)); }
+    // 읽기와, 팀원이 하는 삭제에 쓴다. 팀 문서가 사라진 프로젝트에 남은 문서는 읽지도 지우지도 못한다
+    // (탈퇴한 계정에 남은 로그인으로 지워진 프로젝트의 찌꺼기를 건드리는 길을 막는다).
     function readingMember(t) { return member(t) && liveTeam(t); }
     function leader(t) { return member(t) && get(teamPath(t)).data.get('leaderUid', '') == me(); }
     // 역할은 팀장 전이의 getAfter 검증으로만 바뀐다. 소식 목록에 팀 문서 읽기를 더하지 않기 위한 권한 사본이다.
@@ -188,8 +201,8 @@ service cloud.firestore {
     // 이 경로는 요청당 문서 접근 목록 1회, get 0~1회, 생성 2회, 변경 1~5회, 삭제 2회.
     match /teams/{t} {
       // 없는 문서의 get만 허용한다. 권한 거절을 성공으로 취급하지 않고 삭제 재시도와 서버 부재 확인을 가능하게 한다.
-      allow get: if signedIn() && (resource == null || (!exists(deletedTeamPath(t)) && member(t)));
-      allow list: if member(t) && !exists(deletedTeamPath(t));
+      allow get: if authed() && (resource == null || member(t));
+      allow list: if member(t);
       allow create: if signedIn() && !exists(deletedTeamPath(t)) && validTeam(request.resource.data, t)
         && request.resource.data.leaderUid == me() && request.resource.data.memberCount == 1 && !request.resource.data.get('deleting', false)
         && getAfter(memberPath(t, me())).data.role == '팀장'
@@ -215,7 +228,7 @@ service cloud.firestore {
       }
       // 이 경로는 요청당 문서 접근 본인 get 0회/목록 1회, 생성 5회, 수정 1~3회, 삭제 2~4회.
       match /members/{u} {
-        allow get: if signedIn() && ((u == me() && resource == null)
+        allow get: if authed() && ((u == me() && resource == null)
           || (liveTeam(t) && (u == me() || member(t))));
         allow list: if readingMember(t);
         allow create: if activeTeam(t) && signedIn() && u == me() && validMember(request.resource.data, u)
@@ -298,7 +311,7 @@ service cloud.firestore {
         allow update: if activeTeam(t) && member(t) && validSlot(request.resource.data, id)
           && (changedOnly(['phase','order','title']) || (changedOnly(['linkUrl','assigneeUid','filledAt'])
             && request.resource.data.assigneeUid in ['', me()]));
-        allow delete: if member(t) && (resource.data.get('taskId', '') in ['', null] || leader(t));
+        allow delete: if readingMember(t) && (resource.data.get('taskId', '') in ['', null] || leader(t));
       }
       // 이 경로는 요청당 문서 접근 읽기/작성 1회, 삭제 1~2회.
       match /files/{id} {
@@ -308,7 +321,7 @@ service cloud.firestore {
           && text(request.resource.data.name, 100) && text(request.resource.data.type, 100)
           && text(request.resource.data.url, 4096) && request.resource.data.source in ['카톡','드라이브','직접','링크']
           && (resource == null || resource.data.uploaderUid == me());
-        allow delete: if member(t) && (resource.data.uploaderUid == me() || leader(t));
+        allow delete: if readingMember(t) && (resource.data.uploaderUid == me() || leader(t));
       }
       function validCondition(d, id) {
         let c = d.get('counts', {});
@@ -347,7 +360,7 @@ service cloud.firestore {
             && (resource == null || resource.data.requesterUid == me()))
           || (resource != null && leader(t) && changedOnly(['phase'])));
         // 존재하지 않는 요청 삭제는 updateTask의 정리 쓰기다. 남의 실제 요청 회수와 구별한다.
-        allow delete: if member(t) && (resource == null || resource.data.requesterUid == me() || leader(t));
+        allow delete: if readingMember(t) && (resource == null || resource.data.requesterUid == me() || leader(t));
       }
       // 이 경로는 요청당 문서 접근 읽기 1회, 생성/삭제 2회. 처리 기록은 만든 뒤 덮어쓰지 않는다.
       match /taskEditLogs/{id} {
@@ -366,7 +379,7 @@ service cloud.firestore {
         allow read: if readingMember(t);
         allow create, update: if activeTeam(t) && member(t) && u == me() && request.resource.data.keys().hasOnly(['candidateUid'])
           && text(request.resource.data.candidateUid, 128);
-        allow delete: if member(t) && (u == me() || leader(t));
+        allow delete: if readingMember(t) && (u == me() || leader(t));
       }
       // 이 경로는 요청당 문서 접근 읽기/생성 1회, 변경/삭제 2회.
       match /polls/{p} {
@@ -386,7 +399,7 @@ service cloud.firestore {
           allow create, update: if activeTeam(t) && member(t) && u == me() && request.resource.data.keys().hasOnly(['slotKeys'])
             && list(request.resource.data.slotKeys, 45)
             && request.resource.data.slotKeys.hasOnly(['월-9','월-10','월-11','월-12','월-13','월-14','월-15','월-16','월-17','화-9','화-10','화-11','화-12','화-13','화-14','화-15','화-16','화-17','수-9','수-10','수-11','수-12','수-13','수-14','수-15','수-16','수-17','목-9','목-10','목-11','목-12','목-13','목-14','목-15','목-16','목-17','금-9','금-10','금-11','금-12','금-13','금-14','금-15','금-16','금-17']);
-          allow delete: if member(t) && (u == me() || leader(t));
+          allow delete: if readingMember(t) && (u == me() || leader(t));
         }
       }
       // 이 경로는 요청당 문서 접근 본인 읽기 1회, 저장 2회, 삭제 1~2회. 팀장도 본문 목록은 읽지 못한다.
@@ -400,7 +413,7 @@ service cloud.firestore {
           && request.resource.data.get('items', []) is list && request.resource.data.get('items', []).size() <= 1000
           && date(request.resource.data.get('updatedAt', null))
           && existsAfter(/databases/$(database)/documents/teams/$(t)/noteOwners/$(u));
-        allow delete: if member(t) && (u == me() || deletingTeam(t));
+        allow delete: if readingMember(t) && (u == me() || deletingTeam(t));
       }
       // 이 경로는 요청당 문서 접근 본인 get 1회, 팀장 목록 2회/삭제 1~3회, 저장 2회. 본문 없는 정리용 UID 색인이다.
       match /noteOwners/{u} {
@@ -408,7 +421,7 @@ service cloud.firestore {
         allow list: if liveTeam(t) && leader(t);
         allow create, update: if activeTeam(t) && member(t) && u == me() && request.resource.data.keys().hasOnly(['uid'])
           && request.resource.data.uid == u && existsAfter(/databases/$(database)/documents/teams/$(t)/notes/$(u));
-        allow delete: if member(t) && (u == me() || deletingTeam(t))
+        allow delete: if readingMember(t) && (u == me() || deletingTeam(t))
           && !existsAfter(/databases/$(database)/documents/teams/$(t)/notes/$(u));
       }
       function validMessage(d, id) {
@@ -420,7 +433,7 @@ service cloud.firestore {
         allow read: if readingMember(t);
         allow create: if activeTeam(t) && member(t) && validMessage(request.resource.data, id);
         allow update: if activeTeam(t) && false;
-        allow delete: if member(t) && (leader(t) || resource.data.senderUid == me());
+        allow delete: if readingMember(t) && (leader(t) || resource.data.senderUid == me());
       }
       function noticeAudience(d) {
         return d.get('audience', d.get('type', '') == '지연요청' && d.get('targetUid', '') != '' ? 'leader' : 'team');
@@ -509,7 +522,7 @@ service cloud.firestore {
             && ownAppend(resource.data.get('participantUids', []), request.resource.data.participantUids))
           || (changedOnly(['deletedAt']) && resource.data.creatorUid == me() && request.resource.data.deletedAt is timestamp
             && !(r in getAfter(/databases/$(database)/documents/teams/$(t)/chatMeta/rooms).data.activeRoomIds)));
-        allow delete: if member(t) && (deletingTeam(t) || (resource.data.creatorUid == me() && resource.data.get('deletedAt', null) != null));
+        allow delete: if readingMember(t) && (deletingTeam(t) || (resource.data.creatorUid == me() && resource.data.get('deletedAt', null) != null));
         // 이 경로는 요청당 문서 접근 읽기 1회, 생성 2회, 삭제 2~3회.
         match /messages/{id} {
           allow read: if readingMember(t);
@@ -517,7 +530,7 @@ service cloud.firestore {
             && me() in get(roomPath(t, r)).data.get('participantUids', [])
             && get(roomPath(t, r)).data.get('deletedAt', null) == null;
           allow update: if activeTeam(t) && false;
-          allow delete: if member(t) && (deletingTeam(t) || (get(roomPath(t, r)).data.creatorUid == me()
+          allow delete: if readingMember(t) && (deletingTeam(t) || (get(roomPath(t, r)).data.creatorUid == me()
             && get(roomPath(t, r)).data.get('deletedAt', null) != null));
         }
       }

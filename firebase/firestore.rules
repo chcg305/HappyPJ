@@ -1,25 +1,15 @@
-// Firestore 보안 규칙 (배포 준비안). 콘솔에 붙여넣기 전에 반드시 firebase/ 폴더의 Emulator 시험을 통과시킨다.
-//
-// 목표: ① 팀원이 아닌 사람은 그 팀의 어떤 데이터도 읽거나 쓰지 못한다(팀 격리)
-//       ② 남의 이름으로 글을 쓰지 못한다 ③ 사용 한도(data/Limits.java)를 서버에서도 지킨다
-// 한도 숫자를 바꾸면 data/Limits.java 와 strings_limits.xml 도 함께 고친다. 규칙은 앱 코드를 읽을 수 없다.
-//
-// 이 안이 하지 않는 것(알고 두는 한계):
-// - 같은 팀 안의 세부 권한(팀장만 승인 등)은 앱 화면에서만 지킨다. 팀원은 그 팀의 데이터를 쓸 수 있다.
-// - 팀장은 팀 삭제 때 하위 문서를 모두 읽어야 해서 개인 업무노트도 읽을 수 있다.
-// - 업무 개수(200개)는 규칙으로 셀 수 없어 앱에서만 막는다.
-// - 팀을 지울 때의 하위 문서 정리는 클라이언트가 한다. 중간에 앱이 꺼지면 일부 문서가 남을 수 있다.
-
+// Firestore 보안 규칙 정본. 적용 전 README의 이행 · Emulator 시험을 모두 마친다.
+// 알고 두는 한계:
+// - 업무 200개 제한은 집계 문서가 없어 앱에서만 확인한다. 익명 컨디션의 반복 제출은 식별자를 남기지 않아 제한하지 않는다.
+// - 여러 배치로 지우는 프로젝트 · 단계 정리는 원자적이지 않다. 삭제 중 동시 생성은 남을 수 있어 재시도와 관리자 점검이 필요하다.
+// - 프로필 사진은 UID를 아는 로그인 사용자에게 get만 허용한다. 같은 팀 판별 읽기는 의도적으로 하지 않는다.
+// - 이행 전 옛 scope/targetUid도 get에서 보호한다. 목록은 audience를 채운 뒤 새 앱의 제한 쿼리를 사용한다.
+// - 노트 배열 내부의 모든 원소를 순회할 수 없어 배열 개수 · 문서 외곽만 검증한다. 본인 외에는 본문을 읽지 못한다.
+// 접근 수는 허용 경로의 서로 다른 문서/전후 상태 상한. 같은 경로는 캐시될 수 있으며 거절 경로도 과금될 수 있다.
+// Limits.java: 참여 5 · 인원 12 · 프로젝트 이름 30 · 제목 100 · 내용 500 · 대화 1000.
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
-
-    // ── 한도 (data/Limits.java 와 같은 숫자) ──
-    function maxJoined() { return 5; }
-    function maxMembers() { return 12; }
-    function maxName() { return 30; }
-    function maxChat() { return 1000; }
-
     function signedIn() { return request.auth != null; }
     function me() { return request.auth.uid; }
     function teamPath(t) { return /databases/$(database)/documents/teams/$(t); }
@@ -27,187 +17,450 @@ service cloud.firestore {
     function userPath(u) { return /databases/$(database)/documents/users/$(u); }
     function codePath(c) { return /databases/$(database)/documents/inviteCodes/$(c); }
     function roomPath(t, r) { return /databases/$(database)/documents/teams/$(t)/rooms/$(r); }
-
+    function taskPath(t, id) { return /databases/$(database)/documents/teams/$(t)/tasks/$(id); }
     function member(t) { return signedIn() && exists(memberPath(t, me())); }
-    function leader(t) { return member(t) && get(teamPath(t)).data.leaderUid == me(); }
-    // 팀을 만드는 같은 묶음 안에서는 팀 · 팀원 문서가 아직 없다. 만드는 사람이 곧 팀장이면 템플릿 업무와 칸을 함께 쓸 수 있다.
-    function bootstrap(t) {
-      return signedIn() && !exists(teamPath(t)) && getAfter(teamPath(t)).data.leaderUid == me();
+    function leader(t) { return member(t) && get(teamPath(t)).data.get('leaderUid', '') == me(); }
+    // 역할은 팀장 전이의 getAfter 검증으로만 바뀐다. 소식 목록에 팀 문서 읽기를 더하지 않기 위한 권한 사본이다.
+    function privateReader(t) { return get(memberPath(t, me())).data.get('role', '팀원') == '팀장'; }
+    function deletingTeam(t) { return leader(t) && get(teamPath(t)).data.get('deleting', false); }
+    function bootstrap(t) { return signedIn() && !exists(teamPath(t)) && getAfter(teamPath(t)).data.leaderUid == me(); }
+    function text(v, n) { return v is string && v.size() <= n; }
+    function optionalText(v, n) { return v == null || text(v, n); }
+    function date(v) { return v == null || v is timestamp; }
+    function list(v, n) { return v is list && v.size() <= n && v.toSet().size() == v.size(); }
+    // join은 숫자도 문자열로 바꾸므로 split 결과가 원래 목록과 같은지 비교해 타입까지 검증한다.
+    // 내부 구분자인 제어 문자 U+001F는 입력에서 거절한다. 원소별 함수 호출 없이 200개도 계산 한도 안에 둔다.
+    function stringList(v, n) {
+      return list(v, n) && (v.size() == 0 || v.join('\u001f').split('\u001f') == v);
     }
+    function changedOnly(keys) { return request.resource.data.diff(resource.data).affectedKeys().hasOnly(keys); }
+    function ownAppend(before, after) { return list(after, 1000) && after == before.concat(me() in before ? [] : [me()]); }
+    function difficulty(v) { return v == null || (v is int && v >= 1 && v <= 3); }
 
-    // ── 사용자 ──
-    // 팀장이 프로젝트를 지울 때 다른 팀원의 teamIds 에서 그 프로젝트 하나만 뺀다(removedFrom 에 그 팀 ID 를 적는다).
+    function validUser(d, u) {
+      return d.keys().hasOnly(['uid','name','email','color','createdAt','createdCount','teamIds','removedFrom'])
+        && d.uid == u && text(d.get('name', ''), 100) && text(d.get('email', ''), 320)
+        && optionalText(d.get('color', null), 100) && date(d.get('createdAt', null))
+        && d.get('createdCount', 0) is int && d.get('createdCount', 0) >= 0
+        && optionalText(d.get('removedFrom', null), 128) && list(d.get('teamIds', []), 5);
+    }
+    function ownMembershipChange(u) {
+      let before = resource.data.get('teamIds', []);
+      let after = request.resource.data.get('teamIds', []);
+      let added = after.removeAll(before);
+      let removed = before.removeAll(after);
+      return before == after
+        || (added.size() == 1 && removed.size() == 0 && after == before.concat(added)
+          && !exists(memberPath(added[0], u)) && existsAfter(memberPath(added[0], u)))
+        || (removed.size() == 1 && added.size() == 0 && after == before.removeAll(removed)
+          && (!existsAfter(memberPath(removed[0], u)) || !exists(teamPath(removed[0]))));
+    }
     function removedByLeader(u) {
-      return request.resource.data.diff(resource.data).affectedKeys().hasOnly(['teamIds', 'removedFrom'])
-        && request.resource.data.removedFrom is string
-        && leader(request.resource.data.removedFrom)
-        && exists(memberPath(request.resource.data.removedFrom, u))
-        && !existsAfter(memberPath(request.resource.data.removedFrom, u))
-        && resource.data.teamIds.toSet().difference(request.resource.data.teamIds.toSet())
-             == [request.resource.data.removedFrom].toSet();
+      let t = request.resource.data.get('removedFrom', '');
+      return changedOnly(['teamIds', 'removedFrom']) && text(t, 128) && t != ''
+        && request.resource.data.teamIds == resource.data.get('teamIds', []).removeAll([t])
+        && leader(t) && exists(memberPath(t, u)) && !existsAfter(memberPath(t, u));
     }
-
+    // 이 경로는 요청당 문서 접근 읽기/가입 0회, 본인 소속 변경 0~2회, 팀장 정리 4회.
     match /users/{u} {
       allow read: if signedIn() && u == me();
-      allow create: if signedIn() && u == me() && request.resource.data.uid == u
-        && request.resource.data.get('teamIds', []).size() <= maxJoined();
-      allow update: if signedIn() && (
-        (u == me() && request.resource.data.uid == resource.data.uid
-          && request.resource.data.get('teamIds', []).size() <= maxJoined())
-        || removedByLeader(u));
+      allow create: if signedIn() && u == me() && validUser(request.resource.data, u)
+        && request.resource.data.get('teamIds', []) == [];
+      allow update: if signedIn() && validUser(request.resource.data, u)
+        && ((u == me() && ownMembershipChange(u)) || removedByLeader(u));
       allow delete: if false;
     }
-
-    // 프로필 사진: 누구나(로그인한 사람) 볼 수 있고 본인 것만 바꾼다. 사진 한 장은 작게 줄여 저장한다(앱이 줄인다).
+    // 이 경로는 요청당 문서 접근 0회. 사진 전체 수집을 막되 UID 기반 아바타는 유지한다.
     match /profilePhotos/{u} {
-      allow read: if signedIn();
-      allow create, update: if signedIn() && u == me()
-        && request.resource.data.keys().hasOnly(['photo'])
-        && request.resource.data.photo is string
-        && request.resource.data.photo.size() <= 200000;
+      allow get: if signedIn();
+      allow list: if false;
+      allow create, update: if signedIn() && u == me() && request.resource.data.keys().hasOnly(['photo'])
+        && text(request.resource.data.photo, 200000);
       allow delete: if signedIn() && u == me();
     }
-
-    // ── 초대 코드 ── 코드를 알아야만 한 문서씩 조회할 수 있고, 목록은 볼 수 없다.
+    // 이 경로는 요청당 문서 접근 읽기 0회, 생성 1회, 삭제 2회.
     match /inviteCodes/{code} {
       allow get: if signedIn();
       allow list: if false;
       allow create: if signedIn()
-        && request.resource.data.keys().hasOnly(['teamId', 'name', 'template', 'dueDate', 'phases'])
-        && request.resource.data.teamId is string
+        && request.resource.data.keys().hasOnly(['teamId','name','template','dueDate','phases'])
+        && text(request.resource.data.teamId, 128) && text(request.resource.data.get('name', ''), 30)
+        && optionalText(request.resource.data.get('template', null), 100)
+        && date(request.resource.data.get('dueDate', null)) && stringList(request.resource.data.get('phases', []), 100)
         && getAfter(teamPath(request.resource.data.teamId)).data.leaderUid == me()
         && getAfter(teamPath(request.resource.data.teamId)).data.inviteCode == code;
       allow update: if false;
       allow delete: if signedIn() && leader(resource.data.teamId);
     }
-
-    // ── 프로젝트(팀) ──
-    function countChange(t) {
-      return request.resource.data.diff(resource.data).affectedKeys().hasOnly(['memberCount'])
-        && request.resource.data.memberCount <= maxMembers()
-        && (
-          (request.resource.data.memberCount == resource.data.get('memberCount', 0) + 1
-            && !exists(memberPath(t, me())) && existsAfter(memberPath(t, me())))
-          || (request.resource.data.memberCount == resource.data.get('memberCount', 0) - 1
-            && exists(memberPath(t, me())) && !existsAfter(memberPath(t, me()))));
+    function validTeam(d, t) {
+      return d.keys().hasOnly(['teamId','name','leaderUid','inviteCode','dueDate','template','plan','invitePublished',
+          'memberCount','phases','creditFields','creditFormRevision','deleting'])
+        && d.get('teamId', t) == t && text(d.get('name', ''), 30) && text(d.get('leaderUid', ''), 128)
+        && text(d.get('inviteCode', ''), 128) && date(d.get('dueDate', null))
+        && optionalText(d.get('template', null), 100) && d.get('plan', 'free') in [null, 'free']
+        && d.get('invitePublished', false) is bool && d.get('deleting', false) is bool
+        && d.get('memberCount', 0) is int && d.get('memberCount', 0) >= 0 && d.get('memberCount', 0) <= 12
+        && stringList(d.get('phases', []), 100)
+        && (d.get('creditFields', null) == null || (list(d.creditFields, 4)
+          && d.creditFields.hasOnly(['estHours','priority','dueDate','difficulty'])))
+        && d.get('creditFormRevision', 0) is int && d.get('creditFormRevision', 0) >= 0;
     }
-
+    function canChooseLeader(t, next) {
+      return member(t) && !get(teamPath(t)).data.get('deleting', false) && (get(teamPath(t)).data.get('leaderUid', '') == me()
+        || (get(teamPath(t)).data.get('leaderUid', '') == '' && next == me()));
+    }
+    function leaderTransition(t) {
+      let old = resource.data.get('leaderUid', '');
+      let next = request.resource.data.get('leaderUid', '');
+      return changedOnly(['leaderUid']) && next != '' && canChooseLeader(t, next)
+        && exists(memberPath(t, next)) && getAfter(memberPath(t, next)).data.role == '팀장'
+        && (old == '' || old == next || getAfter(memberPath(t, old)).data.role == '팀원');
+    }
+    function countChange(t) {
+      let old = resource.data.get('memberCount', 0);
+      let next = request.resource.data.get('memberCount', 0);
+      return (changedOnly(['memberCount']) && !resource.data.get('deleting', false) && next == old + 1
+          && !exists(memberPath(t, me())) && existsAfter(memberPath(t, me())))
+        || (changedOnly(['memberCount','leaderUid']) && next == old - 1
+          && exists(memberPath(t, me())) && !existsAfter(memberPath(t, me()))
+          && request.resource.data.get('leaderUid', '') == (resource.data.get('leaderUid', '') == me() ? '' : resource.data.get('leaderUid', '')));
+    }
+    // 이 경로는 요청당 문서 접근 목록 1회, get 0~1회, 생성 2회, 변경 1~5회, 삭제 2회.
     match /teams/{t} {
-      allow read: if member(t);
-      allow create: if signedIn() && request.resource.data.teamId == t
-        && request.resource.data.leaderUid == me()
-        && request.resource.data.name is string && request.resource.data.name.size() <= maxName()
-        && request.resource.data.get('memberCount', 0) == 1
-        && existsAfter(memberPath(t, me()))
-        && t in getAfter(userPath(me())).data.teamIds
-        && getAfter(userPath(me())).data.teamIds.size() <= maxJoined();
-      allow update: if signedIn() && (
-        (leader(t) && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
-          'name', 'phases', 'dueDate', 'template', 'inviteCode', 'leaderUid',
-          'creditFields', 'creditFormRevision', 'memberCount', 'invitePublished']))
-        || (member(t) && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['phases']))
-        || countChange(t));
+      // 없는 문서의 get만 허용한다. 권한 거절을 성공으로 취급하지 않고 삭제 재시도와 서버 부재 확인을 가능하게 한다.
+      allow get: if signedIn() && (resource == null || member(t));
+      allow list: if member(t);
+      allow create: if signedIn() && validTeam(request.resource.data, t)
+        && request.resource.data.leaderUid == me() && request.resource.data.memberCount == 1 && !request.resource.data.get('deleting', false)
+        && getAfter(memberPath(t, me())).data.role == '팀장'
+        && t in getAfter(userPath(me())).data.teamIds && getAfter(userPath(me())).data.teamIds.size() <= 5;
+      allow update: if signedIn() && validTeam(request.resource.data, t) && (
+        (leader(t) && changedOnly(['name','phases','dueDate','template','invitePublished','creditFields','creditFormRevision']))
+        || (member(t) && changedOnly(['phases']) && request.resource.data.phases.hasAll(resource.data.get('phases', []))
+          && request.resource.data.phases.removeAll(resource.data.get('phases', [])).size() <= 1
+          && request.resource.data.phases == resource.data.get('phases', []).concat(request.resource.data.phases.removeAll(resource.data.get('phases', []))))
+        || (leader(t) && changedOnly(['deleting']) && request.resource.data.deleting == true)
+        || leaderTransition(t) || countChange(t));
       allow delete: if leader(t);
 
+      function validMember(d, u) {
+        return d.keys().hasOnly(['uid','role','roleName','roleDetail','weeklyHours','name','color','joinCode'])
+          && d.uid == u && d.role in ['팀장','팀원'] && text(d.get('name', ''), 100)
+          && optionalText(d.get('roleName', null), 100) && optionalText(d.get('roleDetail', null), 500)
+          && d.get('weeklyHours', 0) is int && d.get('weeklyHours', 0) >= 0 && d.get('weeklyHours', 0) <= 168
+          && optionalText(d.get('color', null), 100) && optionalText(d.get('joinCode', null), 128);
+      }
+      // 이 경로는 요청당 문서 접근 본인 get 0회/목록 1회, 생성 5회, 수정 1~3회, 삭제 2~4회.
       match /members/{u} {
-        // 내 문서는 팀원이 아니어도 한 번 읽을 수 있다("아직 팀원이 아님"을 알려면). 목록은 팀원만
         allow get: if signedIn() && (u == me() || member(t));
         allow list: if member(t);
-        allow create: if signedIn() && u == me() && request.resource.data.uid == u && (
-          // 팀 만들기: 팀 문서가 같은 묶음에서 함께 만들어진다
-          (!exists(teamPath(t)) && getAfter(teamPath(t)).data.leaderUid == me())
-          // 초대 코드로 참여: 그 코드가 이 팀의 것이고 한도 안일 때만
-          || (exists(teamPath(t)) && request.resource.data.role == '팀원'
-            && get(codePath(request.resource.data.joinCode)).data.teamId == t
-            && t in getAfter(userPath(me())).data.teamIds
-            && getAfter(userPath(me())).data.teamIds.size() <= maxJoined()
-            && getAfter(teamPath(t)).data.get('memberCount', 0) <= maxMembers()));
-        allow update: if member(t) && request.resource.data.uid == resource.data.uid
-          && (leader(t) || (u == me() && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
-            'name', 'roleName', 'roleDetail', 'weeklyHours', 'color'])));
-        allow delete: if signedIn() && (leader(t) || u == me());
+        allow create: if signedIn() && u == me() && validMember(request.resource.data, u)
+          && t in getAfter(userPath(u)).data.teamIds && getAfter(userPath(u)).data.teamIds.size() <= 5
+          && ((bootstrap(t) && request.resource.data.role == '팀장' && getAfter(teamPath(t)).data.memberCount == 1)
+            || (request.resource.data.role == '팀원' && get(codePath(request.resource.data.joinCode)).data.teamId == t
+              && !get(teamPath(t)).data.get('deleting', false)
+              && getAfter(teamPath(t)).data.memberCount == get(teamPath(t)).data.get('memberCount', 0) + 1
+              && getAfter(teamPath(t)).data.memberCount <= 12));
+        allow update: if member(t) && validMember(request.resource.data, u) && (
+          ((u == me() || leader(t)) && changedOnly(['name','roleName','roleDetail','weeklyHours','color']))
+          || (changedOnly(['role']) && canChooseLeader(t, getAfter(teamPath(t)).data.leaderUid)
+            && request.resource.data.role == (getAfter(teamPath(t)).data.leaderUid == u ? '팀장' : '팀원')));
+        allow delete: if signedIn() && (leader(t) || (u == me()
+          && !(t in getAfter(userPath(u)).data.teamIds)
+          && getAfter(teamPath(t)).data.memberCount == get(teamPath(t)).data.get('memberCount', 0) - 1));
       }
 
+      function validTask(d, id) {
+        return d.keys().hasOnly(['taskId','title','phase','assigneeUid','status','priority','estHours','detail','confirmed',
+          'dueDate','dependsOn','difficulty','difficultyApproved','createdByUid','difficultyByUid'])
+          && d.get('taskId', id) == id && text(d.get('title', ''), 100)
+          && optionalText(d.get('detail', null), 500) && optionalText(d.get('phase', null), 100)
+          && optionalText(d.get('assigneeUid', null), 128) && d.get('status', '대기') in ['대기','진행','완료']
+          && d.get('priority', '보통') in [null,'높음','보통','낮음'] && d.get('estHours', 0) is int && d.get('estHours', 0) >= 0
+          && d.get('confirmed', false) is bool && d.get('difficultyApproved', false) is bool
+          && difficulty(d.get('difficulty', null)) && date(d.get('dueDate', null))
+          && (d.get('dependsOn', null) == null || stringList(d.dependsOn, 200))
+          && optionalText(d.get('createdByUid', null), 128) && optionalText(d.get('difficultyByUid', null), 128);
+      }
+      function memberTaskUpdate() {
+        let before = resource.data;
+        let after = request.resource.data;
+        let owner = before.get('assigneeUid', '');
+        return (changedOnly(['status']) && owner == me())
+          || (changedOnly(['dueDate']) && owner == me())
+          || (changedOnly(['assigneeUid','status']) && (
+            (owner in ['', null] && after.assigneeUid == me() && after.get('status', '대기') == (before.get('status', '대기') == '대기' ? '진행' : before.status))
+            || (owner == me() && after.assigneeUid == '' && (
+              (!before.get('confirmed', false) && after.status == '대기')
+              || (!existsAfter(memberPath(t, me())) && after.status == (before.get('status', '대기') == '완료' ? '완료' : '대기'))))))
+          || (owner in ['', null] && !before.get('confirmed', false)
+            && changedOnly(['title','phase','estHours','priority','dueDate','detail','difficulty','difficultyApproved','difficultyByUid'])
+            && (after.get('difficulty', null) == before.get('difficulty', null)
+              ? !request.resource.data.diff(resource.data).affectedKeys().hasAny(['difficultyApproved','difficultyByUid'])
+              : (!after.get('difficultyApproved', false) && after.get('difficultyByUid', '') == me())));
+      }
+      // 이 경로는 요청당 문서 접근 읽기 1회, 생성 2~3회, 수정 1~3회/삭제 2회.
       match /tasks/{id} {
-        allow read, update, delete: if member(t);
-        allow create: if member(t) || bootstrap(t);
+        allow read: if member(t);
+        allow create: if validTask(request.resource.data, id) && (member(t) || bootstrap(t))
+          && request.resource.data.get('createdByUid', null) in [null, me()]
+          && ((!request.resource.data.get('confirmed', false) && !request.resource.data.get('difficultyApproved', false)) || leader(t));
+        allow update: if member(t) && validTask(request.resource.data, id)
+          && request.resource.data.get('createdByUid', null) == resource.data.get('createdByUid', null)
+          && (leader(t) || memberTaskUpdate());
+        allow delete: if leader(t);
       }
+      function validSlot(d, id) {
+        return d.keys().hasOnly(['slotId','phase','order','title','assigneeUid','taskId','filledAt','fileId','linkUrl'])
+          && d.get('slotId', id) == id && text(d.get('title', ''), 100)
+          && optionalText(d.get('phase', null), 100) && d.get('order', 0) is int && d.get('order', 0) >= 0
+          && optionalText(d.get('assigneeUid', null), 128) && optionalText(d.get('taskId', null), 128)
+          && optionalText(d.get('fileId', null), 128) && optionalText(d.get('linkUrl', null), 4096)
+          && date(d.get('filledAt', null));
+      }
+      // 이 경로는 요청당 문서 접근 읽기/일반 쓰기 1회, 생성 1~3회, 삭제 1~2회.
       match /slots/{id} {
-        allow read, update, delete: if member(t);
-        allow create: if member(t) || bootstrap(t);
+        allow read: if member(t);
+        allow create: if (member(t) || bootstrap(t)) && validSlot(request.resource.data, id)
+          && request.resource.data.get('assigneeUid', '') in ['', null, me()];
+        allow update: if member(t) && validSlot(request.resource.data, id)
+          && (changedOnly(['phase','order','title']) || (changedOnly(['linkUrl','assigneeUid','filledAt'])
+            && request.resource.data.assigneeUid in ['', me()]));
+        allow delete: if member(t) && (resource.data.get('taskId', '') in ['', null] || leader(t));
       }
+      // 이 경로는 요청당 문서 접근 읽기/작성 1회, 삭제 1~2회.
       match /files/{id} {
-        allow read, create, update, delete: if member(t);
+        allow read: if member(t);
+        allow create, update: if member(t) && request.resource.data.keys().hasOnly(['fileId','name','type','url','uploaderUid','source'])
+          && request.resource.data.get('fileId', id) == id && request.resource.data.uploaderUid == me()
+          && text(request.resource.data.name, 100) && text(request.resource.data.type, 100)
+          && text(request.resource.data.url, 4096) && request.resource.data.source in ['카톡','드라이브','직접','링크']
+          && (resource == null || resource.data.uploaderUid == me());
+        allow delete: if member(t) && (resource.data.uploaderUid == me() || leader(t));
       }
+      function validCondition(d, id) {
+        let c = d.get('counts', {});
+        return d.keys().hasOnly(['week','counts']) && d.week == id && text(d.week, 20)
+          && c is map && c.keys().hasOnly(['여유','괜찮음','빠듯','버거움'])
+          && c.get('여유', 0) is int && c.get('여유', 0) >= 0 && c.get('괜찮음', 0) is int && c.get('괜찮음', 0) >= 0
+          && c.get('빠듯', 0) is int && c.get('빠듯', 0) >= 0 && c.get('버거움', 0) is int && c.get('버거움', 0) >= 0;
+      }
+      function conditionIncrement(d, before) {
+        let c = d.counts;
+        return c.diff(before).affectedKeys().size() == 1
+          && c.get('여유', 0) + c.get('괜찮음', 0) + c.get('빠듯', 0) + c.get('버거움', 0)
+            == before.get('여유', 0) + before.get('괜찮음', 0) + before.get('빠듯', 0) + before.get('버거움', 0) + 1;
+      }
+      // 이 경로는 요청당 문서 접근 읽기/증가 1회, 삭제 2회.
       match /conditions/{id} {
-        allow read, create, update, delete: if member(t);
+        allow read: if member(t);
+        allow create: if member(t) && validCondition(request.resource.data, id) && conditionIncrement(request.resource.data, {});
+        allow update: if member(t) && validCondition(request.resource.data, id) && conditionIncrement(request.resource.data, resource.data.get('counts', {}));
+        allow delete: if leader(t);
       }
+      function validEdit(d, id) {
+        return d.keys().hasOnly(['taskId','requesterUid','title','phase','priority','estHours','detail','difficulty','kind','dueDate','createdAt','release'])
+          && d.taskId == id && text(d.requesterUid, 128) && text(d.get('title', ''), 100)
+          && optionalText(d.get('phase', null), 100) && optionalText(d.get('detail', null), 500)
+          && d.get('estHours', 0) is int && d.get('estHours', 0) >= 0
+          && d.get('priority', '보통') in [null,'높음','보통','낮음'] && difficulty(d.get('difficulty', null))
+          && d.get('kind', '') in [null,'','정보수정','되돌리기'] && date(d.get('dueDate', null)) && date(d.get('createdAt', null))
+          && d.get('release', false) is bool;
+      }
+      // 이 경로는 요청당 문서 접근 읽기 1회, 생성/수정 2회, 삭제 1~2회.
       match /taskEdits/{id} {
-        allow read, create, update, delete: if member(t);
+        allow read: if member(t);
+        allow create, update: if member(t) && validEdit(request.resource.data, id) && (
+          (request.resource.data.requesterUid == me() && get(taskPath(t, id)).data.assigneeUid == me()
+            && (resource == null || resource.data.requesterUid == me()))
+          || (resource != null && leader(t) && changedOnly(['phase'])));
+        // 존재하지 않는 요청 삭제는 updateTask의 정리 쓰기다. 남의 실제 요청 회수와 구별한다.
+        allow delete: if member(t) && (resource == null || resource.data.requesterUid == me() || leader(t));
       }
+      // 이 경로는 요청당 문서 접근 읽기 1회, 생성/삭제 2회. 처리 기록은 만든 뒤 덮어쓰지 않는다.
       match /taskEditLogs/{id} {
-        allow read, create, update, delete: if member(t);
+        allow read: if member(t);
+        allow create: if leader(t) && request.resource.data.keys().hasOnly(['logId','taskId','taskTitle','requesterUid','deciderUid','result','changes','requestedAt','decidedAt'])
+          && request.resource.data.deciderUid == me() && text(request.resource.data.taskId, 128)
+          && text(request.resource.data.get('taskTitle', ''), 100) && text(request.resource.data.get('requesterUid', ''), 128)
+          && optionalText(request.resource.data.get('logId', null), 128) && request.resource.data.result in ['승인','거절']
+          && text(request.resource.data.get('changes', ''), 3000)
+          && date(request.resource.data.get('requestedAt', null)) && date(request.resource.data.get('decidedAt', null));
+        allow update: if false;
+        allow delete: if leader(t);
       }
-      match /leaderVotes/{id} {
-        allow read, create, update, delete: if member(t);
-      }
-      match /chatMeta/{id} {
-        allow read, create, update, delete: if member(t);
-      }
-      match /polls/{p} {
-        allow read, create, update, delete: if member(t);
-        match /votes/{u} {
-          allow read, create, update, delete: if member(t);
-        }
-      }
-
-      // 개인 업무노트: 본인만. 팀장은 프로젝트를 지울 때 목록을 읽어야 해서 목록 조회만 허용한다.
-      match /notes/{u} {
-        allow get: if member(t) && u == me();
-        allow list: if leader(t);
-        allow create, update: if member(t) && u == me();
+      // 이 경로는 요청당 문서 접근 읽기/본인 표 1회, 초기화/삭제 2회.
+      match /leaderVotes/{u} {
+        allow read: if member(t);
+        allow create, update: if member(t) && u == me() && request.resource.data.keys().hasOnly(['candidateUid'])
+          && text(request.resource.data.candidateUid, 128);
         allow delete: if member(t) && (u == me() || leader(t));
       }
-
-      // 글은 남의 이름으로 쓰지 못한다
-      match /messages/{id} {
+      // 이 경로는 요청당 문서 접근 읽기/생성 1회, 변경/삭제 2회.
+      match /polls/{p} {
+        function validPoll(d) {
+          return d.keys().hasOnly(['pollId','title','from','to','minutes','confirmedSlot'])
+            && optionalText(d.get('pollId', null), 128) && text(d.get('title', ''), 100)
+            && date(d.get('from', null)) && date(d.get('to', null)) && d.get('minutes', 60) is int
+            && d.get('minutes', 60) > 0 && d.get('minutes', 60) <= 1440 && (d.get('confirmedSlot', '') == '' || d.confirmedSlot.matches('[월화수목금]-(9|1[0-7])'));
+        }
         allow read: if member(t);
-        allow create: if member(t) && request.resource.data.senderUid == me()
-          && request.resource.data.body is string && request.resource.data.body.size() <= maxChat();
-        allow update: if false;
-        allow delete: if leader(t) || (member(t) && resource.data.senderUid == me());
-      }
-      match /notices/{id} {
-        allow read: if member(t);
-        allow create: if member(t) && request.resource.data.senderUid == me();
-        allow update: if member(t);
-        allow delete: if member(t);
-      }
-      match /delays/{id} {
-        allow read: if member(t);
-        allow create: if member(t) && request.resource.data.requesterUid == me();
-        allow update: if member(t);
-        allow delete: if member(t);
-      }
-
-      match /rooms/{r} {
-        allow read: if member(t);
-        allow create: if member(t) && request.resource.data.creatorUid == me();
-        allow update: if member(t);
-        allow delete: if leader(t) || (member(t) && resource.data.creatorUid == me());
-        match /messages/{id} {
+        allow create: if member(t) && validPoll(request.resource.data) && request.resource.data.get('confirmedSlot', '') == '';
+        allow update: if leader(t) && validPoll(request.resource.data) && changedOnly(['confirmedSlot']);
+        allow delete: if leader(t);
+        // 이 경로는 요청당 문서 접근 읽기/본인 표 1회, 팀장 정리 2회.
+        match /votes/{u} {
           allow read: if member(t);
-          allow create: if member(t) && request.resource.data.senderUid == me()
-            && request.resource.data.body is string && request.resource.data.body.size() <= maxChat();
-          allow update: if false;
-          allow delete: if leader(t) || (member(t) && get(roomPath(t, r)).data.creatorUid == me());
+          allow create, update: if member(t) && u == me() && request.resource.data.keys().hasOnly(['slotKeys'])
+            && list(request.resource.data.slotKeys, 45)
+            && request.resource.data.slotKeys.hasOnly(['월-9','월-10','월-11','월-12','월-13','월-14','월-15','월-16','월-17','화-9','화-10','화-11','화-12','화-13','화-14','화-15','화-16','화-17','수-9','수-10','수-11','수-12','수-13','수-14','수-15','수-16','수-17','목-9','목-10','목-11','목-12','목-13','목-14','목-15','목-16','목-17','금-9','금-10','금-11','금-12','금-13','금-14','금-15','금-16','금-17']);
+          allow delete: if member(t) && (u == me() || leader(t));
         }
       }
+      // 이 경로는 요청당 문서 접근 본인 읽기 1회, 저장 2회, 삭제 1~2회. 팀장도 본문 목록은 읽지 못한다.
+      match /notes/{u} {
+        allow get: if member(t) && u == me();
+        allow list: if false;
+        allow create, update: if member(t) && u == me()
+          && request.resource.data.keys().hasOnly(['memo','memos','items','updatedAt'])
+          && optionalText(request.resource.data.get('memo', null), 100000)
+          && request.resource.data.get('memos', []) is list && request.resource.data.get('memos', []).size() <= 500
+          && request.resource.data.get('items', []) is list && request.resource.data.get('items', []).size() <= 1000
+          && date(request.resource.data.get('updatedAt', null))
+          && existsAfter(/databases/$(database)/documents/teams/$(t)/noteOwners/$(u));
+        allow delete: if member(t) && (u == me() || deletingTeam(t));
+      }
+      // 이 경로는 요청당 문서 접근 본인 get 1회, 팀장 목록 2회/삭제 1~3회, 저장 2회. 본문 없는 정리용 UID 색인이다.
+      match /noteOwners/{u} {
+        allow get: if member(t) && (u == me() || leader(t));
+        allow list: if leader(t);
+        allow create, update: if member(t) && u == me() && request.resource.data.keys().hasOnly(['uid'])
+          && request.resource.data.uid == u && existsAfter(/databases/$(database)/documents/teams/$(t)/notes/$(u));
+        allow delete: if member(t) && (u == me() || deletingTeam(t))
+          && !existsAfter(/databases/$(database)/documents/teams/$(t)/notes/$(u));
+      }
+      function validMessage(d, id) {
+        return d.keys().hasOnly(['msgId','senderUid','body','createdAt']) && d.get('msgId', id) == id
+          && d.senderUid == me() && text(d.body, 1000) && date(d.get('createdAt', null));
+      }
+      // 이 경로는 요청당 문서 접근 읽기/생성 1회, 삭제 1~2회.
+      match /messages/{id} {
+        allow read: if member(t);
+        allow create: if member(t) && validMessage(request.resource.data, id);
+        allow update: if false;
+        allow delete: if member(t) && (leader(t) || resource.data.senderUid == me());
+      }
+      function noticeAudience(d) {
+        return d.get('audience', d.get('type', '') == '지연요청' && d.get('targetUid', '') != '' ? 'leader' : 'team');
+      }
+      function visibleNotice(d) {
+        return noticeAudience(d) == 'team' || d.get('senderUid', '') == me() || privateReader(t);
+      }
+      function validNotice(d, id) {
+        return d.keys().hasOnly(['noticeId','teamId','type','targetUid','senderUid','refId','body','readBy','createdAt','audience','updatedAt','readAt'])
+          && d.get('noticeId', id) == id && d.get('teamId', t) == t && text(d.type, 30)
+          && text(d.get('targetUid', ''), 128) && text(d.get('senderUid', ''), 128) && text(d.get('refId', ''), 128)
+          && text(d.get('body', ''), 1000) && list(d.get('readBy', []), 1000)
+          && date(d.get('createdAt', null)) && date(d.get('updatedAt', null)) && date(d.get('readAt', null))
+          && noticeAudience(d) in ['team','leader'];
+      }
+      function validNoticeSource(d) {
+        return d.senderUid == me() && (
+          (d.type == '지연요청'
+            && getAfter(/databases/$(database)/documents/teams/$(t)/delays/$(d.refId)).data.requesterUid == me()
+            && noticeAudience(d) == getAfter(/databases/$(database)/documents/teams/$(t)/delays/$(d.refId)).data.get('audience', 'team'))
+          || (d.type in ['수정승인','수정거절','업무확정','담당해제','양식변경','회의확정'] && leader(t))
+          || (d.type == '팀장확정' && canChooseLeader(t, getAfter(teamPath(t)).data.leaderUid))
+          || (d.type in ['문서등록','수정요청'] && noticeAudience(d) == 'team'));
+      }
+      // 이 경로는 요청당 문서 접근 목록/읽음 1회(역할 포함 같은 팀원 문서), 생성 1~3회, 삭제 2회.
+      match /notices/{id} {
+        allow get: if member(t) && visibleNotice(resource.data);
+        allow list: if member(t) && (resource.data.audience == 'team' || resource.data.senderUid == me() || privateReader(t));
+        allow create: if member(t) && validNotice(request.resource.data, id) && validNoticeSource(request.resource.data);
+        allow update: if member(t) && visibleNotice(resource.data) && validNotice(request.resource.data, id) && (
+          (changedOnly(['readBy']) && ownAppend(resource.data.get('readBy', []), request.resource.data.readBy))
+          || (changedOnly(['body']) && resource.data.get('senderUid', '') == me())
+          || (changedOnly(['updatedAt']) && resource.data.type == '지연요청' && request.resource.data.updatedAt == request.time));
+        allow delete: if leader(t);
+      }
+      function delayAudience(d) { return d.get('audience', d.get('scope', '팀 전체') == '팀장에게만' ? 'leader' : 'team'); }
+      function visibleDelay(d) { return delayAudience(d) == 'team' || d.requesterUid == me() || privateReader(t); }
+      function validDelay(d, id) {
+        return d.keys().hasOnly(['reqId','taskId','requesterUid','oldDue','newDue','reason','acks','scope','createdAt','audience','noticeId'])
+          && d.get('reqId', id) == id && optionalText(d.get('noticeId', null), 128) && text(d.taskId, 128) && text(d.requesterUid, 128)
+          && date(d.get('oldDue', null)) && d.newDue is timestamp && optionalText(d.get('reason', null), 500)
+          && list(d.get('acks', []), 1000) && d.get('scope', '팀 전체') in [null,'팀 전체','팀장에게만']
+          && date(d.get('createdAt', null)) && delayAudience(d) == (d.get('scope', '팀 전체') == '팀장에게만' ? 'leader' : 'team');
+      }
+      // 이 경로는 요청당 문서 접근 목록/확인 1회, 생성 5~6회, 삭제 2회.
+      match /delays/{id} {
+        allow get: if member(t) && visibleDelay(resource.data);
+        allow list: if member(t) && (resource.data.audience == 'team' || resource.data.requesterUid == me() || privateReader(t));
+        allow create: if member(t) && validDelay(request.resource.data, id) && request.resource.data.requesterUid == me()
+          && text(request.resource.data.noticeId, 128) && request.resource.data.noticeId != ''
+          && !exists(/databases/$(database)/documents/teams/$(t)/notices/$(request.resource.data.noticeId))
+          && getAfter(/databases/$(database)/documents/teams/$(t)/notices/$(request.resource.data.noticeId)).data.type == '지연요청'
+          && getAfter(/databases/$(database)/documents/teams/$(t)/notices/$(request.resource.data.noticeId)).data.audience == request.resource.data.audience
+          && getAfter(/databases/$(database)/documents/teams/$(t)/notices/$(request.resource.data.noticeId)).data.refId == id
+          && getAfter(/databases/$(database)/documents/teams/$(t)/notices/$(request.resource.data.noticeId)).data.senderUid == me()
+          && request.resource.data.get('acks', []) == [] && get(taskPath(t, request.resource.data.taskId)).data.assigneeUid == me()
+          && request.resource.data.get('oldDue', null) == get(taskPath(t, request.resource.data.taskId)).data.get('dueDate', null)
+          && getAfter(taskPath(t, request.resource.data.taskId)).data.dueDate == request.resource.data.newDue
+          && (delayAudience(request.resource.data) == 'team'
+            || (get(teamPath(t)).data.leaderUid != '' && get(teamPath(t)).data.leaderUid != me()));
+        allow update: if member(t) && visibleDelay(resource.data) && validDelay(request.resource.data, id)
+          && changedOnly(['acks']) && ownAppend(resource.data.get('acks', []), request.resource.data.acks);
+        allow delete: if leader(t);
+      }
+      function validRoom(d, r) {
+        return d.keys().hasOnly(['roomId','name','creatorUid','participantUids','createdAt','deletedAt'])
+          && d.get('roomId', r) == r && text(d.name, 20) && d.name.size() > 0 && text(d.creatorUid, 128)
+          && list(d.get('participantUids', []), 1000) && date(d.get('createdAt', null)) && date(d.get('deletedAt', null));
+      }
+      // 이 경로는 요청당 문서 접근 읽기 1회, 생성/삭제 표시 2회, 참여 1회, 삭제 2회.
+      match /rooms/{r} {
+        allow read: if member(t);
+        allow create: if member(t) && validRoom(request.resource.data, r) && request.resource.data.creatorUid == me()
+          && request.resource.data.participantUids == [me()] && request.resource.data.get('deletedAt', null) == null
+          && r in getAfter(/databases/$(database)/documents/teams/$(t)/chatMeta/rooms).data.activeRoomIds;
+        allow update: if member(t) && validRoom(request.resource.data, r) && (
+          (changedOnly(['participantUids']) && resource.data.get('deletedAt', null) == null
+            && ownAppend(resource.data.get('participantUids', []), request.resource.data.participantUids))
+          || (changedOnly(['deletedAt']) && resource.data.creatorUid == me() && request.resource.data.deletedAt is timestamp
+            && !(r in getAfter(/databases/$(database)/documents/teams/$(t)/chatMeta/rooms).data.activeRoomIds)));
+        allow delete: if member(t) && (deletingTeam(t) || (resource.data.creatorUid == me() && resource.data.get('deletedAt', null) != null));
+        // 이 경로는 요청당 문서 접근 읽기 1회, 생성 2회, 삭제 2~3회.
+        match /messages/{id} {
+          allow read: if member(t);
+          allow create: if member(t) && validMessage(request.resource.data, id)
+            && me() in get(roomPath(t, r)).data.get('participantUids', [])
+            && get(roomPath(t, r)).data.get('deletedAt', null) == null;
+          allow update: if false;
+          allow delete: if member(t) && (deletingTeam(t) || (get(roomPath(t, r)).data.creatorUid == me()
+            && get(roomPath(t, r)).data.get('deletedAt', null) != null));
+        }
+      }
+      function validRoomChange(before, after) {
+        let added = after.removeAll(before);
+        let removed = before.removeAll(after);
+        return (added.size() == 1 && removed.size() == 0 && after == before.concat(added)
+            && !exists(roomPath(t, added[0])) && getAfter(roomPath(t, added[0])).data.creatorUid == me())
+          || (removed.size() == 1 && added.size() == 0 && after == before.removeAll(removed)
+            && get(roomPath(t, removed[0])).data.creatorUid == me()
+            && getAfter(roomPath(t, removed[0])).data.deletedAt != null)
+          || before == after;
+      }
+      // 이 경로는 요청당 문서 접근 읽기 1회, 작성 1~3회, 프로젝트 삭제 2회.
+      match /chatMeta/{id} {
+        allow read: if member(t);
+        allow create, update: if member(t) && id == 'rooms' && request.resource.data.keys().hasOnly(['activeRoomIds'])
+          && list(request.resource.data.activeRoomIds, 5)
+          && validRoomChange(resource == null ? [] : resource.data.get('activeRoomIds', []), request.resource.data.activeRoomIds);
+        allow delete: if leader(t);
+      }
     }
-
-    // 나머지는 모두 거부
-    match /{document=**} {
-      allow read, write: if false;
-    }
+    // 이 경로는 요청당 문서 접근 0회. 정의하지 않은 컬렉션은 닫아 둔다.
+    match /{document=**} { allow read, write: if false; }
   }
 }

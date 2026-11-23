@@ -6,13 +6,15 @@ const assert = require('assert');
 const { initializeTestEnvironment, assertSucceeds, assertFails } = require('@firebase/rules-unit-testing');
 const firebase = require('firebase/compat/app');
 require('firebase/compat/firestore');
+firebase.firestore.setLogLevel('silent');
 const FV = firebase.firestore.FieldValue;
+const { query, collection, or, where, getDocs } = require('firebase/firestore');
 
 let env;
 const results = [];
 async function t(name, fn) {
   try { await fn(); results.push([true, name]); console.log('  PASS', name); }
-  catch (e) { results.push([false, name]); console.log('  FAIL', name, '\n      ', String(e.message).split('\n')[0]); }
+  catch (e) { results.push([false, name]); console.log('  FAIL', name, '\n      ', String(e.message)); }
 }
 const cache = {};
 const db = (uid) => (cache[uid] = cache[uid] || env.authenticatedContext(uid).firestore());
@@ -51,10 +53,49 @@ async function seedUsers(...uids) {
 }
 async function seed(fn) { await env.withSecurityRulesDisabled(async (ctx) => fn(ctx.firestore())); }
 
+const taskData=(id,extra={})=>({taskId:id,title:'업무',phase:'기획',assigneeUid:'',status:'대기',priority:'보통',estHours:2,detail:null,confirmed:false,dueDate:null,dependsOn:[],difficulty:null,difficultyApproved:false,createdByUid:null,difficultyByUid:null,...extra});
+const slotData=(id,extra={})=>({slotId:id,title:'업무',phase:'',order:0,assigneeUid:'',taskId:'',fileId:'',linkUrl:'',filledAt:null,...extra});
+const noticeData=(id,uid,type,extra={})=>({noticeId:id,teamId:'a1',type,targetUid:'',senderUid:uid,refId:'',body:'소식',readBy:[],createdAt:new Date(),audience:'team',...extra});
+const editData=(uid,extra={})=>({taskId:'owned',requesterUid:uid,title:'수정 제목',phase:'기획',priority:'보통',estHours:3,detail:null,difficulty:3,kind:'정보수정',release:false,dueDate:null,createdAt:new Date(),...extra});
+const logData=(uid,extra={})=>({logId:null,taskId:'owned',taskTitle:'업무',requesterUid:'bob',deciderUid:uid,result:'승인',changes:'난이도 변경',requestedAt:new Date(),decidedAt:new Date(),...extra});
+const roomData=(id,uid)=>({roomId:id,name:'방',creatorUid:uid,participantUids:[uid],createdAt:new Date(),deletedAt:null});
+const messageData=(id,uid)=>({msgId:id,senderUid:uid,body:'안녕하세요',createdAt:new Date()});
+async function chooseLeader(actor,id,next,members) {
+ const d=db(actor),b=d.batch();b.update(d.doc(`teams/${id}`),{leaderUid:next});
+ for(const u of members)b.update(d.doc(`teams/${id}/members/${u}`),{role:u===next?'팀장':'팀원'});
+ const n=d.collection(`teams/${id}/notices`).doc();b.set(n,{...noticeData(n.id,actor,'팀장확정'),teamId:id});return b.commit();
+}
+async function leave(uid,id,leader=false) {
+ const d=db(uid),b=d.batch();b.delete(d.doc(`teams/${id}/members/${uid}`));b.update(d.doc(`users/${uid}`),{teamIds:FV.arrayRemove(id)});b.update(d.doc(`teams/${id}`),{memberCount:FV.increment(-1),...(leader?{leaderUid:''}:{})});return b.commit();
+}
+async function delayBatch(uid,id,req,taskId,scope) {
+ const d=db(uid),old=await d.doc(`teams/${id}/tasks/${taskId}`).get();const oldDue=old.data().dueDate||null;
+ const date=new Date((oldDue?oldDue.toMillis():Date.now())+86400000),privateRequest=scope==='팀장에게만';
+ const request={reqId:req,noticeId:req,taskId,requesterUid:uid,oldDue,newDue:date,reason:'',acks:[],scope,createdAt:new Date(),audience:privateRequest?'leader':'team'};
+ const b=d.batch();b.set(d.doc(`teams/${id}/delays/${req}`),request);b.update(d.doc(`teams/${id}/tasks/${taskId}`),{dueDate:date});
+ b.set(d.doc(`teams/${id}/notices/${req}`),{...noticeData(req,uid,'지연요청',{refId:req,targetUid:privateRequest?'alice':'',audience:request.audience}),teamId:id});return b.commit();
+}
+async function decideDifficulty(uid,approve) {
+ const d=db(uid),suffix=approve?'yes':'no';return d.runTransaction(async tx=>{
+  await tx.get(d.doc('teams/a1'));await tx.get(d.doc('teams/a1/tasks/owned'));
+  tx.update(d.doc('teams/a1/tasks/owned'),{difficulty:approve?3:2,difficultyApproved:true});
+  tx.set(d.doc(`teams/a1/taskEditLogs/${suffix}`),logData(uid,{result:approve?'승인':'거절'}));
+  tx.set(d.doc(`teams/a1/notices/${suffix}`),noticeData(suffix,uid,approve?'수정승인':'수정거절',{targetUid:'bob'}));
+ });
+}
+async function makeRoom(uid,id) {
+ const d=db(uid);return d.runTransaction(async tx=>{
+  await tx.get(d.doc(`teams/a1/members/${uid}`));const ref=d.doc('teams/a1/chatMeta/rooms'),m=await tx.get(ref);
+  const ids=m.exists?m.data().activeRoomIds:[];tx.set(d.doc(`teams/a1/rooms/${id}`),roomData(id,uid));tx.set(ref,{activeRoomIds:[...ids,id]});
+ });
+}
+
 (async () => {
   env = await initializeTestEnvironment({
     projectId: 'demo-happy',
-    firestore: { rules: fs.readFileSync(path.join(__dirname, '..', 'firestore.rules'), 'utf8'), host: '127.0.0.1', port: 8080 },
+    firestore: { rules: fs.readFileSync(path.join(__dirname, '..', 'firestore.rules'), 'utf8'),
+      host: (process.env.FIRESTORE_EMULATOR_HOST || '127.0.0.1:8080').split(':')[0],
+      port: Number((process.env.FIRESTORE_EMULATOR_HOST || '127.0.0.1:8080').split(':')[1]) },
   });
   const reset = async () => { await env.clearFirestore(); await seedUsers('alice', 'bob', 'carol', 'dave'); };
 
@@ -161,7 +202,7 @@ async function seed(fn) { await env.withSecurityRulesDisabled(async (ctx) => fn(
   await t('★ 1,001자 대화는 막힌다', () => assertFails(db('bob').doc('teams/a1/messages/m3').set({ senderUid: 'bob', body: 'x'.repeat(1001), createdAt: new Date() })));
   await t('대화는 수정하지 못한다', () => assertFails(db('bob').doc('teams/a1/messages/m1').update({ body: 'edit' })));
   await t('방 안 대화도 남의 이름으로 못 쓴다', async () => {
-    await seed(async (s) => { await s.doc('teams/a1/rooms/r1').set({ roomId: 'r1', creatorUid: 'alice', name: 'r' }); });
+    await seed(async (s) => { await s.doc('teams/a1/rooms/r1').set({ roomId: 'r1', creatorUid: 'alice', name: 'r', participantUids: ['alice', 'bob'] }); });
     await assertSucceeds(db('bob').doc('teams/a1/rooms/r1/messages/m1').set({ senderUid: 'bob', body: 'hi', createdAt: new Date() }));
     await assertFails(db('bob').doc('teams/a1/rooms/r1/messages/m2').set({ senderUid: 'alice', body: 'hi', createdAt: new Date() }));
   });
@@ -185,9 +226,9 @@ async function seed(fn) { await env.withSecurityRulesDisabled(async (ctx) => fn(
 
   console.log('\n[개인 정보]');
   await reset(); await createTeam('alice', 'a1'); await join('bob', 'a1', 'CODEA1');
-  await t('내 업무노트는 내가 쓰고 읽는다', async () => { await assertSucceeds(db('bob').doc('teams/a1/notes/bob').set({ memo: 'x' })); await assertSucceeds(db('bob').doc('teams/a1/notes/bob').get()); });
+  await t('내 업무노트는 내가 쓰고 읽는다', async () => { const d = db('bob'), b = d.batch(); b.set(d.doc('teams/a1/notes/bob'), { memo: 'x' }); b.set(d.doc('teams/a1/noteOwners/bob'), { uid: 'bob' }); await assertSucceeds(b.commit()); await assertSucceeds(db('bob').doc('teams/a1/notes/bob').get()); });
   await t('★ 다른 팀원의 업무노트를 한 문서씩 읽지 못한다', () => assertFails(db('alice').doc('teams/a1/notes/bob').get()));
-  await t('팀장은 삭제 정리용으로 노트 목록을 읽는다', () => assertSucceeds(db('alice').collection('teams/a1/notes').get()));
+  await t('★ 팀장도 노트 본문 목록은 읽지 못한다', () => assertFails(db('alice').collection('teams/a1/notes').get()));
   await t('프로필 사진은 내 것만 바꾼다', async () => {
     await assertSucceeds(db('bob').doc('profilePhotos/bob').set({ photo: 'abc' }));
     await assertFails(db('bob').doc('profilePhotos/alice').set({ photo: 'abc' }));
@@ -231,6 +272,7 @@ async function seed(fn) { await env.withSecurityRulesDisabled(async (ctx) => fn(
   await t('★ 팀원은 프로젝트를 지우지 못한다', () => assertFails(db('bob').doc('teams/a1').delete()));
   await t('★ 팀원은 다른 사람의 대화를 지우지 못한다', async () => { await seed(async (x) => { await x.doc('teams/a1/messages/m9').set({ senderUid: 'alice', body: 'hi' }); }); await assertFails(db('bob').doc('teams/a1/messages/m9').delete()); });
   await t('팀장이 하위 문서를 지운다(삭제 정리)', async () => {
+    await assertSucceeds(db('alice').doc('teams/a1').update({deleting:true}));
     const d = db('alice'); const b = d.batch();
     for (const p of ['tasks/t1', 'slots/s1', 'messages/m1', 'rooms/r1/messages/m1', 'rooms/r1', 'polls/main/votes/bob', 'polls/main', 'notes/bob']) b.delete(d.doc(`teams/a1/${p}`));
     await assertSucceeds(b.commit());
@@ -257,6 +299,269 @@ async function seed(fn) { await env.withSecurityRulesDisabled(async (ctx) => fn(
     await assertFails(db('alice').doc('users/carol').update({ teamIds: FV.arrayRemove('c1'), removedFrom: 'a1' }));
   });
 
+  console.log('\n[가입 · 한도 우회 · 삭제 재시도]');
+  await reset();
+  await t('회원가입 users 모델 전체 필드', () => assertSucceeds(db('new').doc('users/new').set({uid:'new',name:'새 사용자',email:'new@example.test',color:'#123456',createdAt:new Date(),createdCount:0,teamIds:[]})));
+  await t('★ 회원가입에 소속 임의 주입 거부', () => assertFails(db('evil').doc('users/evil').set({uid:'evil',name:'x',teamIds:['a1']})));
+  await createTeam('alice', 'a1');
+  await t('★ 멤버를 남겨 놓고 내 teamIds만 비우기 거부', () => assertFails(db('alice').doc('users/alice').update({teamIds:[]})));
+  await t('★ memberCount 쓰기를 빠뜨린 참여 거부', async () => {
+    const d=db('bob'), b=d.batch(); b.set(d.doc('teams/a1/members/bob'),mem('bob','팀원',{joinCode:'CODEA1'})); b.update(d.doc('users/bob'),{teamIds:FV.arrayUnion('a1')}); await assertFails(b.commit());
+  });
+  await t('★ teamIds 쓰기를 빠뜨린 참여 거부', async () => {
+    const d=db('bob'), b=d.batch(); b.set(d.doc('teams/a1/members/bob'),mem('bob','팀원',{joinCode:'CODEA1'})); b.update(d.doc('teams/a1'),{memberCount:FV.increment(1)}); await assertFails(b.commit());
+  });
+  await join('bob','a1','CODEA1');
+  await t('★ 팀장도 인원만 임의로 줄이지 못한다', () => assertFails(db('alice').doc('teams/a1').update({memberCount:1})));
+  await t('★ 본인 멤버만 지우고 인원/소속을 남기는 탈퇴 거부', () => assertFails(db('bob').doc('teams/a1/members/bob').delete()));
+  await t('★ 팀장 정리 중 다른 ID 삽입 거부', async () => {
+    const d=db('alice'),b=d.batch(); b.update(d.doc('users/bob'),{teamIds:['injected'],removedFrom:'a1'}); b.delete(d.doc('teams/a1/members/bob')); await assertFails(b.commit());
+  });
+  await t('★ 팀장 정리 중 기존 다른 ID도 제거 거부', async () => {
+    await seed(s=>s.doc('users/bob').update({teamIds:['a1','other']}));
+    const d=db('alice'),b=d.batch(); b.update(d.doc('users/bob'),{teamIds:[],removedFrom:'a1'}); b.delete(d.doc('teams/a1/members/bob')); await assertFails(b.commit());
+  });
+  await t('지워진 팀 get은 서버에서 부재를 확인한다', async () => assert.strictEqual((await assertSucceeds(db('bob').doc('teams/gone').get({source:'server'}))).exists,false));
+  await t('이미 삭제된 팀의 내 소속만 정리한다', async () => { await seed(s=>s.doc('users/bob').update({teamIds:['a1','gone']})); await assertSucceeds(db('bob').doc('users/bob').update({teamIds:FV.arrayRemove('gone')})); });
+  await t('★ 존재하는 타인 팀 get 거절은 삭제 성공 근거가 아니다', () => assertFails(db('carol').doc('teams/a1').get({source:'server'})));
+  await t('★ users 목록과 팀장의 다른 사용자 get 금지', async () => { await assertFails(db('alice').collection('users').get()); await assertFails(db('alice').doc('users/bob').get()); });
+  await t('★ 사용자 임의 필드 주입 금지', () => assertFails(db('bob').doc('users/bob').update({admin:true})));
+
+  console.log('\n[12명 팀 삭제 · 팀장 공석]');
+  await reset(); await createTeam('alice','a1');
+  await seedUsers(...Array.from({length:11},(_,i)=>`member${i}`));
+  for(let i=0;i<11;i++) await join(`member${i}`,'a1','CODEA1');
+  await t('12명 setLeader 모양: 모든 역할 · 팀 · 소식 한 묶음', () => assertSucceeds(chooseLeader('alice','a1','member0', ['alice',...Array.from({length:11},(_,i)=>`member${i}`)])));
+  await t('12명 프로젝트 삭제: 3명씩 소속 제거, 팀장은 마지막', async () => {
+    await assertSucceeds(db('member0').doc('teams/a1').update({deleting:true}));
+    const actor='member0', ids=['alice',...Array.from({length:10},(_,i)=>`member${i+1}`),actor],d=db(actor);
+    for(let from=0;from<ids.length;from+=3) {
+      const chunk=ids.slice(from,from+3),last=from+3>=ids.length;
+      await assertSucceeds(d.runTransaction(async tx=>{
+        const current=await tx.get(d.doc('teams/a1')); assert.strictEqual(current.data().leaderUid,actor);
+        for(const u of chunk) { tx.update(d.doc(`users/${u}`),{teamIds:FV.arrayRemove('a1'),removedFrom:'a1'}); tx.delete(d.doc(`teams/a1/members/${u}`)); }
+        if(last) {tx.delete(d.doc('inviteCodes/CODEA1'));tx.delete(d.doc('teams/a1'));}
+      }));
+      if(!last) assert((await d.doc(`teams/a1/members/${actor}`).get()).exists);
+    }
+    for(const u of ids) assert.deepStrictEqual((await db(u).doc(`users/${u}`).get()).data().teamIds,[]);
+    assert.strictEqual((await d.doc('teams/a1').get({source:'server'})).exists,false);
+    await assertSucceeds(d.doc(`users/${actor}`).update({teamIds:FV.arrayRemove('a1')}));
+  });
+  await reset(); await createTeam('alice','a1'); await join('bob','a1','CODEA1'); await join('carol','a1','CODEA1');
+  await leave('alice','a1',true);
+  await t('공석에서 타인을 팀장으로 만들기는 거부', () => assertFails(chooseLeader('bob','a1','carol',['bob','carol'])));
+  await t('공석에서 내가 맡기: 역할 · 팀 · 소식 묶음', () => assertSucceeds(chooseLeader('bob','a1','bob',['bob','carol'])));
+  await t('★ 팀장 선출 없이 멤버 role만 올리지 못한다', () => assertFails(db('carol').doc('teams/a1/members/carol').update({role:'팀장'})));
+  await t('★ 현재 팀장 외에는 새 팀장으로 넘기지 못한다', () => assertFails(chooseLeader('carol','a1','carol',['bob','carol'])));
+  await t('★ 이전 팀장 role을 남기는 불완전 넘기기 거부', async()=>{
+    const d=db('bob'),b=d.batch();b.update(d.doc('teams/a1'),{leaderUid:'carol'});b.update(d.doc('teams/a1/members/carol'),{role:'팀장'});await assertFails(b.commit());
+  });
+
+  console.log('\n[사진 · 개인 노트 · 기한 요청의 서버 비공개]');
+  await reset(); await createTeam('alice','a1'); await join('bob','a1','CODEA1'); await join('carol','a1','CODEA1');
+  await t('★ 사진 컬렉션 list/UID 제한 list 모두 차단', async()=>{await assertFails(db('alice').collection('profilePhotos').get());await assertFails(db('alice').collection('profilePhotos').where(firebase.firestore.FieldPath.documentId(),'==','bob').get());});
+  await t('★ 사진의 추가 필드와 비문자열 거부', async()=>{await assertFails(db('bob').doc('profilePhotos/bob').set({photo:'x',email:'x'}));await assertFails(db('bob').doc('profilePhotos/bob').set({photo:7}));});
+  await t('노트 본문+UID 색인 정상 저장과 팀장의 색인 조회', async()=>{
+    const d=db('bob'),b=d.batch();b.set(d.doc('teams/a1/notes/bob'),{memo:'',memos:[{title:'제목',body:'비밀'}],items:[{text:'일',done:false}],updatedAt:new Date()});b.set(d.doc('teams/a1/noteOwners/bob'),{uid:'bob'});await assertSucceeds(b.commit());await assertSucceeds(db('alice').collection('teams/a1/noteOwners').get());
+  });
+  await t('★ 개인 노트 본문과 색인 위조를 모두 차단', async()=>{await assertFails(db('alice').doc('teams/a1/notes/bob').get());await assertFails(db('alice').collection('teams/a1/notes').get());await assertFails(db('bob').doc('teams/a1/noteOwners/bob').set({uid:'bob',memo:'leak'}));});
+  await t('팀장은 본문 읽기 없이 경로로 노트+색인을 정리한다', async()=>{await assertSucceeds(db('alice').doc('teams/a1').update({deleting:true}));const d=db('alice'),b=d.batch();b.delete(d.doc('teams/a1/notes/bob'));b.delete(d.doc('teams/a1/noteOwners/bob'));await assertSucceeds(b.commit());await seed(s=>s.doc('teams/a1').update({deleting:false}));});
+  await seed(s=>s.doc('teams/a1/tasks/owned').set(taskData('owned',{assigneeUid:'bob',dueDate:new Date('2026-12-01')})));
+  await t('비공개 기한 요청 · 업무 기한 · 소식 정상 묶음',()=>assertSucceeds(delayBatch('bob','a1','private','owned','팀장에게만')));
+  await t('작성자와 팀장 get 허용, 제3자 get 거부(요청+소식)',async()=>{
+    for(const col of ['delays','notices']) {for(const u of ['bob','alice']) await assertSucceeds(db(u).doc(`teams/a1/${col}/private`).get()); await assertFails(db('carol').doc(`teams/a1/${col}/private`).get());}
+  });
+  await t('★ 일반 팀원은 전체 목록 쿼리를 못 한다',async()=>{for(const col of ['delays','notices']) await assertFails(db('carol').collection(`teams/a1/${col}`).get());});
+  await t('일반 팀원은 공개+본인 제한 쿼리만 내려받는다',async()=>{
+    for(const col of ['delays','notices']) {const author=col==='delays'?'requesterUid':'senderUid'; const filter=or(where('audience','==','team'),where(author,'==','carol'));const snap=await assertSucceeds(getDocs(query(collection(db('carol')._delegate,`teams/a1/${col}`),filter)));assert(!snap.docs.some(d=>d.id==='private'));}
+  });
+  await t('팀 전체 요청은 팀원 모두 읽고 확인한다',async()=>{await delayBatch('bob','a1','public','owned','팀 전체');await assertSucceeds(db('carol').doc('teams/a1/delays/public').get());await assertSucceeds(db('carol').doc('teams/a1/delays/public').update({acks:FV.arrayUnion('carol')}));});
+  await t('★ 다른 사람 확인 UID를 대신 추가하지 못한다',()=>assertFails(db('carol').doc('teams/a1/delays/public').update({acks:FV.arrayUnion('alice')})));
+  await t('★ 비공개 요청 확인·범위변경·요청자 위조 거부',async()=>{await assertFails(db('carol').doc('teams/a1/delays/private').update({acks:FV.arrayUnion('carol')}));await assertFails(db('bob').doc('teams/a1/delays/private').update({scope:'팀 전체',audience:'team'}));await assertFails(delayBatch('carol','a1','forged','owned','팀 전체'));});
+  await t('확인과 소식 updatedAt 한 묶음이 구독을 깨운다',async()=>{const d=db('alice'),b=d.batch();b.update(d.doc('teams/a1/delays/private'),{acks:FV.arrayUnion('alice')});b.update(d.doc('teams/a1/notices/private'),{updatedAt:FV.serverTimestamp()});await assertSucceeds(b.commit());});
+  await t('★ 비공개 소식을 공개로 위조해 생성하지 못한다',async()=>{await assertFails(db('bob').doc('teams/a1/notices/leak').set(noticeData('leak','bob','지연요청',{refId:'private',audience:'team'})));});
+  await t('새 필드 없는 옛 비공개 요청도 get에서 차단',async()=>{
+    await seed(async s=>{await s.doc('teams/a1/delays/old').set({taskId:'owned',requesterUid:'bob',scope:'팀장에게만',reason:'old',newDue:new Date()});await s.doc('teams/a1/notices/old').set({type:'지연요청',senderUid:'bob',targetUid:'alice',body:'old',refId:'old'});});
+    for(const col of ['delays','notices']) {await assertFails(db('carol').doc(`teams/a1/${col}/old`).get());await assertSucceeds(db('bob').doc(`teams/a1/${col}/old`).get());}
+  });
+  await t('팀장 교체 뒤 새 팀장만 비공개를 읽는다',async()=>{await chooseLeader('alice','a1','carol',['alice','bob','carol']);for(const col of ['delays','notices']) {await assertFails(db('alice').doc(`teams/a1/${col}/private`).get());await assertSucceeds(db('carol').doc(`teams/a1/${col}/private`).get());await assertSucceeds(db('carol').collection(`teams/a1/${col}`).get());}});
+
+  console.log('\n[업무 · 승인 · 요청 · 단계 · 문서 · 회의]');
+  await reset(); await createTeam('alice','a1'); await join('bob','a1','CODEA1'); await join('carol','a1','CODEA1');
+  await t('팀원 업무 만들기 + 미배치 칸 + 난이도 요청 소식',async()=>{const d=db('bob'),b=d.batch();b.set(d.doc('teams/a1/tasks/owned'),taskData('owned',{createdByUid:'bob',difficulty:3,difficultyByUid:'bob'}));b.set(d.doc('teams/a1/slots/linked'),slotData('linked',{taskId:'owned'}));b.set(d.doc('teams/a1/notices/ask'),noticeData('ask','bob','수정요청',{targetUid:'alice',refId:'owned'}));await assertSucceeds(b.commit());});
+  await t('★ 팀원이 업무 만들 때 승인을 켜지 못한다',()=>assertFails(db('bob').doc('teams/a1/tasks/bad').set(taskData('bad',{difficulty:3,difficultyApproved:true,createdByUid:'bob'}))));
+  await t('팀장이 만든 난이도는 바로 승인된다',()=>assertSucceeds(db('alice').doc('teams/a1/tasks/leader').set(taskData('leader',{difficulty:3,difficultyApproved:true,createdByUid:'alice'}))));
+  await t('★ 일반 팀원 난이도/업무 확정 직접 변경 거부',async()=>{await assertFails(db('bob').doc('teams/a1/tasks/owned').update({difficultyApproved:true}));await assertFails(db('bob').doc('teams/a1/tasks/owned').update({confirmed:true}));});
+  await t('팀장 난이도 승인 · 기록 · 소식 실제 묶음',()=>assertSucceeds(decideDifficulty('alice',true)));
+  await t('팀원은 주인 없는 업무 고칠 때 난이도 승인을 초기화한다',async()=>{await assertSucceeds(db('bob').doc('teams/a1/tasks/owned').update({title:'변경',difficulty:1,difficultyApproved:false,difficultyByUid:'bob'}));await assertFails(db('bob').doc('teams/a1/tasks/owned').update({difficulty:3,difficultyApproved:true,difficultyByUid:'bob'}));});
+  await t('팀장 난이도 거절 · 중으로 확정 · 기록 · 소식 묶음',()=>assertSucceeds(decideDifficulty('alice',false)));
+  await t('업무 가져가기 트랜잭션, 중복 가져가기 거부',async()=>{await assertSucceeds(db('bob').runTransaction(async tx=>{const ref=db('bob').doc('teams/a1/tasks/owned');await tx.get(ref);tx.update(ref,{assigneeUid:'bob',status:'진행'});}));await assertFails(db('carol').doc('teams/a1/tasks/owned').update({assigneeUid:'carol'}));});
+  await t('본인 업무 상태 변경 허용, 남의 상태 변경 거부',async()=>{await assertSucceeds(db('bob').doc('teams/a1/tasks/owned').update({status:'완료'}));await assertFails(db('carol').doc('teams/a1/tasks/owned').update({status:'진행'}));});
+  await t('업무 수정 요청 + 팀장 소식 묶음',async()=>{const d=db('bob'),b=d.batch();b.set(d.doc('teams/a1/taskEdits/owned'),editData('bob'));b.set(d.doc('teams/a1/notices/edit'),noticeData('edit','bob','수정요청',{refId:'owned',targetUid:'alice'}));await assertSucceeds(b.commit());});
+  await t('★ 요청자 위조 · 남의 회수 · 팀원 처리 기록 거부',async()=>{await assertFails(db('carol').doc('teams/a1/taskEdits/owned').set(editData('bob')));await assertFails(db('carol').doc('teams/a1/taskEdits/owned').delete());await assertFails(db('bob').doc('teams/a1/taskEditLogs/fake').set(logData('bob')));});
+  await t('업무 승인 · 칸 이름 · 요청 삭제 · 처리 기록 · 소식 묶음',async()=>{const d=db('alice'),b=d.batch();b.update(d.doc('teams/a1/tasks/owned'),{title:'승인 제목',estHours:4,detail:'승인',difficulty:3,difficultyApproved:true,difficultyByUid:'bob'});b.update(d.doc('teams/a1/slots/linked'),{title:'승인 제목'});b.delete(d.doc('teams/a1/taskEdits/owned'));b.set(d.doc('teams/a1/taskEditLogs/edit'),logData('alice'));b.set(d.doc('teams/a1/notices/approved'),noticeData('approved','alice','수정승인',{targetUid:'bob'}));await assertSucceeds(b.commit());});
+  await t('팀장 요청 거절 묶음과 본인 요청 회수',async()=>{await db('bob').doc('teams/a1/taskEdits/owned').set(editData('bob'));const d=db('alice'),b=d.batch();b.delete(d.doc('teams/a1/taskEdits/owned'));b.set(d.doc('teams/a1/taskEditLogs/reject'),logData('alice',{result:'거절'}));b.set(d.doc('teams/a1/notices/rejected'),noticeData('rejected','alice','수정거절',{targetUid:'bob'}));await assertSucceeds(b.commit());await db('bob').doc('teams/a1/taskEdits/owned').set(editData('bob'));await assertSucceeds(db('bob').doc('teams/a1/taskEdits/owned').delete());});
+  await t('★ 처리 기록 수정 · 결정자 위조 거부',async()=>{await assertFails(db('alice').doc('teams/a1/taskEditLogs/edit').update({result:'거절'}));await assertFails(db('alice').doc('teams/a1/taskEditLogs/forged').set(logData('bob')));});
+  await t('팀장 업무 확정 후 본인 되돌리기 차단',async()=>{await assertSucceeds(db('alice').doc('teams/a1/tasks/owned').update({confirmed:true}));await assertFails(db('bob').doc('teams/a1/tasks/owned').update({assigneeUid:'',status:'대기'}));});
+  await t('팀장 되돌리기 승인과 담당 해제',async()=>{const d=db('alice'),b=d.batch();b.update(d.doc('teams/a1/tasks/owned'),{confirmed:false,assigneeUid:'',status:'대기'});b.delete(d.doc('teams/a1/taskEdits/owned'));b.set(d.doc('teams/a1/notices/unassigned'),noticeData('unassigned','alice','담당해제',{targetUid:'bob'}));await assertSucceeds(b.commit());});
+  await t('★ 생성자 변경 · 업무 임의 삭제 거부',async()=>{await assertFails(db('bob').doc('teams/a1/tasks/owned').update({createdByUid:'alice'}));await assertFails(db('bob').doc('teams/a1/tasks/owned').delete());});
+  await t('기여도 양식 변경 + 소식 트랜잭션',async()=>{const d=db('alice');await assertSucceeds(d.runTransaction(async tx=>{await tx.get(d.doc('teams/a1'));tx.update(d.doc('teams/a1'),{creditFields:['estHours','difficulty'],creditFormRevision:1});tx.set(d.doc('teams/a1/notices/form'),noticeData('form','alice','양식변경'));}));});
+  await t('★ 팀원은 양식·revision을 바꾸지 못한다',async()=>{await assertFails(db('bob').doc('teams/a1').update({creditFields:[]}));await assertFails(db('bob').doc('teams/a1').update({creditFormRevision:2}));});
+  await t('★ 팀원 단계 삭제 · 이름 변경 · 순서 바꾸기 거부',async()=>{for(const phases of [[],['기획','이름변경'],['조사','기획']])await assertFails(db('bob').doc('teams/a1').update({phases}));});
+  await t('팀원 단계 한 개 추가 허용',()=>assertSucceeds(db('bob').doc('teams/a1').update({phases:FV.arrayUnion('구현')})));
+  await t('팀장 단계 이름 변경은 업무 · 칸 · 대기 요청과 함께',async()=>{await db('bob').doc('teams/a1/tasks/owned').update({assigneeUid:'bob',status:'진행'});await db('bob').doc('teams/a1/taskEdits/owned').set(editData('bob'));const d=db('alice'),b=d.batch();b.update(d.doc('teams/a1'),{phases:['새기획','조사','구현']});for(const c of ['tasks','slots','taskEdits'])b.update(d.doc(`teams/a1/${c}/${c==='slots'?'linked':'owned'}`),{phase:'새기획'});await assertSucceeds(b.commit());});
+  await t('문서 칸 배치 · 링크 저장+소식 · 링크 비우기',async()=>{const d=db('bob');await assertSucceeds(d.doc('teams/a1/slots/linked').update({phase:'조사',order:1}));const b=d.batch();b.update(d.doc('teams/a1/slots/linked'),{linkUrl:'https://example.test/a',assigneeUid:'bob',filledAt:new Date()});b.set(d.doc('teams/a1/notices/file'),noticeData('file','bob','문서등록'));await assertSucceeds(b.commit());await assertSucceeds(d.doc('teams/a1/slots/linked').update({linkUrl:'',assigneeUid:'',filledAt:null}));});
+  await t('★ 다른 사람 이름으로 문서 채우기와 소식 쓰기 거부',async()=>{await assertFails(db('bob').doc('teams/a1/slots/linked').update({assigneeUid:'alice',linkUrl:'x'}));await assertFails(db('bob').doc('teams/a1/notices/spoof').set(noticeData('spoof','alice','문서등록')));});
+  await t('독립 파일 칸 만들기 · 삭제',async()=>{await assertSucceeds(db('bob').doc('teams/a1/slots/file').set(slotData('file',{linkUrl:'https://example.test/f',assigneeUid:'bob'})));await assertSucceeds(db('bob').doc('teams/a1/slots/file').delete());});
+  await t('회의 생성 · 내 표 저장 · 팀장 확정과 소식',async()=>{await assertSucceeds(db('bob').doc('teams/a1/polls/main').set({pollId:null,title:'회의',from:new Date(),to:new Date(),minutes:60,confirmedSlot:''}));await assertSucceeds(db('bob').doc('teams/a1/polls/main/votes/bob').set({slotKeys:['월-9','화-15']}));const d=db('alice'),b=d.batch();b.update(d.doc('teams/a1/polls/main'),{confirmedSlot:'화-15'});b.set(d.doc('teams/a1/notices/meeting'),noticeData('meeting','alice','회의확정'));await assertSucceeds(b.commit());});
+  await t('★ 다른 사람의 회의 표 · 일반 팀원 확정 거부',async()=>{await assertFails(db('bob').doc('teams/a1/polls/main/votes/alice').set({slotKeys:[]}));await assertFails(db('bob').doc('teams/a1/polls/main').update({confirmedSlot:'월-9'}));});
+  await t('익명 컨디션 increment만 허용하고 작성자 필드 거부',async()=>{const r=db('bob').doc('teams/a1/conditions/2026-W48');await assertSucceeds(r.set({week:'2026-W48',counts:{'여유':FV.increment(1)}},{merge:true}));await assertSucceeds(r.set({week:'2026-W48',counts:{'빠듯':FV.increment(1)}},{merge:true}));await assertFails(r.update({'counts.여유':99}));await assertFails(r.update({uid:'bob'}));});
+  await t('알림 읽음은 자기 UID만 추가, 본문/작성자 위조 차단',async()=>{const r=db('bob').doc('teams/a1/notices/meeting');await assertSucceeds(r.update({readBy:FV.arrayUnion('bob')}));await assertFails(r.update({readBy:FV.arrayUnion('carol')}));await assertFails(r.update({senderUid:'bob'}));await assertFails(r.update({body:'위조'}));});
+  await t('닉네임 일괄 변경은 팀마다 본인 이름과 본인 소식만 고친다',async()=>{await createTeam('alice','a2');await join('bob','a2','CODEA2');for(const id of ['a1','a2']){const d=db('bob');await d.doc(`teams/${id}/notices/nick`).set({...noticeData('nick','bob','문서등록'),teamId:id});const docs=await assertSucceeds(d.collection(`teams/${id}/notices`).where('senderUid','==','bob').get());const b=d.batch();b.update(d.doc(`teams/${id}/members/bob`),{name:'새닉네임'});for(const n of docs.docs)b.update(n.ref,{body:'새닉네임님이 올렸어요'});await assertSucceeds(b.commit());}});
+  await t('확정 업무를 맡은 팀원의 퇴장도 담당과 노트를 함께 정리한다',async()=>{await db('alice').doc('teams/a1/tasks/owned').update({confirmed:true,status:'완료'});const d=db('bob'),b=d.batch();b.update(d.doc('teams/a1/tasks/owned'),{assigneeUid:'',status:'완료'});b.delete(d.doc('teams/a1/notes/bob'));b.delete(d.doc('teams/a1/noteOwners/bob'));b.delete(d.doc('teams/a1/members/bob'));b.update(d.doc('users/bob'),{teamIds:FV.arrayRemove('a1')});b.update(d.doc('teams/a1'),{memberCount:FV.increment(-1)});await assertSucceeds(b.commit());});
+  await t('팀장 단계 삭제는 관련 소식·요청·칸·업무 삭제와 단계 목록을 갱신한다',async()=>{const d=db('alice'),b=d.batch();for(const p of ['notices/edit','taskEdits/owned','taskEditLogs/edit','slots/linked','tasks/owned'])b.delete(d.doc(`teams/a1/${p}`));b.update(d.doc('teams/a1'),{phases:['조사','구현']});await assertSucceeds(b.commit());});
+
+  console.log('\n[방 만들기 · 참여 · 정리]');
+  await reset();await createTeam('alice','a1');await join('bob','a1','CODEA1');
+  await t('방+chatMeta 정상 트랜잭션 생성',()=>assertSucceeds(makeRoom('bob','r1')));
+  await t('★ chatMeta 없이 방 생성 거부',()=>assertFails(db('bob').doc('teams/a1/rooms/orphan').set(roomData('orphan','bob'))));
+  await t('★ 방 없이 chatMeta에 가짜 ID 추가 거부',()=>assertFails(db('bob').doc('teams/a1/chatMeta/rooms').update({activeRoomIds:FV.arrayUnion('fake')})));
+  await t('★ 방 생성자 위조 · 소유권 변경 · 남의 삭제 표시 거부',async()=>{await assertFails(db('alice').doc('teams/a1/rooms/r1').update({creatorUid:'alice'}));await assertFails(db('alice').doc('teams/a1/rooms/r1').update({deletedAt:new Date()}));await assertFails(db('alice').doc('teams/a1/rooms/forged').set(roomData('forged','bob')));});
+  await t('미참여자도 방 글을 읽지만 쓰기는 거부',async()=>{await assertSucceeds(db('alice').collection('teams/a1/rooms/r1/messages').get());await assertFails(db('alice').doc('teams/a1/rooms/r1/messages/a').set(messageData('a','alice')));});
+  await t('내 UID로 참여한 뒤 메시지 쓰기 허용',async()=>{await assertSucceeds(db('alice').doc('teams/a1/rooms/r1').update({participantUids:FV.arrayUnion('alice')}));await assertSucceeds(db('alice').doc('teams/a1/rooms/r1/messages/a').set(messageData('a','alice')));});
+  await t('★ 타인 참여 UID 추가 거부',()=>assertFails(db('alice').doc('teams/a1/rooms/r1').update({participantUids:FV.arrayUnion('carol')})));
+  await t('방 5개는 생성, 6번째는 meta 한도로 거부',async()=>{for(let i=2;i<=5;i++)await assertSucceeds(makeRoom('bob',`r${i}`));await assertFails(makeRoom('bob','r6'));});
+  await t('방 삭제 표시+meta 제거 뒤 글쓰기 거부, 만든 사람 글/방 정리 허용',async()=>{const d=db('bob'),b=d.batch();b.update(d.doc('teams/a1/rooms/r1'),{deletedAt:new Date()});b.update(d.doc('teams/a1/chatMeta/rooms'),{activeRoomIds:FV.arrayRemove('r1')});await assertSucceeds(b.commit());await assertFails(db('alice').doc('teams/a1/rooms/r1/messages/b').set(messageData('b','alice')));await assertSucceeds(d.doc('teams/a1/rooms/r1/messages/a').delete());await assertSucceeds(d.doc('teams/a1/rooms/r1').delete());});
+
+  console.log('\n[문서 타입 · 길이 · 숫자 경계 · 옛 필드 호환]');
+  for(const [name,fields] of [['제목101',{title:'x'.repeat(101)}],['내용501',{detail:'x'.repeat(501)}],['예상시간음수',{estHours:-1}],['예상시간문자',{estHours:'2'}],['난이도0',{difficulty:0}],['난이도4',{difficulty:4}],['난이도실수',{difficulty:1.5}],['추가필드',{admin:true}],['제목숫자',{title:7}]]) {
+    await t(`★ 업무 입력 거부: ${name}`,()=>assertFails(db('bob').doc(`teams/a1/tasks/invalid`).set(taskData('invalid',fields))));
+  }
+  await t('업무 제목100 · 내용500 · 예상시간0 · 난이도1/3 허용',async()=>{for(const d of [1,3])await assertSucceeds(db('bob').doc(`teams/a1/tasks/boundary${d}`).set(taskData(`boundary${d}`,{title:'가'.repeat(100),detail:'나'.repeat(500),estHours:0,difficulty:d})));});
+  await t('★ 팀·멤버·칸·회의·표·요청·소식·노트·방의 추가 필드 거부',async()=>{
+    for(const [p,v] of [['teams/a1',{secret:1}],['teams/a1/members/alice',{secret:1}],['teams/a1/slots/s1',{secret:1}]])await assertFails(db('alice').doc(p).update(v));
+    await assertFails(db('alice').doc('teams/a1/polls/main').set({title:'x',secret:1}));
+    await assertFails(db('alice').doc('teams/a1/polls/main/votes/alice').set({slotKeys:[],secret:1}));
+    await assertFails(db('bob').doc('teams/a1/taskEdits/owned').set({...editData('bob'),secret:1}));
+    await assertFails(db('bob').doc('teams/a1/notices/invalid').set({...noticeData('invalid','bob','문서등록'),secret:1}));
+    await assertFails(db('bob').doc('teams/a1/notes/bob').set({memo:'x',secret:1}));
+    await assertFails(db('bob').doc('teams/a1/rooms/r2').update({secret:1}));
+  });
+  await t('새 필드 없는 옛 업무·칸·소식 수정 허용',async()=>{
+    await seed(async s=>{await s.doc('teams/a1/tasks/old').set({title:'옛 업무',assigneeUid:'',status:'대기'});await s.doc('teams/a1/slots/old').set({title:'옛 칸'});await s.doc('teams/a1/notices/old').set({type:'문서등록',senderUid:'bob',body:'옛 글'});});
+    await assertSucceeds(db('bob').doc('teams/a1/tasks/old').update({title:'수정'}));await assertSucceeds(db('bob').doc('teams/a1/slots/old').update({phase:'기획',order:0}));await assertSucceeds(db('bob').doc('teams/a1/notices/old').update({readBy:FV.arrayUnion('bob')}));
+  });
+
+
+  console.log('\n[이행 · 삭제 중 권한 · 넓은 앱 묶음]');
+  await reset();await createTeam('alice','a1');await join('bob','a1','CODEA1');
+  await t('★ 프로젝트 삭제 시작 전 팀장도 남의 방·노트를 지우지 못한다',async()=>{
+    await makeRoom('bob','privateRoom');
+    const d=db('bob'),b=d.batch();b.set(d.doc('teams/a1/notes/bob'),{memo:'비밀'});b.set(d.doc('teams/a1/noteOwners/bob'),{uid:'bob'});await b.commit();
+    await assertFails(db('alice').doc('teams/a1/rooms/privateRoom').delete());await assertFails(db('alice').doc('teams/a1/notes/bob').delete());
+    await assertFails(db('bob').doc('teams/a1/noteOwners/bob').delete());
+  });
+  await t('삭제 시작 후 신규 참여와 팀장 교체를 차단한다',async()=>{
+    await assertSucceeds(db('alice').doc('teams/a1').update({deleting:true}));
+    await assertFails(join('carol','a1','CODEA1'));await assertFails(chooseLeader('alice','a1','bob',['alice','bob']));
+    await assertFails(db('alice').doc('teams/a1').update({deleting:false}));
+    const d=db('alice'),b=d.batch();b.delete(d.doc('teams/a1/rooms/privateRoom'));b.delete(d.doc('teams/a1/notes/bob'));b.delete(d.doc('teams/a1/noteOwners/bob'));await assertSucceeds(b.commit());
+  });
+  await reset();await createTeam('alice','a1');await join('bob','a1','CODEA1');
+  await t('업무 200개 담당 해제와 퇴장 트랜잭션도 규칙 한도 안이다',async()=>{
+    await seed(async s=>{const b=s.batch();for(let i=0;i<200;i++)b.set(s.doc(`teams/a1/tasks/leave${i}`),taskData(`leave${i}`,{assigneeUid:'bob',confirmed:true,status:i%2?'완료':'진행'}));await b.commit();});
+    const d=db('bob'),owned=await d.collection('teams/a1/tasks').where('assigneeUid','==','bob').get();
+    await assertSucceeds(d.runTransaction(async tx=>{
+      await tx.get(d.doc('teams/a1'));const tasks=[];for(const doc of owned.docs)tasks.push(await tx.get(doc.ref));
+      for(const doc of tasks)tx.update(doc.ref,{assigneeUid:'',status:doc.data().status==='완료'?'완료':'대기'});
+      tx.delete(d.doc('teams/a1/members/bob'));tx.delete(d.doc('teams/a1/notes/bob'));tx.delete(d.doc('teams/a1/noteOwners/bob'));
+      tx.update(d.doc('users/bob'),{teamIds:FV.arrayRemove('a1')});tx.update(d.doc('teams/a1'),{memberCount:FV.increment(-1)});
+    }));
+  });
+  await t('옛 문서 이행은 공개 목록·비공개 차단·탈퇴자 노트 색인을 보존한다',async()=>{
+    await reset();
+    const {planMigration}=require('../migrations/prepare-release');
+    const docs=[
+      {path:'teams/legacy',data:{teamId:'legacy',name:'옛 팀',leaderUid:'alice',inviteCode:'LEGACY',phases:['기획']}},
+      {path:'teams/legacy/members/alice',data:mem('alice','팀원')},
+      {path:'teams/legacy/members/bob',data:mem('bob','팀장')},
+      {path:'teams/legacy/members/carol',data:mem('carol')},
+      ...['alice','bob','carol'].map(u=>({path:`users/${u}`,data:{uid:u,name:u,teamIds:[]}})),
+      {path:'teams/legacy/delays/public',data:{taskId:'x',requesterUid:'bob',newDue:new Date()}},
+      {path:'teams/legacy/delays/secret',data:{taskId:'x',requesterUid:'bob',scope:'팀장에게만',newDue:new Date()}},
+      {path:'teams/legacy/notices/public',data:{type:'문서등록',senderUid:'bob',body:'옛 소식'}},
+      {path:'teams/legacy/notices/secret',data:{type:'지연요청',senderUid:'bob',targetUid:'alice',refId:'secret',body:'옛 비공개'}},
+      {path:'teams/legacy/notes/departed',data:{memo:'탈퇴자의 옛 노트'}}
+    ];
+    const writes=planMigration(docs);
+    await seed(async d=>{for(const item of docs)await d.doc(item.path).set(item.data);for(const item of writes)await d.doc(item.path).set(item.data,{merge:true});});
+    for(const c of ['notices','delays']){
+      const snapshot=await assertSucceeds(db('carol').collection(`teams/legacy/${c}`).where('audience','==','team').get());assert.deepStrictEqual(snapshot.docs.map(d=>d.id),['public']);
+      await assertFails(db('carol').doc(`teams/legacy/${c}/secret`).get());await assertSucceeds(db('alice').doc(`teams/legacy/${c}/secret`).get());
+    }
+    assert((await db('alice').doc('teams/legacy/noteOwners/departed').get()).exists);
+    assert.strictEqual((await db('bob').doc('teams/legacy/members/bob').get()).data().role,'팀원');
+    await assertSucceeds(db('dave').doc('inviteCodes/LEGACY').get());
+  });
+  await t('이행 계획은 사용자 누락·한도 초과를 임의로 숨기지 않는다',()=>{
+    const {planMigration}=require('../migrations/prepare-release');
+    assert.throws(()=>planMigration([{path:'teams/t',data:{}},{path:'teams/t/members/x',data:mem('x')}]),/사용자 문서/);
+    const docs=[{path:'users/a',data:{uid:'a',teamIds:[]}}];for(let i=0;i<6;i++){docs.push({path:`teams/t${i}`,data:{leaderUid:'a'}});docs.push({path:`teams/t${i}/members/a`,data:mem('a')});}
+    assert.throws(()=>planMigration(docs),/참여 5개/);
+  });
+
+  await t('★ 단계·의존 업무 목록의 문자열 아닌 원소 거부',async()=>{
+    await reset();await createTeam('alice','a1');
+    await assertFails(db('alice').doc('teams/a1').update({phases:[123]}));
+    await assertFails(db('alice').doc('teams/a1/tasks/t1').update({dependsOn:[123]}));
+    for(const bad of [null,true,{},123]) await assertFails(db('alice').doc('teams/a1/tasks/t1').update({dependsOn:[...Array.from({length:199},(_,i)=>`task${i}`),bad]}));
+    await assert.rejects(async()=>db('alice').doc('teams/a1/tasks/t1').update({dependsOn:[[]]}),/Nested arrays/);
+    await assertFails(db('alice').doc('teams/a1').update({phases:['단계\u001f이름']}));
+  });
+  await t('★ 회의 격자 밖의 값 거부',async()=>{
+    await assertFails(db('alice').doc('teams/a1/polls/main/votes/alice').set({slotKeys:['토-30']}));
+  });
+  await t('최종발표 템플릿 15업무·15칸·팀·초대·소속 전체 트랜잭션',async()=>{
+    await reset();const d=db('alice');
+    await assertSucceeds(d.runTransaction(async tx=>{
+      await tx.get(d.doc('users/alice'));
+      tx.set(d.doc('teams/full'),team('full','alice',{template:'최종발표',dueDate:null,invitePublished:true,creditFields:null,creditFormRevision:0,deleting:false}));
+      tx.set(d.doc('teams/full/members/alice'),mem('alice','팀장',{joinCode:null}));
+      tx.update(d.doc('users/alice'),{teamIds:FV.arrayUnion('full')});
+      tx.set(d.doc('inviteCodes/CODEFULL'),{teamId:'full',name:'T-full',template:'최종발표',dueDate:null,phases:['기획','조사']});
+      for(let i=0;i<15;i++){tx.set(d.doc(`teams/full/tasks/t${i}`),taskData(`t${i}`));tx.set(d.doc(`teams/full/slots/s${i}`),slotData(`s${i}`,{taskId:`t${i}`,phase:'기획',order:i}));}
+    }));
+  });
+  await t('기한 확인은 요청 한 문서 읽기와 연결 소식 갱신만 한다',async()=>{
+    await reset();await createTeam('alice','a1');await join('bob','a1','CODEA1');
+    await seed(d=>d.doc('teams/a1/tasks/owned').set(taskData('owned',{assigneeUid:'bob'})));
+    await delayBatch('bob','a1','ask','owned','팀장에게만');const d=db('alice');
+    await assertSucceeds(d.runTransaction(async tx=>{const ref=d.doc('teams/a1/delays/ask'),req=await tx.get(ref);tx.update(ref,{acks:FV.arrayUnion('alice')});tx.update(d.doc(`teams/a1/notices/${req.data().noticeId}`),{updatedAt:FV.serverTimestamp()});}));
+  });
+  await t('★ 기한 요청에서 소식 쓰기를 빼는 묶음 거부',async()=>{
+    const d=db('bob'),b=d.batch(),due=new Date('2027-01-01'),old=await d.doc('teams/a1/tasks/owned').get();
+    b.set(d.doc('teams/a1/delays/missingNotice'),{reqId:'missingNotice',noticeId:'missingNotice',taskId:'owned',requesterUid:'bob',oldDue:old.data().dueDate,newDue:due,reason:'',scope:'팀 전체',audience:'team',acks:[]});
+    b.update(d.doc('teams/a1/tasks/owned'),{dueDate:due});await assertFails(b.commit());
+  });
+  await t('★ 기존 일반 소식을 재사용하는 기한 요청 거부',async()=>{
+    const d=db('bob'),notice='existing',due=new Date('2027-01-02');
+    await d.doc(`teams/a1/notices/${notice}`).set(noticeData(notice,'bob','문서등록',{refId:notice}));
+    const old=await d.doc('teams/a1/tasks/owned').get(),b=d.batch();
+    b.set(d.doc(`teams/a1/delays/${notice}`),{reqId:notice,noticeId:notice,taskId:'owned',requesterUid:'bob',oldDue:old.data().dueDate,newDue:due,reason:'',scope:'팀 전체',audience:'team',acks:[]});
+    b.update(d.doc('teams/a1/tasks/owned'),{dueDate:due});await assertFails(b.commit());
+  });
+  await t('이행 계획은 아직 안내가 없는 두 팀의 코드 충돌도 거부한다',()=>{
+    const {planMigration}=require('../migrations/prepare-release');
+    const docs=[{path:'users/alice',data:{uid:'alice',teamIds:[]}}];
+    for(const id of ['a','b']){docs.push({path:`teams/${id}`,data:{leaderUid:'alice',inviteCode:'SAME'}});docs.push({path:`teams/${id}/members/alice`,data:mem('alice','팀장')});}
+    assert.throws(()=>planMigration(docs),/초대 코드 충돌/);
+  });
+  await t('단계 100개·의존 업무 200개 경계값도 규칙 계산 한도 안이다',async()=>{
+    await reset();await createTeam('alice','a1');
+    await assertSucceeds(db('alice').doc('teams/a1').update({phases:Array.from({length:100},(_,i)=>`단계${i}`)}));
+    await assertSucceeds(db('alice').doc('teams/a1/tasks/t1').update({dependsOn:Array.from({length:200},(_,i)=>`task${i}`)}));
+  });
   const failed = results.filter((r) => !r[0]).length;
   console.log(`\n합계 ${results.length}개 중 통과 ${results.length - failed} · 실패 ${failed}`);
   await env.cleanup();

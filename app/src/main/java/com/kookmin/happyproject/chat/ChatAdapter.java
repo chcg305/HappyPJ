@@ -122,7 +122,8 @@ class ChatAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
 
     private void bindSender(Holder h, ChatItem item) {
         Member m = members.get(item.senderUid());
-        String name = m == null ? h.itemView.getContext().getString(R.string.chat_unknown_member) : m.name;
+        String name = m == null || m.name == null || m.name.isEmpty()
+                ? h.itemView.getContext().getString(R.string.account_deleted_user) : m.name;
         Ui.bindAvatar(h.avatar, name, m == null ? null : m.color);
         com.kookmin.happyproject.mypage.ProfilePhotos.bind(h.avatar, m == null ? null : m.uid);   // 프로필 사진 (마이페이지)
         Ui.setCrown(h.avatar, Ui.isLeader(m));   // 팀장이면 👑 (v1.5)
@@ -162,7 +163,7 @@ class ChatAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
             List<String> names = new ArrayList<>();
             for (String uid : d.acks) {
                 Member m = members.get(uid);
-                if (m != null) names.add(m.name);
+                names.add(m == null || m.name == null || m.name.isEmpty() ? c.getString(R.string.account_deleted_user) : m.name);
             }
             h.acks.setText(c.getString(R.string.chat_acks_format,
                     android.text.TextUtils.join(c.getString(R.string.chat_name_joiner), names)));

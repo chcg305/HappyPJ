@@ -1538,4 +1538,70 @@ public class FirestoreRepo {
         if (list == null) return;
         for (Listener<?> l : new ArrayList<>(list)) l.reload.run();
     }
+
+    // 출시용 계정 기능은 AccountOps에 두어 기존 저장소 구현과 수정 범위를 나눈다 (11/23).
+    public void sendPasswordReset(String email, RepoCallback<Void> cb) {
+        AccountOps.sendPasswordReset(email, cb);
+    }
+
+    public void loadAccountDeleteCheck(RepoCallback<com.kookmin.happyproject.model.AccountDeleteCheck> cb) {
+        AccountOps.loadAccountDeleteCheck(cb);
+    }
+
+    public void deleteAccount(String password, RepoCallback<Void> cb) {
+        String uid = currentUid();
+        AccountOps.deleteAccount(password, new RepoCallback<Void>() {
+            @Override public void onResult(Void v) {
+                // 메모리 구현의 노트는 팀을 이미 나간 경우까지 소유자 기준으로 지운다.
+                fakeNotes.keySet().removeIf(key -> key.endsWith("/" + uid));
+                cb.onResult(null);
+            }
+            @Override public void onError(Exception e) { cb.onError(e); }
+        });
+    }
+
+    public boolean isEmailVerified() {
+        return AccountOps.isEmailVerified();
+    }
+
+    public void resendEmailVerification(RepoCallback<Void> cb) {
+        AccountOps.resendEmailVerification(cb);
+    }
+
+    public void refreshEmailVerification(RepoCallback<Boolean> cb) {
+        AccountOps.refreshEmailVerification(cb);
+    }
+
+    public void signInForAccount(String email, String password, RepoCallback<User> cb) {
+        AccountOps.signIn(email, password, cb);
+    }
+
+    public void signUpWithConsent(String name, String email, String password, String termsVersion, RepoCallback<User> cb) {
+        AccountOps.signUp(name, email, password, termsVersion, cb);
+    }
+
+    public void changeAccountPassword(String currentPassword, String newPassword, RepoCallback<Void> cb) {
+        AccountOps.changePassword(currentPassword, newPassword, cb);
+    }
+
+
+    public void clearAccountLocalCache(RepoCallback<Void> cb) {
+        AccountOps.clearLocalCache(new RepoCallback<Void>() {
+            @Override public void onResult(Void v) {
+                // 종료된 Firestore 인스턴스를 다음 로그인에서 다시 쓰지 않도록 저장소도 새로 만든다.
+                if (Backend.REAL) {
+                    users.clear(); teams.clear(); photos.clear(); fakeNotes.clear(); listeners.clear();
+                    instance = null;
+                }
+                cb.onResult(null);
+            }
+            @Override public void onError(Exception e) { cb.onError(e); }
+        });
+    }
+
+
+    public void prepareAccountStartup() {
+        AccountOps.prepareStartup();
+    }
+
 }

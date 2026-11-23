@@ -233,8 +233,6 @@
     <string name="login_et_pw_hint">••••••••</string>
     <string name="login_btn_login">로그인</string>
     <string name="login_btn_forgot">비밀번호를 잊었나요?</string>
-    <string name="login_text6">또는</string>
-    <string name="login_text7">구글 계정으로 계속하기</string>
     <string name="login_tv_toggle_hint">계정이 없나요?</string>
     <string name="login_btn_toggle">회원가입</string>
     <string name="login_text8">학교 이메일이 아니어도 가입할 수 있어요</string>
@@ -288,8 +286,6 @@
     <string name="login_has_account">이미 계정이 있나요?</string>
     <string name="login_need_email_pw">이메일과 비밀번호를 입력해 주세요</string>
     <string name="login_need_name">이름을 입력해 주세요</string>
-    <string name="login_forgot_later">비밀번호 재설정은 Firebase 연동 뒤에 붙어요</string>
-    <string name="login_google_later">구글 로그인은 Firebase 연동 뒤에 동작해요</string>
     <string name="create_slot_info_format">제출 칸 %d개가 자동으로 만들어져요</string>
     <string name="create_slot_info_custom">칸 1개로 시작하고 필요한 만큼 늘려요</string>
     <string name="create_due_final">최종발표 마감</string>
@@ -364,7 +360,6 @@
     <string name="err_leader_self">내가 팀장이에요. 팀 전체로 보내 주세요</string>
     <string name="err_unknown">문제가 생겼어요</string>
     <string name="cd_logo">해피프로젝트 로고</string>
-    <string name="cd_google">구글</string>
     <string name="cd_selected">선택</string>
 
     <!-- 할당 탭 (S-08 업무 · S-08b 업무 만들기).  담당 : 아이게림 -->

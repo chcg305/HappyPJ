@@ -60,13 +60,50 @@
             android:paddingTop="10dp" android:paddingBottom="8dp">
             <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
                 android:text="@string/login_text5" android:textColor="@color/muted" android:textSize="@dimen/text_label" />
-            <EditText android:id="@+id/etPw" android:layout_width="match_parent"
+            <EditText android:id="@+id/etPw" android:saveEnabled="false" android:layout_width="match_parent"
                 android:layout_height="wrap_content" android:background="@null"
                 android:hint="@string/login_et_pw_hint" android:inputType="textPassword" android:padding="0dp"
                 android:textColor="@color/ink" android:textColorHint="@color/muted" android:textSize="@dimen/text_section" />
         </LinearLayout>
 
-        <TextView android:id="@+id/btnLogin" android:layout_width="match_parent"
+        <TextView android:id="@+id/tvPasswordRule" style="@style/Text.Caption"
+            android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:layout_marginTop="@dimen/card_gap" android:text="@string/account_password_rule"
+            android:visibility="gone" />
+        <LinearLayout android:id="@+id/llConsent" android:layout_width="match_parent"
+            android:layout_height="wrap_content" android:orientation="vertical"
+            android:layout_marginTop="@dimen/card_padding" android:visibility="gone">
+            <androidx.appcompat.widget.AppCompatCheckBox android:id="@+id/cbConsentAll"
+                style="@style/Text.Body" android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:minHeight="@dimen/button_height" android:text="@string/account_consent_all" />
+            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="center_vertical">
+                <androidx.appcompat.widget.AppCompatCheckBox android:id="@+id/cbConsentTerms"
+                    style="@style/Text.Caption" android:layout_width="0dp" android:layout_weight="1"
+                    android:layout_height="wrap_content" android:minHeight="@dimen/button_height"
+                    android:text="@string/account_consent_terms" />
+                <androidx.appcompat.widget.AppCompatButton android:id="@+id/btnConsentTerms"
+                    style="@style/Button" android:layout_width="wrap_content" android:layout_height="wrap_content"
+                    android:text="@string/account_view" android:contentDescription="@string/account_view_terms" />
+            </LinearLayout>
+            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="center_vertical">
+                <androidx.appcompat.widget.AppCompatCheckBox android:id="@+id/cbConsentPrivacy"
+                    style="@style/Text.Caption" android:layout_width="0dp" android:layout_weight="1"
+                    android:layout_height="wrap_content" android:minHeight="@dimen/button_height"
+                    android:text="@string/account_consent_privacy" />
+                <androidx.appcompat.widget.AppCompatButton android:id="@+id/btnConsentPrivacy"
+                    style="@style/Button" android:layout_width="wrap_content" android:layout_height="wrap_content"
+                    android:text="@string/account_view" android:contentDescription="@string/account_view_privacy" />
+            </LinearLayout>
+            <androidx.appcompat.widget.AppCompatCheckBox android:id="@+id/cbConsentAge"
+                style="@style/Text.Caption" android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:minHeight="@dimen/button_height" android:text="@string/account_consent_age" />
+        </LinearLayout>
+        <TextView android:id="@+id/tvAuthGuard" style="@style/Text.Caption"
+            android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:layout_marginTop="@dimen/card_gap" android:textColor="@color/late" android:visibility="gone" />
+        <ProgressBar android:id="@+id/progressAccount" android:layout_width="@dimen/icon_size"
+            android:layout_height="@dimen/icon_size" android:visibility="gone" />
+        <androidx.appcompat.widget.AppCompatButton android:id="@+id/btnLogin" android:layout_width="match_parent"
             android:layout_height="54dp" android:layout_marginTop="18dp"
             android:background="@drawable/bg_btn_primary" android:gravity="center"
             android:text="@string/login_btn_login" android:textColor="@color/on_primary_button"
@@ -76,30 +113,6 @@
             android:layout_height="wrap_content" android:layout_marginTop="16dp"
             android:padding="6dp" android:text="@string/login_btn_forgot"
             android:textColor="@color/sub" android:textSize="@dimen/text_note" />
-
-        <!-- 또는 -->
-        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
-            android:layout_marginTop="12dp" android:gravity="center_vertical"
-            android:orientation="horizontal">
-            <View android:layout_width="0dp" android:layout_height="1dp"
-                android:layout_weight="1" android:background="@color/border" />
-            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
-                android:paddingStart="12dp" android:paddingEnd="12dp" android:text="@string/login_text6"
-                android:textColor="@color/muted" android:textSize="@dimen/text_caption" />
-            <View android:layout_width="0dp" android:layout_height="1dp"
-                android:layout_weight="1" android:background="@color/border" />
-        </LinearLayout>
-
-        <LinearLayout android:id="@+id/btnGoogle" android:layout_width="match_parent"
-            android:layout_height="54dp" android:layout_marginTop="12dp"
-            android:background="@drawable/bg_btn_outline" android:gravity="center"
-            android:orientation="horizontal">
-            <ImageView android:layout_width="20dp" android:layout_height="20dp"
-                android:src="@drawable/ic_google" android:contentDescription="@string/cd_google" />
-            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
-                android:layout_marginStart="10dp" android:text="@string/login_text7"
-                android:textColor="@color/ink" android:textSize="@dimen/text_card_title" android:textStyle="bold" />
-        </LinearLayout>
 
         <LinearLayout android:layout_width="wrap_content" android:layout_height="wrap_content"
             android:layout_marginTop="18dp" android:orientation="horizontal">
@@ -115,5 +128,14 @@
         <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
             android:layout_marginTop="18dp" android:text="@string/login_text8"
             android:textColor="@color/muted" android:textSize="@dimen/text_caption" />
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:orientation="horizontal" android:gravity="center" android:layout_marginTop="@dimen/card_gap">
+            <androidx.appcompat.widget.AppCompatButton android:id="@+id/btnTerms" style="@style/Button"
+                android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:text="@string/account_terms" android:textAppearance="@style/Text.Caption" />
+            <androidx.appcompat.widget.AppCompatButton android:id="@+id/btnPrivacy" style="@style/Button"
+                android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:text="@string/account_privacy" android:textAppearance="@style/Text.Caption" />
+        </LinearLayout>
     </LinearLayout>
 </ScrollView>

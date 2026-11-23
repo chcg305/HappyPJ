@@ -124,6 +124,12 @@ public class ChatFragment extends Fragment {
         barJoin = view.findViewById(R.id.barJoin);
         btnJoinRoom = view.findViewById(R.id.btnJoinRoom);
         btnJoinRoom.setOnClickListener(v -> join());
+        view.findViewById(R.id.btnChatSafety).setOnClickListener(v -> {
+            if (dialog != null) dialog.dismiss();
+            dialog = new AlertDialog.Builder(requireContext()).setTitle(R.string.account_chat_safety_title)
+                    .setMessage(R.string.account_chat_safety_body).setPositiveButton(R.string.account_close, null).create();
+            dialog.show();
+        });
 
         LinearLayoutManager lm = new LinearLayoutManager(getContext());
         lm.setStackFromEnd(true);   // 메신저처럼 최신 메시지가 아래에 붙어 있게

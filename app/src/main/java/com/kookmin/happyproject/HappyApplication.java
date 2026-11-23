@@ -15,6 +15,8 @@ public class HappyApplication extends Application {
     public void onCreate() {
         super.onCreate();
         AppSettings.applyScreenMode(this);
+        // 가입 중 앱이 종료되어도 동의 기록 없는 세션으로 자동 로그인하지 않게 복구한다.
+        com.kookmin.happyproject.data.FirestoreRepo.get().prepareAccountStartup();
         // 앱 안 언어 고르기를 없앴다(11/19). 예전에 다른 언어를 골라 둔 기기도 다시 휴대폰 언어로 돌린다.
         // 안드로이드 13 이상은 시스템이 앱 언어를 기억하므로 LocaleManager 에서 직접 지운다
         // (Application 단계에서는 AppCompat 이 저장된 값을 아직 읽지 못해 빈 값으로 보인다)

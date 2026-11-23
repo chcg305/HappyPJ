@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical"
+    android:padding="@dimen/card_padding">
+    <TextView android:id="@+id/tvVerificationState" style="@style/Text.Body"
+        android:layout_width="match_parent" android:layout_height="wrap_content" />
+    <androidx.appcompat.widget.AppCompatButton android:id="@+id/btnResendVerification" style="@style/Button.Outline"
+        android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="@dimen/card_gap"
+        android:text="@string/account_resend_verification" />
+</LinearLayout>

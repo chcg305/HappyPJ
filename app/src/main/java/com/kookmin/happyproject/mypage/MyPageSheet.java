@@ -150,6 +150,7 @@ public class MyPageSheet extends DialogFragment {
     public void onDestroyView() {
         generation++;
         if (dialog != null) { dialog.dismiss(); dialog = null; }
+        verificationRow = null;
         root = null;
         super.onDestroyView();
     }
@@ -377,12 +378,61 @@ public class MyPageSheet extends DialogFragment {
 
     // ───────────────────────── 계정 관리 ─────────────────────────
 
+    private boolean verificationBusy;
+    private View verificationRow;
+
     private void buildAccountRows() {
         LinearLayout box = root.findViewById(R.id.llMyAccount);
         box.removeAllViews();
         accountRow(box, "📷", R.string.mypage_photo_row, R.string.mypage_photo_row_sub, this::photoMenu);
         accountRow(box, "✏️", R.string.mypage_name_row, R.string.mypage_name_row_sub, this::nameDialog);
         accountRow(box, "🔒", R.string.mypage_pw_row, R.string.mypage_pw_row_sub, this::passwordDialog);
+        verificationRow = getLayoutInflater().inflate(R.layout.item_account_verification, box, false);
+        box.addView(verificationRow);
+        verificationRow.findViewById(R.id.btnResendVerification).setOnClickListener(v -> resendVerification());
+        bindVerification();
+        View delete = getLayoutInflater().inflate(R.layout.item_account_delete, box, false);
+        delete.setOnClickListener(v -> com.kookmin.happyproject.settings.AccountDeleteFlow.show(getParentFragmentManager()));
+        box.addView(delete);
+    }
+
+    @Override public void onResume() {
+        super.onResume();
+        FirestoreRepo.get().refreshEmailVerification(new RepoCallback<Boolean>() {
+            @Override public void onResult(Boolean verified) { if (isAdded() && root != null) bindVerification(); }
+            @Override public void onError(Exception e) {
+                if (!isAdded() || root == null || verificationRow == null) return;
+                ((TextView) verificationRow.findViewById(R.id.tvVerificationState)).setText(Ui.errorText(requireContext(), e));
+            }
+        });
+    }
+
+    private void bindVerification() {
+        if (verificationRow == null || root == null) return;
+        boolean verified = FirestoreRepo.get().isEmailVerified();
+        ((TextView) verificationRow.findViewById(R.id.tvVerificationState)).setText(verified ? R.string.account_verified : R.string.account_unverified);
+        View button = verificationRow.findViewById(R.id.btnResendVerification);
+        button.setVisibility(verified ? View.GONE : View.VISIBLE);
+        button.setEnabled(!verificationBusy);
+    }
+
+    private void resendVerification() {
+        if (verificationBusy) return;
+        verificationBusy = true; bindVerification();
+        FirestoreRepo.get().resendEmailVerification(new RepoCallback<Void>() {
+            @Override public void onResult(Void v) {
+                verificationBusy = false;
+                if (!isAdded() || root == null) return;
+                bindVerification();
+                Toast.makeText(requireContext(), R.string.account_verification_sent, Toast.LENGTH_LONG).show();
+            }
+            @Override public void onError(Exception e) {
+                verificationBusy = false;
+                if (!isAdded() || root == null) return;
+                bindVerification();
+                Toast.makeText(requireContext(), Ui.errorText(requireContext(), e), Toast.LENGTH_LONG).show();
+            }
+        });
     }
 
     private void accountRow(LinearLayout box, String icon, int title, int sub, Runnable click) {
@@ -665,12 +715,11 @@ public class MyPageSheet extends DialogFragment {
         form.findViewById(R.id.btnPwForgot).setOnClickListener(v -> {
             v.setEnabled(false);
             MyPageAccount.sendResetMail(res -> {
-                if (!isAdded()) return;
+                if (!isAdded() || root == null || !d.isShowing()) return;
                 v.setEnabled(true);
                 if (res == 0) {
                     d.dismiss();
-                    Toast.makeText(requireContext(), getString(R.string.mypage_pw_mail_sent,
-                            FirestoreRepo.get().currentEmail()), Toast.LENGTH_LONG).show();
+                    Toast.makeText(requireContext(), R.string.account_reset_sent, Toast.LENGTH_LONG).show();
                 } else {
                     showError(err, res);
                 }
@@ -679,14 +728,14 @@ public class MyPageSheet extends DialogFragment {
         d.setOnShowListener(x -> d.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
             String a = now.getText().toString(), b = next.getText().toString(), c2 = again.getText().toString();
             int problem = TextUtils.isEmpty(a) || TextUtils.isEmpty(b) || TextUtils.isEmpty(c2) ? R.string.mypage_pw_err_empty
-                    : b.length() < 6 ? R.string.mypage_pw_err_short
+                    : !com.kookmin.happyproject.data.AccountPolicy.validNewPassword(b) ? R.string.account_password_rule
                     : !b.equals(c2) ? R.string.mypage_pw_err_same
                     : a.equals(b) ? R.string.mypage_pw_err_unchanged : 0;
             if (problem != 0) { showError(err, problem); return; }
             err.setVisibility(View.GONE);
             v.setEnabled(false);
             MyPageAccount.changePassword(a, b, res -> {
-                if (!isAdded()) return;
+                if (!isAdded() || root == null || !d.isShowing()) return;
                 if (res == 0) {
                     d.dismiss();
                     Toast.makeText(requireContext(), R.string.mypage_pw_done, Toast.LENGTH_SHORT).show();

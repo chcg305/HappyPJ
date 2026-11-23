@@ -76,7 +76,8 @@ class ScheduleTaskSheet {
         TextView avatar = v.findViewById(R.id.tvTaskAvatar);
         if (who == null) {
             avatar.setVisibility(View.GONE);
-            ((TextView) v.findViewById(R.id.tvTaskAssignee)).setText(R.string.schedule_no_assignee);
+            ((TextView) v.findViewById(R.id.tvTaskAssignee)).setText(empty(t.assigneeUid)
+                    ? R.string.schedule_no_assignee : R.string.account_deleted_user);
         } else {
             Ui.bindAvatar(avatar, who, null);
             ((TextView) v.findViewById(R.id.tvTaskAssignee)).setText(who);

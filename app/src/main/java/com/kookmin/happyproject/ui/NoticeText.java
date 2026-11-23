@@ -18,6 +18,7 @@ public final class NoticeText {
     private static final int[] LABELS = {R.string.display_notice_leader,R.string.display_notice_unassign,R.string.display_notice_confirm,R.string.display_notice_approved,R.string.display_notice_release_approved,R.string.display_notice_edit,R.string.display_notice_release,R.string.display_notice_delay,R.string.display_notice_document};
     public static String body(Context c, Notice n) {
         String raw = n.body == null ? "" : n.body;
+        if (raw.startsWith("__account_deleted__")) raw = c.getString(R.string.account_deleted_user) + raw.substring("__account_deleted__".length());
         for (int i = 0; i < FORMATS.length; i++) {
             if (!FORMATS[i][0].equals(n.type)) continue;
             Matcher m = Pattern.compile(FORMATS[i][1]).matcher(raw);

@@ -152,5 +152,25 @@
                 android:layout_height="wrap_content"
                 android:text="@string/app_settings_logout" />
         </LinearLayout>
+        <androidx.appcompat.widget.AppCompatButton android:id="@+id/btnDeleteAccount"
+            style="@style/Button" android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:layout_gravity="end" android:text="@string/account_delete" android:textSize="@dimen/text_caption"
+            android:textColor="@color/sub" />
+        <TextView style="@style/Text.Section" android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:layout_marginTop="@dimen/card_padding" android:text="@string/account_legal_info" />
+        <androidx.appcompat.widget.AppCompatButton android:id="@+id/btnSettingsTerms" style="@style/Button"
+            android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="start|center_vertical"
+            android:text="@string/account_terms" />
+        <androidx.appcompat.widget.AppCompatButton android:id="@+id/btnSettingsPrivacy" style="@style/Button"
+            android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="start|center_vertical"
+            android:text="@string/account_privacy" />
+        <androidx.appcompat.widget.AppCompatButton android:id="@+id/btnSettingsLicenses" style="@style/Button"
+            android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="start|center_vertical"
+            android:text="@string/account_licenses" />
+        <androidx.appcompat.widget.AppCompatButton android:id="@+id/btnSettingsContact" style="@style/Button"
+            android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="start|center_vertical"
+            android:text="@string/account_contact" />
+        <TextView android:id="@+id/tvAppVersion" style="@style/Text.Caption" android:layout_width="match_parent"
+            android:layout_height="wrap_content" android:layout_marginTop="@dimen/card_gap" />
     </LinearLayout>
 </androidx.core.widget.NestedScrollView>

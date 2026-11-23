@@ -17,8 +17,16 @@ async function t(name, fn) {
   catch (e) { results.push([false, name]); console.log('  FAIL', name, '\n      ', String(e.message)); }
 }
 const cache = {};
-const db = (uid) => (cache[uid] = cache[uid] || env.authenticatedContext(uid).firestore());
+const db = (uid) => (cache[uid] = cache[uid] || env.authenticatedContext(uid, {auth_time: Math.floor(Date.now()/1000)}).firestore());
 const anon = () => (cache.__anon = cache.__anon || env.unauthenticatedContext().firestore());
+async function finishAccount(uid) {
+  const d=db(uid);return d.runTransaction(async tx=>{
+    const marker=d.doc(`accountDeletions/${uid}`),old=await tx.get(marker);if(old.exists)return;
+    const ref=d.doc(`users/${uid}`),u=await tx.get(ref);assert.deepStrictEqual(u.data().teamIds,[]);
+    tx.set(marker,{});tx.delete(d.doc(`profilePhotos/${uid}`));tx.delete(ref);
+  });
+}
+
 
 const team = (id, leader, extra = {}) => ({ teamId: id, name: 'T-' + id, leaderUid: leader, inviteCode: 'CODE' + id.toUpperCase(),
   plan: 'free', memberCount: 1, phases: ['기획', '조사'], template: 'mid', ...extra });
@@ -121,6 +129,13 @@ async function makeRoom(uid,id) {
   await t('여러 팀 목록 조회(documentId in)가 팀원에게 통과한다', async () => {
     await assertSucceeds(createTeam('alice', 'a2'));
     await assertSucceeds(db('alice').collection('teams').where(firebase.firestore.FieldPath.documentId(), 'in', ['a1', 'a2']).get());
+  });
+  await t('참여 한도 5개 팀 이름을 한 쿼리로 읽는다', async () => {
+    const ids = ['a1', 'a2', 'a3', 'a4', 'a5'];
+    for (const id of ids.slice(2)) await createTeam('alice', id);
+    const q = db('alice').collection('teams').where(firebase.firestore.FieldPath.documentId(), 'in', ids);
+    const snapshot = await assertSucceeds(q.get({source:'server'}));
+    assert.deepStrictEqual(snapshot.docs.map(doc => doc.id).sort(), ids);
   });
   await t('★ 비팀원의 documentId in 조회는 막힌다', () => assertFails(db('bob').collection('teams').where(firebase.firestore.FieldPath.documentId(), 'in', ['a1', 'a2']).get()));
   await t('teams 전체 목록은 아무도 못 읽는다', () => assertFails(db('alice').collection('teams').get()));
@@ -286,7 +301,7 @@ async function makeRoom(uid,id) {
         tx.update(d.doc(`users/${u}`), { teamIds: FV.arrayRemove('a1'), removedFrom: 'a1' });
         tx.delete(d.doc(`teams/a1/members/${u}`));
       }
-      tx.delete(d.doc('teams/a1'));
+      tx.set(d.doc('deletedTeams/a1'),{});tx.delete(d.doc('teams/a1'));
       tx.delete(d.doc('inviteCodes/CODEA1'));
     }));
   });
@@ -340,7 +355,7 @@ async function makeRoom(uid,id) {
       await assertSucceeds(d.runTransaction(async tx=>{
         const current=await tx.get(d.doc('teams/a1')); assert.strictEqual(current.data().leaderUid,actor);
         for(const u of chunk) { tx.update(d.doc(`users/${u}`),{teamIds:FV.arrayRemove('a1'),removedFrom:'a1'}); tx.delete(d.doc(`teams/a1/members/${u}`)); }
-        if(last) {tx.delete(d.doc('inviteCodes/CODEA1'));tx.delete(d.doc('teams/a1'));}
+        if(last) {tx.delete(d.doc('inviteCodes/CODEA1'));tx.set(d.doc('deletedTeams/a1'),{});tx.delete(d.doc('teams/a1'));}
       }));
       if(!last) assert((await d.doc(`teams/a1/members/${actor}`).get()).exists);
     }
@@ -453,6 +468,88 @@ async function makeRoom(uid,id) {
     await assertSucceeds(db('bob').doc('teams/a1/tasks/old').update({title:'수정'}));await assertSucceeds(db('bob').doc('teams/a1/slots/old').update({phase:'기획',order:0}));await assertSucceeds(db('bob').doc('teams/a1/notices/old').update({readBy:FV.arrayUnion('bob')}));
   });
 
+
+  const maxJavaInt = 2147483647;
+  await t('가입의 생성 횟수는 int 상한까지, 기여도 양식 버전은 long 범위도 허용한다', async () => {
+    const user = db('typedUser').doc('users/typedUser');
+    await assertFails(user.set({uid: user.id, teamIds: [], createdCount: maxJavaInt + 1}));
+    await assertSucceeds(user.set({uid: user.id, teamIds: [], createdCount: maxJavaInt}));
+    await assertSucceeds(db('alice').doc('teams/a1').update({creditFormRevision: maxJavaInt + 1}));
+  });
+  await t('업무와 수정 요청의 예상 시간은 Java int 상한까지 저장한다', async () => {
+    const team = db('bob').doc('teams/a1');
+    const task = team.collection('tasks').doc('typed-task');
+    const edit = team.collection('taskEdits').doc(task.id);
+    const fields = {assigneeUid: 'bob', estHours: maxJavaInt};
+    await assertFails(task.set(taskData(task.id, {...fields, estHours: maxJavaInt + 1})));
+    await assertSucceeds(task.set(taskData(task.id, fields)));
+    await assertSucceeds(edit.set(editData('bob', {taskId: task.id, estHours: maxJavaInt})));
+    await assertFails(edit.update({estHours: maxJavaInt + 1}));
+  });
+  await t('문서 칸 순서는 Java int 상한에서 한 칸 더 올릴 수 없다', async () => {
+    const slot = db('bob').doc('teams/a1/slots/order-limit');
+    await assertSucceeds(slot.set(slotData(slot.id, {order: maxJavaInt})));
+    await assertFails(slot.update({order: FV.increment(1)}));
+  });
+  await t('컨디션 네 항목은 각각 Java Integer 상한에 도달한 뒤 증가를 거절한다', async () => {
+    const ref = db('bob').doc('teams/a1/conditions/2026-W49');
+    const levels = ['여유', '괜찮음', '빠듯', '버거움'];
+    const counts = Object.fromEntries(levels.map(level => [level, maxJavaInt - 1]));
+    await seed(d => d.doc(ref.path).set({week: ref.id, counts}));
+    for (const level of levels) {
+      const change = {['counts.' + level]: FV.increment(1)};
+      await assertSucceeds(ref.update(change));
+      await assertFails(ref.update(change));
+    }
+  });
+  await t('소식 읽음 목록은 마지막 원소까지 문자열이어야 한다', async () => {
+    const ref = db('bob').doc('teams/a1/notices/readers');
+    const readers = Array.from({length: 999}, (_, i) => 'reader' + i);
+    const write = last => ref.set(noticeData(ref.id, 'bob', '문서등록', {readBy: [...readers, last]}));
+    for (const invalid of [1, false, null, {uid: 'alice'}]) await assertFails(write(invalid));
+    await assertSucceeds(write('alice'));
+  });
+  await t('기한 확인·방 참여는 기존 목록에 잘못된 원소가 남아 있으면 거절한다', async () => {
+    const team = db('bob').doc('teams/a1');
+    const delay = team.collection('delays').doc('typed-delay');
+    const room = team.collection('rooms').doc('typed-room');
+    for (const prior of [['alice', 1], ['alice', 'carol']]) {
+      await seed(async d => {
+        await d.doc(delay.path).set({taskId: 't1', requesterUid: 'alice', newDue: new Date(), acks: prior});
+        await d.doc(room.path).set({...roomData(room.id, 'alice'), participantUids: prior});
+      });
+      const expect = typeof prior[1] === 'string' ? assertSucceeds : assertFails;
+      await expect(delay.update({acks: FV.arrayUnion('bob')}));
+      await expect(room.update({participantUids: FV.arrayUnion('bob')}));
+    }
+  });
+  await t('사용자 소속과 활성 방 목록의 기존 원소도 문자열이어야 한다', async () => {
+    const d = db('bob'), user = d.doc('users/bob'), meta = d.doc('teams/a1/chatMeta/rooms');
+    for (const invalid of [true, false]) {
+      const teamIds = invalid ? ['a1', 7] : ['a1'];
+      const activeRoomIds = invalid ? ['r2', 7] : ['r2'];
+      await seed(async admin => {
+        await admin.doc(user.path).update({teamIds});
+        await admin.doc(meta.path).set({activeRoomIds});
+      });
+      const expect = invalid ? assertFails : assertSucceeds;
+      await expect(user.update({name: '수정'}));
+      await expect(meta.update({activeRoomIds}));
+    }
+  });
+  await t('문서 칸 생성과 링크 변경은 웹 주소만 받고 빈 칸 표기를 유지한다', async () => {
+    const slot = db('bob').doc('teams/a1/slots/web-link');
+    await assertFails(slot.set(slotData(slot.id, {linkUrl: 'content://example.test/doc'})));
+    await assertSucceeds(slot.set({slotId: slot.id, title: '문서'}));
+    const save = linkUrl => slot.update({linkUrl, assigneeUid: 'bob'});
+    for (const url of ['file:///doc', 'intent://example.test/doc', 'custom:doc', '//example.test', 'https://', 7])
+      await assertFails(save(url));
+    const base = 'https://example.test/';
+    const longest = base.padEnd(4096, 'a');
+    for (const url of ['http://example.test/doc', 'HTTPS://example.test/문서?q=1#p', longest, '', null])
+      await assertSucceeds(save(url));
+    await assertFails(save(longest + 'a'));
+  });
 
   console.log('\n[이행 · 삭제 중 권한 · 넓은 앱 묶음]');
   await reset();await createTeam('alice','a1');await join('bob','a1','CODEA1');
@@ -599,6 +696,7 @@ async function makeRoom(uid,id) {
   await t('★ 팀장 정리 removedByLeader로 남의 동의를 바꾸지 못한다', async () => {
     await createTeam('alice','a1'); await join('bob','a1','CODEA1');
     await db('bob').doc('users/bob').set(consent(),{merge:true});
+    await db('alice').doc('teams/a1').update({deleting:true});
     const d=db('alice'), b=d.batch(); b.delete(d.doc('teams/a1/members/bob'));
     b.update(d.doc('users/bob'),{teamIds:FV.arrayRemove('a1'),removedFrom:'a1',...consent()});
     await assertFails(b.commit());
@@ -611,7 +709,8 @@ async function makeRoom(uid,id) {
 
   console.log('\n[출시 계정 · 본인 삭제]');
   await reset(); await createTeam('alice','a1');
-  await t('소속 없는 본인 users 삭제 허용', () => assertSucceeds(db('bob').doc('users/bob').delete()));
+  await t('★ 표식 없는 users 단독 삭제 거절', () => assertFails(db('bob').doc('users/bob').delete()));
+  await t('소속 없는 본인 계정 최종 묶음 삭제 허용', () => assertSucceeds(finishAccount('bob')));
   await t('이미 없는 본인 users 재삭제 허용', () => assertSucceeds(db('bob').doc('users/bob').delete()));
   await t('★ 소속 남은 본인 users 삭제 거절', () => assertFails(db('alice').doc('users/alice').delete()));
   await t('★ 남의 users 삭제 거절', () => assertFails(db('alice').doc('users/carol').delete()));
@@ -649,7 +748,7 @@ async function makeRoom(uid,id) {
     await d.runTransaction(async tx=>{
       const ref=d.doc(root),current=await tx.get(ref);assert.strictEqual(current.data().leaderUid,uid);
       tx.update(d.doc(`users/${uid}`),{teamIds:FV.arrayRemove(id),removedFrom:id});
-      tx.delete(d.doc(`${root}/members/${uid}`));tx.delete(d.doc(`inviteCodes/${current.data().inviteCode}`));tx.delete(ref);
+      tx.delete(d.doc(`${root}/members/${uid}`));tx.delete(d.doc(`inviteCodes/${current.data().inviteCode}`));tx.set(d.doc(`deletedTeams/${id}`),{});tx.delete(ref);
     });
   };
   const seedSoloChildren = async (uid,id) => seed(async d=>{
@@ -734,9 +833,9 @@ async function makeRoom(uid,id) {
     }));
     await assertFails(d.doc('users/bob').delete());await assertSucceeds(lockSolo('bob','solo'));await assertSucceeds(finishSolo('bob','solo'));
     await assertSucceeds(d.doc('profilePhotos/bob').delete());
-    await assertSucceeds(d.runTransaction(async tx=>{const ref=d.doc('users/bob'),u=await tx.get(ref);assert.deepStrictEqual(u.data().teamIds,[]);tx.delete(ref);}));
+    await assertSucceeds(finishAccount('bob'));
     await assertSucceeds(d.doc('profilePhotos/bob').delete());await assertSucceeds(d.doc('users/bob').delete());
-    assert(!(await d.doc('users/bob').get()).exists);assert(!(await d.doc('profilePhotos/bob').get()).exists);
+    assert(!(await d.doc('users/bob').get()).exists);await assertFails(d.doc('profilePhotos/bob').get());
     await seed(async s=>{for(const p of ['notes/bob','noteOwners/bob','members/bob'])assert(!(await s.doc(`teams/a1/${p}`).get()).exists);});
     assert((await db('alice').doc('teams/a1/messages/kept').get()).exists);assert.strictEqual((await db('alice').doc('teams/a1/tasks/owned').get()).data().status,'완료');
     assert.strictEqual((await db('alice').doc('teams/a1').get()).data().memberCount,1);
@@ -758,6 +857,158 @@ async function makeRoom(uid,id) {
     }
     await assertFails(db('carol').doc('users/bob').get());
     await assertFails(db('carol').doc('teams/a1/members/bob').get());
+  });
+
+  await t('삭제 표시와 같은 묶음 및 표시 후 하위 쓰기 거절',async()=>{
+    await reset();await createTeam('alice','a1');await join('bob','a1','CODEA1');
+    const d=db('alice'),b=d.batch();b.update(d.doc('teams/a1'),{deleting:true});
+    b.set(d.doc('teams/a1/messages/new'),messageData('new','alice'));await assertFails(b.commit());
+    await d.doc('teams/a1').update({deleting:true});
+    await assertFails(db('bob').doc('teams/a1/messages/new').set(messageData('new','bob')));
+    await assertFails(d.doc('teams/a1/tasks/t1').update({title:'새 이름'}));
+  });
+  await t('프로젝트 직접 삭제와 삭제된 ID 재생성 거절',async()=>{
+    await reset();await createTeam('alice','a1');await assertFails(db('alice').doc('teams/a1').delete());
+    await lockSolo('alice','a1');await finishSolo('alice','a1');await assertFails(createTeam('bob','a1'));
+  });
+  await t('탈퇴 표식의 원자성 및 다른 세션 복원 거절',async()=>{
+    await reset();await createTeam('alice','a1');await db('bob').doc('profilePhotos/bob').set({photo:'sample'});
+    const d=db('bob');await assertFails(d.doc('accountDeletions/bob').set({}));
+    const b=d.batch();b.set(d.doc('accountDeletions/bob'),{});b.delete(d.doc('users/bob'));await assertFails(b.commit());
+    await assertSucceeds(finishAccount('bob'));await assertSucceeds(d.doc('accountDeletions/bob').get());
+    await assertFails(d.doc('accountDeletions/bob').delete());await assertFails(d.doc('accountDeletions/bob').update({extra:1}));
+    await assertFails(db('alice').doc('accountDeletions/bob').get());await assertFails(d.collection('accountDeletions').get());
+    const other=env.authenticatedContext('bob',{auth_time:Math.floor(Date.now()/1000)}).firestore();
+    await assertFails(other.doc('users/bob').set({uid:'bob',teamIds:[]}));await assertFails(other.doc('profilePhotos/bob').set({photo:'again'}));
+    await assertFails(join('bob','a1','CODEA1'));await assertFails(other.doc('inviteCodes/CODEA1').get());await assertSucceeds(finishAccount('bob'));
+  });
+  await t('오래된 재인증으로 탈퇴 표식 생성 거절',async()=>{
+    await reset();const d=env.authenticatedContext('bob',{auth_time:Math.floor(Date.now()/1000)-3600}).firestore();
+    const b=d.batch();b.set(d.doc('accountDeletions/bob'),{});b.delete(d.doc('users/bob'));b.delete(d.doc('profilePhotos/bob'));await assertFails(b.commit());
+  });
+
+  await t('사진은 본인과 같은 프로젝트만 조회하고 다른 프로젝트는 거절',async()=>{
+    await reset();await createTeam('alice','a1');await join('bob','a1','CODEA1');
+    await db('bob').doc('profilePhotos/bob').set({photo:'x'});
+    await assertSucceeds(db('alice').doc('profilePhotos/bob').get());await assertSucceeds(db('bob').doc('profilePhotos/bob').get());
+    await assertFails(db('carol').doc('profilePhotos/bob').get());
+    await leave('bob','a1',false);await assertFails(db('alice').doc('profilePhotos/bob').get());
+  });
+
+  await t('가입은 명시한 빈 소속 배열이 필요하고 가입 뒤에도 필드를 지울 수 없다', async () => {
+    await reset();
+    const user = db('new').doc('users/new');
+    for (const fields of [{}, {teamIds:null}, {teamIds:'a1'}, {teamIds:['a1']}]) {
+      await assertFails(user.set({uid:'new', ...fields}));
+    }
+    await assertSucceeds(user.set({uid:'new', teamIds:[]}));
+    await assertFails(user.update({teamIds:FV.delete()}));
+    await assertSucceeds(finishAccount('new'));
+  });
+
+  await t('옛 소속 누락은 관리자가 실제 소속을 이행한 다음 탈퇴할 수 있다', async () => {
+    await reset();
+    await seed(d => d.doc('users/bob').update({teamIds:FV.delete()}));
+    const d = db('bob'), batch = d.batch();
+    batch.set(d.doc('accountDeletions/bob'), {});
+    batch.delete(d.doc('users/bob'));
+    await assertFails(batch.commit());
+    await assertFails(d.doc('users/bob').update({teamIds:[]}));
+    await seed(admin => admin.doc('users/bob').update({teamIds:[]}));
+    await assertSucceeds(finishAccount('bob'));
+  });
+
+  await t('팀 삭제 후 남은 멤버·대화·초대 코드·사진은 읽을 수 없다', async () => {
+    await reset();
+    await createTeam('alice','a1');
+    await join('bob','a1','CODEA1');
+    await seed(async d => {
+      await d.doc('teams/a1/messages/old').set(messageData('old','alice'));
+      await d.doc('profilePhotos/alice').set({photo:'sample'});
+      await d.doc('teams/a1').delete();
+    });
+    const d = db('bob'), server = {source:'server'};
+    async function denyResidualReads() {
+      for (const path of ['teams/a1/members/bob', 'teams/a1/messages/old', 'inviteCodes/CODEA1', 'profilePhotos/alice']) {
+        await assertFails(d.doc(path).get(server));
+      }
+      await assertFails(d.collection('teams/a1/messages').get(server));
+    }
+    await denyResidualReads();
+    await seed(admin => admin.doc('deletedTeams/a1').set({}));
+    await denyResidualReads();
+    assert.strictEqual((await d.doc('teams/a1').get(server)).exists, false);
+    // 오래된 부모가 관리자 쓰기로 되살아나도 삭제 표식이 우선한다.
+    await seed(admin => admin.doc('teams/a1').set(team('a1','alice')));
+    await denyResidualReads();
+    await assertFails(d.doc('teams/a1').get(server));
+  });
+
+  await t('팀장도 멤버만 지울 수 없고 삭제 중 타인의 소속을 함께 정리한다', async () => {
+    await reset();
+    await createTeam('alice','a1');
+    await join('bob','a1','CODEA1');
+    const d = db('alice'), member = d.doc('teams/a1/members/bob');
+    const removeMember = () => {
+      const batch = d.batch();
+      batch.delete(member);
+      batch.update(d.doc('users/bob'), {teamIds:FV.arrayRemove('a1'), removedFrom:'a1'});
+      return batch.commit();
+    };
+    await assertFails(member.delete());
+    await assertFails(removeMember());
+    await d.doc('teams/a1').update({deleting:true});
+    await assertFails(member.delete());
+    await assertSucceeds(removeMember());
+    assert.deepStrictEqual((await db('bob').doc('users/bob').get({source:'server'})).data().teamIds, []);
+  });
+
+  await t('예전 소속 목록만 남아도 사진 조회 양쪽의 실제 멤버를 확인한다', async () => {
+    await reset();
+    await createTeam('alice','a1');
+    await join('bob','a1','CODEA1');
+    await db('alice').doc('profilePhotos/alice').set({photo:'a'});
+    await db('bob').doc('profilePhotos/bob').set({photo:'b'});
+    await seed(d => d.doc('teams/a1/members/bob').delete());
+    await assertFails(db('bob').doc('profilePhotos/alice').get({source:'server'}));
+    await assertFails(db('alice').doc('profilePhotos/bob').get({source:'server'}));
+    await createTeam('alice','a2');
+    await join('bob','a2','CODEA2');
+    await assertSucceeds(db('bob').doc('profilePhotos/alice').get({source:'server'}));
+  });
+
+  await t('삭제 담당 팀장의 퇴장·단독 소속 정리와 일반 수정은 막고 마지막 삭제는 허용한다', async () => {
+    await reset();
+    await createTeam('alice','a1');
+    await join('bob','a1','CODEA1');
+    const d = db('alice'), root = d.doc('teams/a1'), code = d.doc('inviteCodes/CODEA1');
+    const invitation = (await code.get()).data();
+    await code.delete();
+    const lockAndPublish = d.batch();
+    lockAndPublish.update(root, {deleting:true});
+    lockAndPublish.set(code, invitation);
+    await assertFails(lockAndPublish.commit());
+    await root.update({deleting:true});
+    await assertFails(code.set(invitation));
+    await assertFails(root.update({name:'변경'}));
+    await assertFails(db('bob').doc('teams/a1').update({phases:FV.arrayUnion('추가')}));
+    await assertFails(leave('alice','a1',true));
+    const early = d.batch();
+    early.delete(d.doc('teams/a1/members/alice'));
+    early.update(d.doc('users/alice'), {teamIds:FV.arrayRemove('a1')});
+    await assertFails(early.commit());
+    const incomplete = d.batch();
+    incomplete.set(d.doc('deletedTeams/a1'), {});
+    incomplete.delete(root);
+    await assertFails(incomplete.commit());
+    const finalBatch = d.batch();
+    for (const uid of ['bob','alice']) {
+      finalBatch.delete(d.doc(`teams/a1/members/${uid}`));
+      finalBatch.update(d.doc(`users/${uid}`), {teamIds:FV.arrayRemove('a1'), removedFrom:'a1'});
+    }
+    finalBatch.set(d.doc('deletedTeams/a1'), {});
+    finalBatch.delete(root);
+    await assertSucceeds(finalBatch.commit());
   });
 
   const failed = results.filter((r) => !r[0]).length;

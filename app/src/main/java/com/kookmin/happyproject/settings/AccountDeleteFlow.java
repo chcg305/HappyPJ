@@ -35,7 +35,12 @@ public class AccountDeleteFlow extends DialogFragment {
     private View form;
 
     public static void show(FragmentManager manager) {
-        if (!manager.isStateSaved() && manager.findFragmentByTag(TAG) == null) new AccountDeleteFlow().show(manager, TAG);
+        if (manager.isStateSaved() || manager.findFragmentByTag(TAG) != null) return;
+        AccountDeleteFlow dialog = new AccountDeleteFlow();
+        Bundle args = new Bundle();
+        args.putString("uid", FirestoreRepo.get().currentUid());
+        dialog.setArguments(args);
+        dialog.show(manager, TAG);
     }
     @Override public void onCreate(@Nullable Bundle state) {
         super.onCreate(state);
@@ -85,7 +90,15 @@ public class AccountDeleteFlow extends DialogFragment {
                         : check.soloProjectNames.isEmpty() ? "" : app.getString(R.string.account_delete_solo, names(check.soloProjectNames));
                 render();
             }
-            @Override public void onError(Exception e) { busy = false; error = Ui.errorText(app, e); render(); }
+            @Override public void onError(Exception e) {
+                busy = false;
+                if (e instanceof com.kookmin.happyproject.data.RepoException
+                        && ((com.kookmin.happyproject.data.RepoException) e).messageRes == R.string.account_delete_resume) {
+                    checked = true;
+                    detail = app.getString(R.string.account_delete_resume);
+                } else error = Ui.errorText(app, e);
+                render();
+            }
         });
     }
     private String names(List<String> values) {
@@ -97,6 +110,9 @@ public class AccountDeleteFlow extends DialogFragment {
         EditText input = form.findViewById(R.id.etDeletePassword);
         String password = input.getText().toString();
         if (password.isEmpty()) { input.setError(getString(R.string.account_delete_password)); return; }
+        if (getArguments() == null || !FirestoreRepo.get().currentUid().equals(getArguments().getString("uid"))) {
+            error = getString(R.string.err_need_login); render(); return;
+        }
         busy = true; error = ""; input.setText(""); render();
         FirestoreRepo.get().deleteAccount(password, new RepoCallback<Void>() {
             @Override public void onResult(Void v) { deleted = true; busy = false; finishLocal(); }
@@ -113,10 +129,20 @@ public class AccountDeleteFlow extends DialogFragment {
             }
         });
     }
-    public static boolean needsLocalCleanup(Context context) { return AccountLocalData.pending(context); }
+    public static boolean needsLocalCleanup(Context context) {
+        return AccountLocalData.pending(context) && FirestoreRepo.get().currentUid().isEmpty();
+    }
+
+    public static boolean awaitingAuthDelete(Context context, String uid) {
+        return !uid.isEmpty() && uid.equals(context.getSharedPreferences("account_cleanup", Context.MODE_PRIVATE)
+                .getString("uid", ""));
+    }
 
     public static void completeLocalCleanup(Context context, RepoCallback<Void> callback) {
         Context app = context.getApplicationContext();
+        if (!FirestoreRepo.get().currentUid().isEmpty()) {
+            callback.onError(new com.kookmin.happyproject.data.RepoException(R.string.account_delete_busy)); return;
+        }
         if (!AccountLocalData.clear(app)) {
             callback.onError(new com.kookmin.happyproject.data.RepoException(R.string.account_delete_local_retry)); return;
         }

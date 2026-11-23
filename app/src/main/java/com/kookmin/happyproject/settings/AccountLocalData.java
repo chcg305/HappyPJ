@@ -23,7 +23,8 @@ final class AccountLocalData {
         Context app = context.getApplicationContext();
         boolean cleared = true;
         CurrentProject.set(app, "");
-        for (String name : new String[]{"happy_prefs", "home_prefs", "chat_prefs", "auth_guard", "account_signup"})
+        // 업무노트 초안(work_note_drafts)도 탈퇴할 때 지워야 할 개인 노트다. 열쇠에 uid가 있어 다른 계정이 읽지는 못해도 기기에 남는다.
+        for (String name : new String[]{"happy_prefs", "home_prefs", "chat_prefs", "auth_guard", "account_signup", "work_note_drafts"})
             cleared &= app.getSharedPreferences(name, Context.MODE_PRIVATE).edit().clear().commit();
         String mode = AppSettings.screenMode(app);
         cleared &= app.getSharedPreferences("app_settings", Context.MODE_PRIVATE).edit().clear().putString("screenMode", mode).commit();

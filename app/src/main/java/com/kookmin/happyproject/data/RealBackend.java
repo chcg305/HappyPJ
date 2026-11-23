@@ -111,57 +111,27 @@ final class RealBackend {
 
     void signOut() {
         auth.signOut();
+        // 같은 계정으로 다시 로그인해도 지난 확인 시각을 이어 쓰지 않는다
+        AccountOps.forgetActive();
+        teamsConfirmed = false;
     }
 
-    /** 옛 계정의 누락 문서는 복구하되, 이 기기에서 탈퇴를 시작한 UID는 다시 저장하지 않는다. */
     private void loadMe(String uid, String emailIfNew, RepoCallback<User> cb) {
-        db.collection("users").document(uid).get()
-                .addOnSuccessListener(doc -> {
-                    User u = doc.toObject(User.class);
-                    if (u == null) {
-                        u = new User();
-                        u.uid = uid;
-                        u.name = AccountOps.cleanupStarted(uid) ? "" : emailIfNew.split("@", 2)[0];
-                        u.email = emailIfNew;
-                        u.color = FirestoreRepo.avatarColor(repo.users.size());
-                        u.createdAt = Timestamp.now();
-                        u.teamIds = new ArrayList<>();
-                        User restored = u;
-                        if (AccountOps.cleanupStarted(uid)) {
-                            // Auth 삭제 재시도 화면은 열 수 있게 하되, 없는 users는 끝까지 없는 채로 둔다.
-                            mirrorUser(restored); cb.onResult(restored); return;
-                        }
-                        // 서버 부재를 다시 확인해 캐시 누락으로 기존 프로필을 덮거나 소속을 비우지 않는다.
-                        db.runTransaction(tx -> {
-                            DocumentReference ref = db.collection("users").document(uid);
-                            User current = tx.get(ref).toObject(User.class);
-                            if (current != null) {
-                                current.uid = uid;
-                                if (current.teamIds == null) current.teamIds = new ArrayList<>();
-                                return current;
-                            }
-                            if (!AccountOps.cleanupStarted(uid)) tx.set(ref, restored);
-                            return restored;
-                        }).addOnSuccessListener(saved -> { mirrorUser(saved); cb.onResult(saved); })
-                                .addOnFailureListener(e -> cb.onError(asRepo(e)));
-                        return;
-                    }
-                    if (u.teamIds == null) u.teamIds = new ArrayList<>();
-                    u.uid = uid;
-                    mirrorUser(u);
-                    cb.onResult(u);
-                })
-                .addOnFailureListener(e -> cb.onError(asRepo(e)));
+        AccountOps.loadActiveUser(uid, emailIfNew, cb);
     }
 
-    /** 내 사용자 문서가 필요한데 아직 안 읽었으면 읽고 이어간다 (앱을 다시 켠 직후 등) */
+    /**
+     * 내 사용자 정보가 필요한 작업의 시작. 서버에서 확인한 지 10분이 안 된 메모리 사본이 있으면 그것을 쓰고,
+     * 아니면 서버에서 다시 읽는다(다른 기기에서 탈퇴했는지도 이때 확인한다). 호출마다 서버 트랜잭션으로 확인하면
+     * 읽기가 늘고 오프라인에서는 저장된 목록도 열 수 없다. 연결이 없을 때는 loadMe 가 기기에 남은 정보로 이어 준다.
+     * 탈퇴한 계정의 쓰기는 서버 규칙이 막는다.
+     */
     private void withMe(RepoCallback<?> cb, MeTask task) {
         String uid = uid();
         if (uid.isEmpty()) { cb.onError(new RepoException(R.string.err_need_login)); return; }
         User me = repo.users.get(uid);
-        if (me != null) { task.run(me); return; }
-        FirebaseUser fu = auth.getCurrentUser();
-        loadMe(uid, fu == null || fu.getEmail() == null ? "user@unknown" : fu.getEmail(), new RepoCallback<User>() {
+        if (me != null && AccountOps.recentlyActive(uid)) { task.run(me); return; }
+        loadMe(uid, email(), new RepoCallback<User>() {
             @Override public void onResult(User u) { task.run(u); }
             @Override public void onError(Exception e) { cb.onError(e); }
         });
@@ -209,10 +179,21 @@ final class RealBackend {
             return 0;
         })
                 .addOnSuccessListener(error -> {
-                    if (error == 0) cb.onResult(team);
+                    if (error == 0) refreshMyCache(me.uid, () -> cb.onResult(team));
                     else cb.onError(new RepoException(error));
                 })
                 .addOnFailureListener(e -> cb.onError(asRepo(e)));
+    }
+
+    /**
+     * 프로젝트 만들기 · 나가기 · 삭제는 트랜잭션으로 내 소속 목록을 고치는데, 트랜잭션으로 쓴 값은 기기 캐시에 남지 않는다.
+     * 그대로 두면 연결 없이 앱을 새로 켰을 때 홈 목록이 예전 소속으로 보인다. 한 번 받아 캐시를 맞춘 다음에 이어 간다.
+     * 받기가 실패해도(직후에 연결이 끊긴 경우 등) 이미 끝난 서버 작업은 성공이므로 그대로 이어 간다.
+     * 받는 도중 앱이 꺼지면 캐시는 예전 값으로 남는다. 그때도 화면은 확인 안 된 목록으로 고른 프로젝트를 바꾸지 않는다.
+     */
+    private void refreshMyCache(String uid, Runnable then) {
+        if (uid.isEmpty()) { then.run(); return; }
+        db.collection("users").document(uid).get(Source.SERVER).addOnCompleteListener(done -> then.run());
     }
 
     /** 초대 코드로 팀을 찾을 때 팀원이 아닌 사람에게 보이는 안내 문서. 이름 · 마감 · 템플릿 · 단계만 담는다 */
@@ -340,16 +321,20 @@ final class RealBackend {
         return asRepo(e);
     }
 
+    /**
+     * 마지막으로 돌려준 내 프로젝트 목록이 서버에서 확인된 것인가. 연결 없이 기기 사본으로 만든 목록은 빠진 프로젝트가
+     * 있을 수 있어서, 화면은 이 값이 true 일 때만 "목록에 없다"를 근거로 고른 프로젝트를 바꾼다.
+     */
+    private boolean teamsConfirmed;
+    boolean myTeamsConfirmed() { return teamsConfirmed; }
+
     void loadMyTeams(RepoCallback<List<Team>> cb) {
         withMe(cb, me -> {
-            // 서버에 있는 최신 teamIds를 쓰려고 users 문서를 다시 읽는다
-            db.collection("users").document(me.uid).get().addOnSuccessListener(doc -> {
-                User fresh = doc.toObject(User.class);
-                final List<String> ids = fresh == null || fresh.teamIds == null ? new ArrayList<String>() : fresh.teamIds;
-                me.teamIds = new ArrayList<>(ids);
-                if (ids.isEmpty()) { cb.onResult(new ArrayList<>()); return; }
-                loadTeamsByIds(me.uid, ids, cb);
-            }).addOnFailureListener(e -> cb.onError(asRepo(e)));
+            List<String> ids = new ArrayList<>(me.teamIds);
+            if (ids.isEmpty()) {
+                teamsConfirmed = AccountOps.recentlyActive(me.uid);
+                cb.onResult(new ArrayList<>());
+            } else loadTeamsByIds(me.uid, ids, cb);
         });
     }
 
@@ -372,6 +357,7 @@ final class RealBackend {
                     for (String id : ids) for (Team t : out) if (t.teamId.equals(id)) sorted.add(t);
                     if (fromServer[0]) forgetDeletedTeams(myUid, ids, sorted);
                     publishInviteDocs(myUid, sorted);
+                    teamsConfirmed = fromServer[0] && AccountOps.recentlyActive(myUid);
                     cb.onResult(sorted);
                 }
             }, e -> {
@@ -523,7 +509,7 @@ final class RealBackend {
                 tx.update(team(teamId), "memberCount", FieldValue.increment(-1));
                 if (uid.equals(leaderOf(current))) tx.update(team(teamId), "leaderUid", "");
                 return null;
-            }).addOnSuccessListener(v -> cb.onResult(null)).addOnFailureListener(e -> leftAlready(teamId, uid, e, cb));
+            }).addOnSuccessListener(v -> refreshMyCache(uid, () -> cb.onResult(null))).addOnFailureListener(e -> leftAlready(teamId, uid, e, cb));
         }).addOnFailureListener(e -> leftAlready(teamId, uid, e, cb));
     }
 
@@ -539,7 +525,7 @@ final class RealBackend {
             return user.exists() && ids instanceof List && !((List<?>) ids).contains(teamId)
                     && !membership.exists();
         }).addOnSuccessListener(left -> {
-            if (uid.equals(uid()) && left) cb.onResult(null);
+            if (uid.equals(uid()) && left) refreshMyCache(uid, () -> cb.onResult(null));
             else cb.onError(asRepo(cause));
         }).addOnFailureListener(e -> cb.onError(asRepo(cause)));
     }
@@ -593,9 +579,8 @@ final class RealBackend {
     }
 
     /**
-     * 지우는 사이 다른 팀원이 글 · 업무를 더하면 처음 읽은 목록에 없어 남는다. 그래서 하위 문서가 하나도 안 나올 때까지
-     * 다시 훑고(많아야 DELETE_SWEEPS 번) 나서 마지막 묶음으로 간다. 쓰기 자체를 막는 잠금은 아니라, 마지막 훑기와 팀 문서 삭제 사이에
-     * 들어온 글은 남을 수 있다 — 그 문서는 팀 문서가 없어 어느 화면에도 보이지 않는다.
+     * 서버 규칙은 deleting 표시 이후 일반 쓰기를 차단한다. 분할 삭제를 재개할 때도 서버에서
+     * 남은 문서를 확인한 뒤 팀과 ID 재사용 방지 표식을 마지막 트랜잭션으로 처리한다.
      */
     private static final int DELETE_SWEEPS = 3;
 
@@ -663,13 +648,14 @@ final class RealBackend {
             if (last) {
                 String inviteCode = current.getString("inviteCode");
                 if (inviteCode != null && !inviteCode.isEmpty()) tx.delete(db.collection("inviteCodes").document(inviteCode));
+                tx.set(db.collection("deletedTeams").document(teamRef.getId()), java.util.Collections.emptyMap());
                 tx.delete(teamRef);
             }
             return 0;
         }).addOnSuccessListener(error -> {
             if (error == TX_MISSING) { deleteTeam(teamRef.getId(), uid, cb); return; }
             if (error != 0) { cb.onError(new RepoException(error)); return; }
-            if (last) cb.onResult(null);
+            if (last) refreshMyCache(uid, () -> cb.onResult(null));
             else deleteMemberChunks(teamRef, uid, ids, to, cb);
         }).addOnFailureListener(e -> cb.onError(asRepo(e)));
     }

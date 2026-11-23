@@ -28,7 +28,7 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Random;
+import java.security.SecureRandom;
 import java.util.UUID;
 
 /**
@@ -1533,7 +1533,7 @@ public class FirestoreRepo {
 
     // 0 O 1 I L은 서로 헷갈려서 쓰지 않는다 (마스터 8.2)
     private static final String CODE_CHARS = "23456789ABCDEFGHJKMNPQRSTUVWXYZ";
-    private final Random random = new Random();
+    private final SecureRandom random = new SecureRandom();
 
     private String newInviteCode() {
         StringBuilder sb = new StringBuilder();
@@ -1681,6 +1681,27 @@ public class FirestoreRepo {
 
     public void prepareAccountStartup() {
         AccountOps.prepareStartup();
+    }
+
+    /** 서버가 이 계정을 살아 있다고 답한 지 얼마 안 됐는가(10분). 화면에 들어올 때마다 다시 묻지 않으려고 쓴다 */
+    public boolean accountCheckedRecently() {
+        return !Backend.REAL || AccountOps.recentlyActive(currentUid());
+    }
+
+    /** 마지막 loadMyTeams 결과가 서버에서 확인된 목록인가. false 면 빠진 프로젝트가 있을 수 있으니 고른 프로젝트를 바꾸지 않는다 */
+    public boolean myTeamsConfirmed() {
+        return real == null || real.myTeamsConfirmed();
+    }
+
+    /**
+     * 서버에서 내 계정을 다시 확인한다. 다른 기기에서 탈퇴를 마쳤으면 account_delete_resume 오류가 온다.
+     * 연결이 없으면 이 기기에 남은 정보로 성공을 돌려주므로, 화면은 오류가 "탈퇴"일 때만 로그인으로 보낸다.
+     */
+    public void refreshAccount(RepoCallback<User> cb) {
+        String uid = currentUid();
+        if (uid.isEmpty()) { fail(cb, R.string.err_need_login); return; }
+        if (!Backend.REAL) { ok(cb, users.get(uid)); return; }
+        AccountOps.loadActiveUser(uid, currentEmail(), cb);
     }
 
 }

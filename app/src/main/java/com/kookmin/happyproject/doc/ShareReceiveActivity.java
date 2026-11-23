@@ -1,7 +1,6 @@
 package com.kookmin.happyproject.doc;
 
 import android.content.Intent;
-import android.os.Bundle;
 import android.view.View;
 import android.widget.TextView;
 import android.widget.Toast;
@@ -12,7 +11,7 @@ import androidx.recyclerview.widget.RecyclerView;
 
 import com.kookmin.happyproject.MainActivity;
 import com.kookmin.happyproject.R;
-import com.kookmin.happyproject.auth.LoginActivity;
+import com.kookmin.happyproject.auth.AccountEntry;
 import com.kookmin.happyproject.data.CurrentProject;
 import com.kookmin.happyproject.data.FirestoreRepo;
 import com.kookmin.happyproject.data.RepoCallback;
@@ -37,20 +36,28 @@ public class ShareReceiveActivity extends AppCompatActivity {
     private String sharedText = "";
     private int generation;
     private Team team;
+    private final AccountEntry accountEntry = new AccountEntry(this);
 
     private View progress, error, content;
     private TextView btnSave, tvSaveError;
     private ShareSlotAdapter adapter;
 
-    @Override
-    protected void onCreate(Bundle savedInstanceState) {
-        super.onCreate(savedInstanceState);
+    @Override protected void onStart() {
+        super.onStart();
+        // 밖에서 들어오는 입구라 항상 확인을 기다린다 (false)
+        accountEntry.check(false, teams -> {
+            if (adapter == null) openShare();
+            else load();
+        });
+    }
 
-        // 로그인하지 않았으면 받은 링크는 버리고 로그인으로 보낸다 (E-4)
-        if (FirestoreRepo.get().currentUid().isEmpty()) {
-            leaveTo(LoginActivity.class);
-            return;
-        }
+    @Override protected void onStop() {
+        generation++;
+        accountEntry.stop();
+        super.onStop();
+    }
+
+    private void openShare() {
         // 지금 보는 프로젝트가 없으면 홈으로 보낸다. 홈이 빈 상태를 보여 준다 (E-5, F-37)
         teamId = CurrentProject.get(this);
         if (teamId.isEmpty()) {

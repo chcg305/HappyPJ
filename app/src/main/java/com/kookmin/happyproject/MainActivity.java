@@ -14,6 +14,7 @@ import androidx.fragment.app.Fragment;
 import androidx.fragment.app.FragmentManager;
 
 import com.google.android.material.bottomnavigation.BottomNavigationView;
+import com.kookmin.happyproject.auth.AccountEntry;
 import com.kookmin.happyproject.auth.LoginActivity;
 import com.kookmin.happyproject.chat.ChatFragment;
 import com.kookmin.happyproject.chat.ChatPrefs;
@@ -34,6 +35,7 @@ import java.util.List;
 /** 몸통 — 하단 탭 다섯 개.  담당 : 박재현 */
 public class MainActivity extends AppCompatActivity {
 
+    private final AccountEntry accountEntry = new AccountEntry(this);
     private BottomNavigationView bottomNav;
     private OnBackPressedCallback backToHome;
     // 상태 저장 뒤에 도착한 화면 전환. 버리면 탭이 빈 채로 남으므로 화면이 다시 보일 때 붙인다
@@ -50,12 +52,21 @@ public class MainActivity extends AppCompatActivity {
     @Override protected void onStart() {
         super.onStart();
         if (bottomNav == null) return;
-        watching = true;
-        selectionWatch = CurrentProject.watch(this, this::watchCurrentProject);
-        watchCurrentProject();
+        // 탭이 이미 떠 있으면(다른 화면에서 돌아왔거나 앱을 잠깐 나갔다 온 경우) 가리지 않고 뒤에서 확인한다
+        boolean contentShown = getSupportFragmentManager().findFragmentById(R.id.fragmentContainer) != null;
+        accountEntry.check(contentShown, teams -> {
+            watching = true;
+            selectionWatch = CurrentProject.watch(this, this::watchCurrentProject);
+            watchCurrentProject();
+            if (getSupportFragmentManager().findFragmentById(R.id.fragmentContainer) == null)
+                pickProjectThenShowHome(teams);
+            showPendingNavigation();
+            topActions.refreshBadge();
+        });
     }
 
     @Override protected void onStop() {
+        accountEntry.stop();
         watching = false;
         watchGeneration++;
         if (projectWatch != null) { projectWatch.remove(); projectWatch = null; }
@@ -90,8 +101,8 @@ public class MainActivity extends AppCompatActivity {
                 FirestoreRepo.get().loadMyTeams(new RepoCallback<List<Team>>() {
                     @Override public void onResult(List<Team> teams) {
                         if (isFinishing() || isDestroyed()) return;
-                        if (CurrentProject.get(MainActivity.this).isEmpty())
-                            CurrentProject.set(MainActivity.this, teams.isEmpty() ? "" : teams.get(0).teamId);
+                        if (CurrentProject.get(MainActivity.this).isEmpty() && !teams.isEmpty())
+                            CurrentProject.set(MainActivity.this, teams.get(0).teamId);
                         if (watching && bottomNav.getSelectedItemId() == R.id.nav_home) showFragment(new HomeFragment());
                     }
                     @Override public void onError(Exception e) { /* 홈의 다시 시도로 목록을 회복한다. */ }
@@ -162,8 +173,7 @@ public class MainActivity extends AppCompatActivity {
         getSupportFragmentManager().setFragmentResultListener(ProjectMenuDialog.REQUEST_CHANGED,
                 this, (key, result) -> showFragment(fragmentForTab(bottomNav.getSelectedItemId())));
 
-        // 저장된 상태보다 실제 화면을 본다. 첫 응답 전에 회전하면 저장된 화면이 없을 수 있다.
-        if (getSupportFragmentManager().findFragmentById(R.id.fragmentContainer) == null) pickProjectThenShowHome();
+        // onStart에서 서버 계정을 확인한 뒤 복원된 탭이나 첫 프로젝트를 표시한다.
     }
 
     @Override protected void onNewIntent(Intent intent) {
@@ -245,32 +255,29 @@ public class MainActivity extends AppCompatActivity {
     protected void onResume() {
         super.onResume();
         // 알림함에서 읽고 돌아오면 종의 숫자가 줄어 있어야 한다. 로그인 화면으로 넘기는 중이면 탭이 없다
-        if (bottomNav != null) topActions.refreshBadge();
+        if (watching) topActions.refreshBadge();
     }
 
     /** 나간 팀이나 다른 계정의 팀이 남아 있으면 내 목록의 첫 팀으로 맞춘다. */
-    private void pickProjectThenShowHome() {
-        FirestoreRepo.get().loadMyTeams(new RepoCallback<List<Team>>() {
-            @Override public void onResult(List<Team> teams) {
-                if (isFinishing() || isDestroyed()) return;
-                String current = CurrentProject.get(MainActivity.this);
-                boolean stillMine = false;
-                for (Team team : teams) if (team.teamId.equals(current)) stillMine = true;
-                if (!stillMine) CurrentProject.set(MainActivity.this, teams.isEmpty() ? "" : teams.get(0).teamId);
-                // 응답을 기다리는 사이 다른 탭을 골랐다면 그 탭을 새 프로젝트로 연다.
-                showFragment(fragmentForTab(bottomNav.getSelectedItemId()));
-            }
-
-            @Override public void onError(Exception e) {
-                if (isFinishing() || isDestroyed()) return;
-                if (bottomNav.getSelectedItemId() == R.id.nav_home) showFragment(new HomeFragment());
-            }
-        });
+    private void pickProjectThenShowHome(List<Team> teams) {
+        // 목록을 확인하지 못했으면(연결 없음) 고른 프로젝트를 건드리지 않는다. 빈 목록으로 오해해 선택을 지우면 안 된다
+        if (teams != null) {
+            String current = CurrentProject.get(this);
+            boolean stillMine = false;
+            for (Team team : teams) if (team.teamId.equals(current)) stillMine = true;
+            if (!stillMine) CurrentProject.set(this, teams.isEmpty() ? "" : teams.get(0).teamId);
+        }
+        showFragment(fragmentForTab(bottomNav.getSelectedItemId()));
     }
 
     @Override
     protected void onPostResume() {
         super.onPostResume();
+        if (watching) showPendingNavigation();
+    }
+
+    private void showPendingNavigation() {
+        if (getSupportFragmentManager().isStateSaved()) return;
         // 화면 상태 복원이 끝난 뒤 선택해야 첫 실행과 기존 Activity 재사용 모두 같은 탭이 열린다.
         if (bottomNav != null && pendingOpenDoc) {
             pendingOpenDoc = false;

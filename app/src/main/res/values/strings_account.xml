@@ -43,6 +43,11 @@
     <string name="account_delete_progress">탈퇴를 처리하고 있어요. 잠시 기다려 주세요</string>
     <string name="account_delete_done">탈퇴가 끝났어요. 이용해 주셔서 고마워요</string>
     <string name="account_delete_retry">처리를 마치지 못했어요. 다시 시도하면 남은 단계부터 진행해요.</string>
+    <string name="account_other_login">다른 계정으로 로그인</string>
+    <string name="account_finish_delete">탈퇴 마무리</string>
+    <string name="account_delete_resume">프로필을 삭제했어요. 비밀번호를 입력해 로그인 계정 삭제를 마쳐 주세요</string>
+    <string name="account_device_retry">기기에 진행 상태를 저장하지 못했어요. 다시 시도해 주세요</string>
+    <string name="account_device_cleaned">이 기기의 계정 정보를 정리했어요</string>
     <string name="account_delete_check_changed">프로젝트 정보가 바뀌었어요. 팀장을 넘겼는지 확인하고 다시 시도해 주세요</string>
     <string name="account_delete_busy">이미 탈퇴를 처리하고 있어요. 잠시 기다려 주세요</string>
     <string name="account_delete_local_retry">계정 삭제는 끝났지만 기기 정보를 정리하지 못했어요. 다시 시도해 주세요</string>

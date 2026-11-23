@@ -112,6 +112,9 @@ async function backup(ctx) {
 // prepare-release 의 계획 가운데 실제로 값이 달라지는 것만 남긴다. 이미 옮긴 서버에 다시 돌리면 0건이 나와야 한다.
 function buildPlan(dump) {
   const existing = dump.docs.filter(d => d.exists);
+  const markers = new Set(existing.filter(isDeletionMarker).map(d => d.path));
+  // 옛 users.teamIds에만 남은 팀은 계획기가 실제 멤버를 기준으로 걷어 낸다.
+  assertNoDeletedRecords(existing, markers, false);
   const byPath = new Map(existing.map(d => [d.path, d]));
   const writes = [];
   for (const w of planMigration(existing.map(d => ({ path: d.path, data: d.data })))) {
@@ -123,6 +126,7 @@ function buildPlan(dump) {
     if (Object.keys(changed).length === 0) continue;
     writes.push({ path: w.path, data: changed, creates: !current, basedOn: current ? current.updateTime : null });
   }
+  assertNoDeletedRecords(writes, markers);
   return { format: 'happy-plan-1', projectId: dump.projectId, backupTakenAt: dump.takenAt, writes };
 }
 function kindOf(p) {
@@ -138,11 +142,50 @@ function summarize(plan) {
   return Object.keys(counts).sort().map(k => `  ${String(counts[k]).padStart(5)}  ${k}`).join('\n') || '  (바꿀 것이 없습니다)';
 }
 
+// 삭제 표식은 과거 백업보다 우선한다.
+function isDeletionMarker(record) {
+  return /^(accountDeletions|deletedTeams)\/[^/]+$/.test(record.path);
+}
+
+function deletionRefs(record, checkTeamIds = true) {
+  const [root, id, collection, owner] = record.path.split('/');
+  const refs = [];
+  if (root === 'users' || root === 'profilePhotos') refs.push(`accountDeletions/${id}`);
+  if (checkTeamIds && root === 'users' && Array.isArray(record.data.teamIds)) {
+    for (const team of record.data.teamIds) refs.push(`deletedTeams/${team}`);
+  }
+  if (root === 'teams') {
+    refs.push(`deletedTeams/${id}`);
+    if (owner && ['members', 'notes', 'noteOwners'].includes(collection)) refs.push(`accountDeletions/${owner}`);
+  }
+  if (root === 'inviteCodes' && record.data.teamId) refs.push(`deletedTeams/${record.data.teamId}`);
+  return refs;
+}
+
+function assertNoDeletedRecords(records, markers, checkTeamIds = true) {
+  for (const record of records) {
+    const conflict = deletionRefs(record, checkTeamIds).find(path => markers.has(path));
+    if (conflict) throw new Error(`삭제 표식과 충돌하는 자료: ${record.path} (${conflict})`);
+  }
+}
+
+async function guardDeleted(db, records, tx = null, extra = new Set()) {
+  const paths = [...new Set(records.flatMap(record => deletionRefs(record)))];
+  const markers = new Set(extra);
+  for (let i = 0; i < paths.length; i += 100) {
+    const refs = paths.slice(i, i + 100).map(p => db.doc(p));
+    const snaps = await (tx || db).getAll(...refs);
+    for (const snap of snaps) if (snap.exists) markers.add(snap.ref.path);
+  }
+  assertNoDeletedRecords(records, markers);
+}
+
 // ───────────── 적용 ─────────────
 async function apply(ctx, plan) {
   if (plan.format !== 'happy-plan-1') throw new Error('계획 파일 형식이 다릅니다.');
   if (plan.projectId !== ctx.projectId) throw new Error(`계획은 ${plan.projectId} 의 것이고 지금 접속한 곳은 ${ctx.projectId} 입니다.`);
   const { db, types } = ctx;
+  await guardDeleted(db, plan.writes);
   // 백업 뒤에 누군가 쓴 문서를 계획이 덮어쓰면 그 변경이 사라진다. 하나라도 바뀌었으면 아무것도 쓰지 않고 멈춘다.
   const refs = plan.writes.map(w => db.doc(w.path));
   const stale = [];
@@ -159,9 +202,17 @@ async function apply(ctx, plan) {
     throw new Error(`백업 뒤에 바뀐 문서가 ${stale.length}개 있어 멈췄습니다. 쓰기를 막은 상태(유지보수 규칙)에서 backup 부터 다시 하세요.\n  예: ${stale.slice(0, 5).join('\n      ')}`);
   }
   for (let i = 0; i < plan.writes.length; i += 400) {
-    const batch = db.batch();
-    for (const w of plan.writes.slice(i, i + 400)) batch.set(db.doc(w.path), decode(w.data, types, db), { merge: true });
-    await batch.commit();
+    const chunk = plan.writes.slice(i, i + 400);
+    await db.runTransaction(async tx => {
+      await guardDeleted(db, chunk, tx);
+      for (const w of chunk) {
+        const ref = db.doc(w.path);
+        const data = decode(w.data, types, db);
+        // 재시도해도 계획이 가리킨 판만 고치고, 생성 대상은 여전히 없어야 한다.
+        if (w.creates) tx.create(ref, data);
+        else tx.update(ref, data, { lastUpdateTime: decode(w.basedOn, types, db) });
+      }
+    });
   }
   return plan.writes.length;
 }
@@ -224,21 +275,109 @@ async function deletePaths(db, paths) {
     await batch.commit();
   }
 }
+// 복원 파일에 없는 대상 DB 문서도 검사한다. 소유자 필드가 없는 옛 노트는 문서 ID가 근거다.
+async function guardMarkerTargets(db, markerDocs, tx = null) {
+  if (!markerDocs.length) return;
+  const accounts = new Set();
+  const teams = [];
+  const refs = [];
+  for (const marker of markerDocs) {
+    const [root, id] = marker.path.split('/');
+    if (root === 'accountDeletions') {
+      accounts.add(id);
+      refs.push(db.doc(`users/${id}`), db.doc(`profilePhotos/${id}`));
+    } else {
+      teams.push(id);
+      refs.push(db.doc(`teams/${id}`));
+    }
+  }
+  function conflict(path) { throw new Error('삭제 표식과 충돌하는 대상 DB 자료: ' + path); }
+  for (let i = 0; i < refs.length; i += 100) {
+    const snaps = await (tx || db).getAll(...refs.slice(i, i + 100), { fieldMask: [] });
+    for (const snap of snaps) if (snap.exists) conflict(snap.ref.path);
+  }
+  const read = query => tx ? tx.get(query) : query.get();
+  if (accounts.size) {
+    for (const kind of ['members', 'notes', 'noteOwners']) {
+      const docs = await read(db.collectionGroup(kind).select());
+      for (const doc of docs.docs) {
+        const parts = doc.ref.path.split('/');
+        if (parts.length === 4 && parts[0] === 'teams' && accounts.has(doc.id)) conflict(doc.ref.path);
+      }
+    }
+  }
+  for (const team of teams) {
+    // 부모 문서가 없어도 하위 컬렉션은 남을 수 있다. 본문을 내려받지 않고 검출한다.
+    const children = await db.doc(`teams/${team}`).listCollections();
+    if (children.length) conflict(children[0].path);
+    const linked = [
+      db.collection('inviteCodes').where('teamId', '==', team),
+      db.collection('users').where('teamIds', 'array-contains', team),
+    ];
+    for (const query of linked) {
+      const docs = await read(query.limit(1).select());
+      if (!docs.empty) conflict(docs.docs[0].ref.path);
+    }
+  }
+}
+
 async function restore(ctx, dump) {
   if (dump.format !== 'happy-backup-1') throw new Error('백업 파일 형식이 다릅니다.');
   if (dump.projectId !== ctx.projectId) throw new Error(`백업은 ${dump.projectId} 의 것이고 지금 접속한 곳은 ${ctx.projectId} 입니다.`);
+  const { db, types } = ctx;
   const docs = dump.docs.filter(d => d.exists);
-  for (let i = 0; i < docs.length; i += 200) {
-    const batch = ctx.db.batch();
-    for (const d of docs.slice(i, i + 200)) batch.set(ctx.db.doc(d.path), decode(d.data, ctx.types, ctx.db));
-    await batch.commit();
+  const markerDocs = docs.filter(isDeletionMarker);
+  for (const marker of markerDocs) {
+    if (!marker.data || typeof marker.data !== 'object' || Array.isArray(marker.data) || Object.keys(marker.data).length)
+      throw new Error('비어 있지 않은 삭제 표식: ' + marker.path);
   }
-  return docs.length;
+  const markers = new Set(markerDocs.map(d => d.path));
+  await guardDeleted(db, docs, null, markers);
+  await guardMarkerTargets(db, markerDocs);
+
+  // 표식을 먼저 설치해 뒤따르는 복원·이행 트랜잭션도 같은 삭제 상태를 보게 한다.
+  const ordered = markerDocs.concat(docs.filter(d => !isDeletionMarker(d)));
+  let restored = 0;
+  for (let i = 0; i < ordered.length; i += 200) {
+    const chunk = ordered.slice(i, i + 200);
+    restored += await db.runTransaction(async tx => {
+      const imported = chunk.filter(isDeletionMarker);
+      await guardDeleted(db, chunk, tx, markers);
+      await guardMarkerTargets(db, imported, tx);
+      let count = 0;
+      const missingMarkers = [];
+      if (imported.length) {
+        const current = await tx.getAll(...imported.map(d => db.doc(d.path)), { fieldMask: [] });
+        for (const marker of current) if (!marker.exists) missingMarkers.push(marker.ref);
+      }
+      const notices = chunk.filter(d => /^teams\/[^/]+\/notices\/[^/]+$/.test(d.path));
+      const keptBodies = new Map();
+      if (notices.length) {
+        const current = await tx.getAll(...notices.map(d => db.doc(d.path)), { fieldMask: ['body'] });
+        for (const notice of current) {
+          const body = notice.get('body');
+          if (typeof body === 'string' && body.startsWith('__account_deleted__')) keptBodies.set(notice.ref.path, body);
+        }
+      }
+      // 이미 있는 표식은 갱신하지 않는다. 재실행해도 최초 생성 시점이 보존된다.
+      for (const ref of missingMarkers) tx.create(ref, {});
+      for (const d of chunk) {
+        if (isDeletionMarker(d)) continue;
+        const data = decode(d.data, types, db);
+        // 탈퇴 뒤 익명화된 본문은 같은 문서의 옛 실명보다 우선한다.
+        if (keptBodies.has(d.path)) data.body = keptBodies.get(d.path);
+        tx.set(db.doc(d.path), data);
+        count++;
+      }
+      return count + missingMarkers.length;
+    });
+  }
+  return restored;
 }
 
 function readJson(file) { return JSON.parse(fs.readFileSync(file, 'utf8')); }
 // 백업에는 대화 · 노트 본문이 들어 있다. 만든 사람만 읽을 수 있게 쓴다.
-function writeJson(file, value) { fs.writeFileSync(file, JSON.stringify(value), { mode: 0o600 }); }
+function writeJson(file, value) { fs.writeFileSync(file, JSON.stringify(value), { mode: 0o600, flag: 'wx' }); }
 
 async function main(args) {
   const cmd = args[0];

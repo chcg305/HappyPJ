@@ -32,3 +32,9 @@ app/src/debug/res/values/supabase_config.xml
 
 # 운영 설정을 제외한 Emulator 검증 사본과 로컬 빌드 캐시
 .verification/
+
+# 배포 서명 비밀은 공유 저장소에 넣지 않는다
+.release-signing/
+*.jks
+*.keystore
+keystore.properties

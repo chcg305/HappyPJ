@@ -2,7 +2,7 @@
 
 새 규칙(`../firestore.rules`)은 옛 문서에 없던 값(인원 수, 역할 사본, 공개 범위, 노트 색인)을 본다.
 그 값을 채우지 않고 규칙만 바꾸면 옛 소식 · 기한 요청이 목록에서 사라지고 비공개 요청을 가리는 근거가 틀어진다.
-그래서 **규칙 적용 전에 이 순서를 한 번** 돌린다. Firebase 콘솔 권한이 있는 사람이 자기 컴퓨터에서 한다. 15분쯤 걸린다.
+그래서 **규칙 적용 전에 이 순서를 한 번** 돌린다. Firebase 콘솔 권한이 있는 사람이 자기 컴퓨터에서 한다. 자료량에 따라 시간이 달라지므로 유지보수 시간을 따로 확보한다.
 
 | 파일 | 하는 일 |
 |---|---|
@@ -24,7 +24,11 @@ npm install
 Firebase 콘솔 › 프로젝트 설정 › 서비스 계정 › **새 비공개 키 생성**. 받은 파일을 저장소 밖으로 옮긴다.
 
 ```bash
-mkdir -p ~/.happypj && mv ~/Downloads/*firebase-adminsdk*.json ~/.happypj/admin-key.json && chmod 600 ~/.happypj/admin-key.json
+# 받은 정확한 파일 하나를 관리자가 선택한다. 와일드카드나 기존 키 덮어쓰기를 쓰지 않는다.
+mkdir -p ~/.happypj
+chmod 700 ~/.happypj
+# 파일을 직접 옮긴 뒤 해당 파일에만 권한을 제한한다.
+chmod 600 ~/.happypj/admin-key.json
 ```
 
 ```bash
@@ -35,7 +39,7 @@ export GOOGLE_APPLICATION_CREDENTIALS=~/.happypj/admin-key.json
 
 ## 3. 쓰기 멈추기
 
-1. 팀에 "지금부터 15분 동안 앱을 쓰지 말아 달라"고 알린다.
+1. 팀에 "유지보수 종료를 알릴 때까지 앱을 쓰지 말아 달라"고 알린다.
 2. 콘솔 › Firestore › 규칙의 현재 내용을 복사해 `~/.happypj/rules-before.txt` 로 보관한다.
 3. `../maintenance.rules` 내용을 붙여 넣고 게시한다. 이때부터 모든 앱이 읽기 · 쓰기를 못 한다.
 
@@ -50,7 +54,7 @@ node migrations/admin.js plan ~/.happypj/backup-before.json ~/.happypj/plan.json
 ```
 
 계획 요약(무엇을 몇 건 고치는지)이 화면에 나온다. 이상하면 여기서 멈춘다. 이 단계까지는 서버를 바꾸지 않는다.
-계획이 아래 이유로 멈추면 앱(옛 규칙으로 잠깐 되돌린 뒤)이나 콘솔에서 먼저 정리하고 3번부터 다시 한다.
+계획이 아래 이유로 멈추면 유지보수 상태를 유지한 채 관리자가 백업과 소속 관계를 확인하여 정리하고 3번부터 다시 한다.
 
 | 멈춘 이유 | 먼저 할 일 |
 |---|---|
@@ -63,7 +67,7 @@ node migrations/admin.js plan ~/.happypj/backup-before.json ~/.happypj/plan.json
 node migrations/admin.js apply ~/.happypj/plan.json --project <프로젝트 ID>
 ```
 
-`--project` 뒤에는 Firebase 프로젝트 ID 를 직접 적는다(실수로 다른 곳에 쓰지 않게 하려는 확인이다). 백업 뒤에 바뀐 문서가 하나라도 있으면 아무것도 쓰지 않고 멈춘다.
+`--project` 뒤에는 Firebase 프로젝트 ID 를 직접 적는다(실수로 다른 곳에 쓰지 않게 하려는 확인이다). 사전 확인에서 변경이 발견되면 쓰기 전에 멈춘다. 사전 확인 이후의 변경도 각 묶음의 생성/변경 시각 전제 조건으로 거절한다. 여러 묶음 중 뒤 묶음이 실패하면 앞 묶음은 이미 적용됐을 수 있으므로 유지보수 상태에서 다시 백업·계획·검사한다.
 
 ```bash
 node migrations/admin.js verify
@@ -97,7 +101,7 @@ node migrations/admin.js restore ~/.happypj/backup-before.json --project <프로
 ```
 
 되돌리기는 백업 시점의 문서를 그대로 덮어쓴다. 백업 뒤에 새로 생긴 문서는 남는다.
-**옛 규칙으로 그냥 돌아가지 않는다.** 옛 규칙은 로그인한 사람이면 다른 팀 자료와 비공개 요청을 읽을 수 있다.
+**옛 규칙으로 그냥 돌아가지 않는다.** 이전 운영 규칙의 실제 접근 범위는 확인 전이므로 안전하다고 가정하지 않는다.
 
 ## 7. 뒷정리
 
@@ -118,3 +122,5 @@ npm run test:admin
 `npm audit` 결과를 보고 시험 도구를 올렸다(firebase-tools 15.35.0, firebase 13.2.0, firebase-admin 14.5.0, rules-unit-testing 6.0.0, gRPC 는 `overrides` 로 1.14.7). 치명 1 · 높음 11 · 보통 23 이던 것이 보통 13 으로 줄었다.
 남은 보통 13건은 firebase-tools 안쪽 의존성(glob, minimatch, uuid, opentelemetry) 네 가지에서 나오고, 낮은 버전으로 내리는 것 말고는 고칠 길이 아직 없다.
 이 도구들은 개발자 컴퓨터에서 로컬 에뮬레이터를 돌릴 때만 쓰고 앱(APK)에는 들어가지 않는다. 버전은 정확히 고정했고 `package-lock.json` 을 함께 올린다. 올릴 때는 배포된 지 2주가 지난 버전을 고른다.
+
+백업·계획 출력은 기존 파일을 덮어쓰지 않는다. 재시도할 때 새 파일 이름을 사용한다.

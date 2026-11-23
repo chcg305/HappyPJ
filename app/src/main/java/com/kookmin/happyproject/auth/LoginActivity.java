@@ -27,6 +27,8 @@ import com.kookmin.happyproject.settings.AccountDeleteFlow;
 
 /** S-01 로그인 · 회원가입. 출시 계정 요구사항 A·B. */
 public class LoginActivity extends AppCompatActivity {
+    static final String EXTRA_RESUME_UID = "accountDeleteResumeUid";
+    private String resumeUid = "";
     private EditText etName, etEmail, etPw;
     private TextView btnLogin, btnToggle, tvToggleHint, tvGuard;
     private CheckBox cbAll, cbTerms, cbPrivacy, cbAge;
@@ -36,7 +38,12 @@ public class LoginActivity extends AppCompatActivity {
     private AlertDialog resetDialog;
     private final Handler main = new Handler(Looper.getMainLooper());
     private final Runnable tick = new Runnable() {
-        @Override public void run() { updateButton(); main.postDelayed(this, 1000); }
+        @Override public void run() {
+            if (!busy && !resumeUid.isEmpty() && !resumeUid.equals(FirestoreRepo.get().currentUid())) {
+                restartLogin(); return;
+            }
+            updateButton(); main.postDelayed(this, 1000);
+        }
     };
 
     @Override protected void onCreate(Bundle state) {
@@ -59,7 +66,13 @@ public class LoginActivity extends AppCompatActivity {
             updatingConsent = true; cbAll.setChecked(consented()); updatingConsent = false; updateButton();
         });
         btnLogin.setOnClickListener(v -> submit());
-        btnToggle.setOnClickListener(v -> setMode(!signUpMode));
+        btnToggle.setOnClickListener(v -> {
+            if (resumeUid.isEmpty()) setMode(!signUpMode);
+            else if (!busy) {
+                if (resumeUid.equals(FirestoreRepo.get().currentUid())) FirestoreRepo.get().signOut();
+                restartLogin();
+            }
+        });
         findViewById(R.id.btnForgot).setOnClickListener(v -> passwordReset());
         findViewById(R.id.btnTerms).setOnClickListener(v -> legal(LegalSheet.TERMS));
         findViewById(R.id.btnPrivacy).setOnClickListener(v -> legal(LegalSheet.PRIVACY));
@@ -68,6 +81,12 @@ public class LoginActivity extends AppCompatActivity {
         setMode(state != null && state.getBoolean("signUpMode"));
         cleaning = AccountDeleteFlow.needsLocalCleanup(this);
         if (cleaning) { busy = true; updateButton(); main.post(this::cleanDeletedAccount); }
+        else {
+            String uid = FirestoreRepo.get().currentUid();
+            String target = getIntent().getStringExtra(EXTRA_RESUME_UID);
+            if (!uid.isEmpty() && (uid.equals(target) || AccountDeleteFlow.awaitingAuthDelete(this, uid)))
+                showResume(uid);
+        }
     }
 
     @Override protected void onStart() { super.onStart(); main.post(tick); }
@@ -105,6 +124,16 @@ public class LoginActivity extends AppCompatActivity {
             tvGuard.setText(cleanupError.isEmpty() ? getString(R.string.account_processing) : cleanupError);
             return;
         }
+        if (!resumeUid.isEmpty()) {
+            btnLogin.setEnabled(!busy);
+            btnToggle.setEnabled(!busy);
+            etEmail.setEnabled(false);
+            etPw.setEnabled(!busy);
+            findViewById(R.id.progressAccount).setVisibility(busy ? View.VISIBLE : View.GONE);
+            tvGuard.setVisibility(View.VISIBLE);
+            tvGuard.setText(R.string.account_delete_resume);
+            return;
+        }
         long left = guard.remaining(System.currentTimeMillis());
         tvGuard.setVisibility(!signUpMode && left > 0 ? View.VISIBLE : View.GONE);
         if (left > 0) {
@@ -121,6 +150,7 @@ public class LoginActivity extends AppCompatActivity {
 
     private void submit() {
         if (cleaning) { if (!busy) cleanDeletedAccount(); return; }
+        if (!resumeUid.isEmpty()) { if (!busy) finishDeletion(); return; }
         if (busy || !signUpMode && guard.remaining(System.currentTimeMillis()) > 0) return;
         String email = etEmail.getText().toString().trim(), password = etPw.getText().toString();
         if (email.isEmpty() || password.isEmpty()) { toast(getString(R.string.login_need_email_pw)); return; }
@@ -149,11 +179,61 @@ public class LoginActivity extends AppCompatActivity {
                     else if (res == R.string.account_login_wrong || res == R.string.err_wrong_login) guard.failed(System.currentTimeMillis());
                 }
                 if (!alive()) return;
-                busy = false; updateButton(); toast(Ui.errorText(LoginActivity.this, e));
+                busy = false;
+                if (res == R.string.account_delete_resume) {
+                    guard.clear();
+                    showResume(FirestoreRepo.get().currentUid());
+                } else {
+                    updateButton(); toast(Ui.errorText(LoginActivity.this, e));
+                }
             }
         };
         if (signup) FirestoreRepo.get().signUpWithConsent(name, email, password, getString(R.string.legal_terms_version), done);
         else FirestoreRepo.get().signInForAccount(email, password, done);
+    }
+
+    private void showResume(String uid) {
+        if (!AccountDeleteFlow.awaitingAuthDelete(this, uid) || !uid.equals(FirestoreRepo.get().currentUid())) {
+            restartLogin(); return;
+        }
+        setMode(false);
+        resumeUid = uid;
+        getIntent().putExtra(EXTRA_RESUME_UID, uid);
+        etEmail.setText(FirestoreRepo.get().currentEmail());
+        etPw.setText("");
+        btnLogin.setText(R.string.account_finish_delete);
+        btnToggle.setText(R.string.account_other_login);
+        tvToggleHint.setVisibility(View.GONE);
+        findViewById(R.id.btnForgot).setVisibility(View.GONE);
+        updateButton();
+    }
+
+    private void finishDeletion() {
+        FirestoreRepo repo = FirestoreRepo.get();
+        if (!resumeUid.equals(repo.currentUid())) { restartLogin(); return; }
+        String password = etPw.getText().toString();
+        if (password.isEmpty()) { etPw.setError(getString(R.string.account_delete_password)); return; }
+        busy = true;
+        etPw.setText("");
+        updateButton();
+        repo.deleteAccount(password, new RepoCallback<Void>() {
+            @Override public void onResult(Void unused) {
+                if (alive()) restartLogin();
+            }
+            @Override public void onError(Exception e) {
+                if (!alive()) return;
+                busy = false;
+                if (!resumeUid.equals(repo.currentUid())) { restartLogin(); return; }
+                updateButton();
+                toast(Ui.errorText(LoginActivity.this, e));
+            }
+        });
+    }
+
+    private void restartLogin() {
+        startActivity(new Intent(this, LoginActivity.class)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK));
+        finish();
     }
 
     private void cleanDeletedAccount() {
@@ -163,7 +243,7 @@ public class LoginActivity extends AppCompatActivity {
             @Override public void onResult(Void v) {
                 if (!alive()) return;
                 busy = false; cleaning = false; setMode(false);
-                toast(getString(R.string.account_delete_done));
+                toast(getString(R.string.account_device_cleaned));
             }
             @Override public void onError(Exception e) {
                 if (!alive()) return;

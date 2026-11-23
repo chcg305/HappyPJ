@@ -42,6 +42,33 @@ async function seedLegacy() {
 }
 const get = async (p) => (await db.doc(p).get()).data();
 
+// 표식 조회가 아닌 적용 대상 자체의 사전 스냅샷을 얻은 뒤에만 변경을 주입한다.
+function afterPreflight(path, change) {
+  const state = { injected: false, transactionStarted: false };
+  const racingDb = {
+    doc: p => db.doc(p),
+    getAll: async (...refs) => {
+      const snapshots = await db.getAll(...refs);
+      const target = snapshots.find(snap => snap.ref.path === path);
+      if (target && !state.injected) {
+        await change(target);
+        state.injected = true;
+      }
+      return snapshots;
+    },
+    runTransaction: work => {
+      assert.ok(state.injected, '대상 사전 조회가 끝난 뒤 트랜잭션에 진입해야 한다');
+      state.transactionStarted = true;
+      return db.runTransaction(work);
+    },
+  };
+  return { ctx: { ...ctx, db: racingDb }, state };
+}
+
+function backupOf(...entries) {
+  return { format: 'happy-backup-1', projectId, docs: entries.map(([path, data]) => ({ path, data, exists: true })) };
+}
+
 (async () => {
   console.log('관리자 이행 도구');
   await wipe(); await seedLegacy();
@@ -80,6 +107,45 @@ const get = async (p) => (await db.doc(p).get()).data();
     assert.strictEqual((await get('teams/t1')).memberCount, undefined);
     assert.strictEqual((await get('teams/t1/delays/d1')).audience, undefined);
   });
+
+  await test('사전 조회 직후 변경된 문서도 커밋 전제로 보호한다', async () => {
+    const fresh = tool.buildPlan(await tool.backup(ctx));
+    const target = fresh.writes.find(w => w.path === 'users/bob');
+    const race = afterPreflight(target.path, async snap => {
+      assert.deepStrictEqual(tool.encode(snap.updateTime), target.basedOn);
+      await snap.ref.update({ name: '동시 수정' });
+    });
+    try {
+      await assert.rejects(tool.apply(race.ctx, fresh), e => e.code === 9 || e.code === 10);
+      assert.ok(race.state.transactionStarted);
+      assert.strictEqual((await get(target.path)).name, '동시 수정');
+      assert.deepStrictEqual((await get(target.path)).teamIds, []);
+      assert.strictEqual((await get('teams/t1')).memberCount, undefined);
+      assert.strictEqual(await get('inviteCodes/ABC123'), undefined);
+    } finally {
+      await db.doc(target.path).update({ name: '밥2' });
+    }
+  });
+
+  for (const [path, data, marker] of [
+    ['teams/race/noteOwners/departed', { uid: 'departed' }, 'accountDeletions/departed'],
+    ['inviteCodes/RACE', { teamId: 'race' }, 'deletedTeams/race'],
+  ]) {
+    await test(`생성 대상 조회 후 생긴 ${marker} 표식을 커밋에서 확인한다`, async () => {
+      const fresh = { format: 'happy-plan-1', projectId, writes: [{ path, data, creates: true, basedOn: null }] };
+      const race = afterPreflight(path, async snap => {
+        assert.strictEqual(snap.exists, false);
+        await db.doc(marker).create({});
+      });
+      try {
+        await assert.rejects(tool.apply(race.ctx, fresh), e => e.message.includes(`(${marker})`));
+        assert.ok(race.state.transactionStarted);
+        assert.strictEqual(await get(path), undefined);
+      } finally {
+        await tool.deletePaths(db, [marker, path]);
+      }
+    });
+  }
 
   await test('다른 프로젝트의 계획은 거절한다', async () => {
     await assert.rejects(tool.apply(ctx, { ...plan, projectId: 'demo-other' }), /지금 접속한 곳/);
@@ -147,6 +213,92 @@ const get = async (p) => (await db.doc(p).get()).data();
     assert.strictEqual((await get('teams/t1/notes/bob')).memo, '밥의 노트');
     assert.ok((await get('teams/t1')).dueDate instanceof types.Timestamp);
     await assert.rejects(tool.restore(ctx, { ...before, projectId: 'demo-other' }), /지금 접속한 곳/);
+  });
+
+  await test('복원은 이미 익명화한 소식 본문을 지키고 나머지 필드를 복원한다', async () => {
+    const notice = 'teams/history/notices/leader';
+    const normal = 'teams/history/notices/normal';
+    const kept = '__account_deleted__님이 팀장이 되었어요';
+    const before = backupOf([notice, { senderUid: 'other', body: '이전 이름님이 팀장이 되었어요', type: '팀장확정' }],
+      [normal, { body: '원래 본문' }]);
+    await db.doc(notice).set({ senderUid: 'other', body: kept, changed: true });
+    await db.doc(normal).set({ body: '변경한 본문' });
+    for (let attempt = 0; attempt < 2; attempt++) {
+      await tool.restore(ctx, before);
+      assert.deepStrictEqual(await get(notice), { senderUid: 'other', type: '팀장확정', body: kept });
+      assert.strictEqual((await get(normal)).body, '원래 본문');
+    }
+  });
+
+  for (const [marker, path, data] of [
+    ['accountDeletions/former', 'users/former', { uid: 'former' }],
+    ['deletedTeams/closed', 'teams/closed/messages/m1', { body: '팀 기록' }],
+  ]) {
+    await test(`대상의 ${marker} 하나만으로 과거 자료 복원을 거절한다`, async () => {
+      await db.doc(marker).create({});
+      try {
+        const before = backupOf([path, data]);
+        await assert.rejects(tool.restore(ctx, before), e => e.message.includes(`(${marker})`));
+        assert.strictEqual(await get(path), undefined);
+        assert.deepStrictEqual(await get(marker), {});
+      } finally {
+        await tool.deletePaths(db, [marker, path]);
+      }
+    });
+  }
+
+  for (const [marker, residual, data] of [
+    ['accountDeletions/former', 'users/former', { uid: 'former' }],
+    ['accountDeletions/former', 'profilePhotos/former', { photo: '기존 사진' }],
+    ['accountDeletions/former', 'teams/orphan/notes/former', { memo: '남은 노트' }],
+    ['accountDeletions/former', 'teams/orphan/noteOwners/former', { uid: 'former' }],
+    ['accountDeletions/former', 'teams/orphan/members/former', { name: '이전 이름' }],
+    ['deletedTeams/closed', 'teams/closed', { name: '남은 팀' }],
+    ['deletedTeams/closed', 'teams/closed/rooms/r/messages/m', { body: '남은 글' }],
+    ['deletedTeams/closed', 'inviteCodes/CLOSED', { teamId: 'closed' }],
+    ['deletedTeams/closed', 'users/has-team', { teamIds: ['closed'] }],
+  ]) {
+    await test(`백업 표식 가져오기 전 대상의 ${residual} 충돌로 전체 복원을 중단한다`, async () => {
+      const unrelated = 'users/unrelated-restore';
+      const before = backupOf([unrelated, { uid: 'unrelated-restore' }], [marker, {}]);
+      await db.doc(residual).create(data);
+      try {
+        await assert.rejects(tool.restore(ctx, before), /삭제 표식과 충돌하는 대상 DB 자료/);
+        assert.strictEqual(await get(marker), undefined);
+        assert.strictEqual(await get(unrelated), undefined);
+        assert.deepStrictEqual(await get(residual), data);
+      } finally {
+        await tool.deletePaths(db, [residual, marker, unrelated]);
+      }
+    });
+  }
+
+  await test('대상에만 남은 삭제 팀의 소속은 이행에서 제거하고 옛 값 복원은 막는다', async () => {
+    const marker = 'deletedTeams/stale-link';
+    const profile = 'users/stale-link-user';
+    await db.doc(marker).create({});
+    await db.doc(profile).create({ teamIds: ['stale-link'] });
+    try {
+      const saved = await db.doc(profile).get();
+      const old = backupOf([marker, {}], [profile, saved.data()]);
+      old.docs[1].updateTime = tool.encode(saved.updateTime);
+      const repair = tool.buildPlan(old);
+      assert.deepStrictEqual(repair.writes.map(w => w.data), [{ teamIds: [] }]);
+      await tool.apply(ctx, repair);
+      assert.deepStrictEqual((await get(profile)).teamIds, []);
+      await assert.rejects(tool.restore(ctx, old), e => e.message.includes(`(${marker})`));
+      assert.deepStrictEqual((await get(profile)).teamIds, []);
+    } finally {
+      await tool.deletePaths(db, [marker, profile]);
+    }
+  });
+
+  await test('잔존 자료가 없는 계정·팀의 백업 표식은 다시 복원해도 유지된다', async () => {
+    const marks = ['accountDeletions/former', 'deletedTeams/closed'];
+    const before = backupOf(...marks.map(path => [path, {}]));
+    assert.strictEqual(await tool.restore(ctx, before), 2);
+    assert.strictEqual(await tool.restore(ctx, before), 0);
+    for (const path of marks) assert.deepStrictEqual(await get(path), {});
   });
 
   await wipe();

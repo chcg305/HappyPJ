@@ -132,13 +132,16 @@ public class HomeFragment extends Fragment {
         FirestoreRepo.get().loadMyTeams(new RepoCallback<List<Team>>() {
             @Override public void onResult(List<Team> teams) {
                 if (!alive(gen)) return;
+                // 이 목록이 서버에서 확인된 것인지는 지금(목록을 받은 자리) 적어 둔다. 카드 숫자를 읽는 사이
+                // 다른 화면의 목록 조회가 저장소의 값을 바꿀 수 있어서, bind 에서 다시 읽으면 남의 결과와 섞인다.
+                boolean confirmed = FirestoreRepo.get().myTeamsConfirmed();
                 List<ProjectCardAdapter.Card> cards = new ArrayList<>();
                 for (Team team : teams) cards.add(new ProjectCardAdapter.Card(team));
-                if (cards.isEmpty()) { bind(cards, teams); return; }
+                if (cards.isEmpty()) { bind(cards, teams, confirmed); return; }
                 // 모든 팀의 세 콜백이 끝나야 부분 숫자를 완성값처럼 보여 주지 않는다 (F-02).
                 int[] remaining = {cards.size() * 3};
                 Runnable finished = () -> {
-                    if (--remaining[0] == 0) bind(cards, teams);
+                    if (--remaining[0] == 0) bind(cards, teams, confirmed);
                 };
                 for (ProjectCardAdapter.Card card : cards) {
                     FirestoreRepo.get().loadMembers(card.team.teamId,
@@ -172,13 +175,14 @@ public class HomeFragment extends Fragment {
         showState(false, true, false);
     }
 
-    private void bind(List<ProjectCardAdapter.Card> cards, List<Team> teams) {
+    private void bind(List<ProjectCardAdapter.Card> cards, List<Team> teams, boolean teamsConfirmed) {
         myTeams = new ArrayList<>(teams);
         String current = CurrentProject.get(requireContext());
         boolean found = false;
         for (Team team : teams) if (team.teamId.equals(current)) found = true;
         // 기본 선택은 정렬 전 저장소의 첫 팀으로 몸통과 맞춘다 (E-7).
-        if (!found) {
+        // 연결 없이 기기 사본으로 만든 목록은 빠진 프로젝트가 있을 수 있어, 서버에서 확인된 목록일 때만 선택을 바꾼다.
+        if (!found && teamsConfirmed) {
             current = teams.isEmpty() ? "" : teams.get(0).teamId;
             CurrentProject.set(requireContext(), current);
         }

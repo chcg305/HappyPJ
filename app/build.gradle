@@ -4,7 +4,7 @@ plugins {
 
 // 릴리스 서명 키는 저장소 밖(~/.happypj)에 둔다. 이 파일이 없는 팀원은 서명 없이 릴리스를 만들 수 없고 디버그 빌드는 그대로 된다.
 // 키를 잃어버리면 같은 앱을 업데이트할 수 없으므로 ~/.happypj 폴더를 따로 백업해 둔다. 깃에 올리지 않는다.
-def keystoreFile = file("${System.getProperty('user.home')}/.happypj/keystore.properties")
+def keystoreFile = file(project.findProperty('happyKeystoreProperties') ?: "${System.getProperty('user.home')}/.happypj/keystore.properties")
 def keystoreProps = new Properties()
 if (keystoreFile.exists()) keystoreFile.withInputStream { keystoreProps.load(it) }
 
@@ -24,8 +24,19 @@ gradle.taskGraph.whenReady { graph ->
     if (!leaked.isEmpty()) {
         throw new GradleException("출시 빌드를 멈췄어요: 키 파일이 출시 리소스에 있어요 → ${leaked}. app/src/debug/res/values/ 로 옮기세요.")
     }
+    // 개발 서버 연결이나 가짜 저장소가 출시물에 들어가면 실제 가입·데이터 보관이 끊긴다.
+    def backend = file('src/main/java/com/kookmin/happyproject/data/Backend.java').getText('UTF-8')
+            .replaceAll(/(?s)\/\*.*?\*\//, '').replaceAll(/(?m)\/\/.*$/, '')
+    if (!(backend =~ /REAL\s*=\s*true\s*;/) || !(backend =~ /EMULATOR\s*=\s*false\s*;/)) {
+        throw new GradleException("출시 빌드를 멈췄어요: Backend.REAL=true, EMULATOR=false를 확인하세요.")
+    }
+    if (!file('google-services.json').exists()) {
+        throw new GradleException("출시 빌드를 멈췄어요: 운영 Firebase 설정 파일이 없어요.")
+    }
     def legal = file('src/main/res/values/strings_legal.xml')
-    if (!inspectOnly && legal.exists() && legal.getText('UTF-8').contains('example.invalid')) {
+    // 설명 주석의 예시 주소가 정상 문의처를 가짜로 판정하지 않도록 실제 리소스만 검사한다.
+    def legalValues = legal.exists() ? legal.getText('UTF-8').replaceAll(/(?s)<!--.*?-->/, '') : ''
+    if (!inspectOnly && (!legal.exists() || legalValues.contains('example.invalid'))) {
         throw new GradleException("출시 빌드를 멈췄어요: 문의 메일이 아직 자리표시예요. app/src/main/res/values/strings_legal.xml 의 legal_contact_email 을 실제 주소로 바꾸세요.")
     }
 }

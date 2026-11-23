@@ -4,6 +4,9 @@ import com.google.firebase.Timestamp;
 
 import java.util.List;
 
+// users 문서에는 팀장이 프로젝트를 지울 때 서버 규칙 확인용으로 남기는 removedFrom 처럼 화면이 쓰지 않는 값도 있다.
+// 읽을 때마다 경고가 남지 않게 모델에 없는 값은 조용히 넘긴다.
+@com.google.firebase.firestore.IgnoreExtraProperties
 public class User {
     public String uid;
     public String name;

@@ -102,7 +102,13 @@ public class AccountDeleteFlow extends DialogFragment {
             @Override public void onResult(Void v) { deleted = true; busy = false; finishLocal(); }
             @Override public void onError(Exception e) {
                 busy = false;
-                error = Ui.errorText(app, e) + "\n" + app.getString(R.string.account_delete_retry);
+                // "남은 단계부터 이어서"는 정리가 시작된 뒤 멈췄을 때만 맞는 말이다. 비밀번호가 틀려 아무것도 지우지 않은
+                // 경우에 붙이면 일부가 지워진 것처럼 읽힌다. (재인증은 모든 삭제보다 먼저 한다)
+                boolean nothingStarted = e instanceof com.kookmin.happyproject.data.RepoException
+                        && (((com.kookmin.happyproject.data.RepoException) e).messageRes == R.string.account_password_wrong
+                        || ((com.kookmin.happyproject.data.RepoException) e).messageRes == R.string.account_delete_busy);
+                error = nothingStarted ? Ui.errorText(app, e)
+                        : Ui.errorText(app, e) + "\n" + app.getString(R.string.account_delete_retry);
                 render();
             }
         });

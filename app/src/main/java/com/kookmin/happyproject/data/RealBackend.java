@@ -303,18 +303,33 @@ final class RealBackend {
         b.update(db.collection("teams").document(preview.teamId), "memberCount", FieldValue.increment(1));
         b.commit()
                 .addOnSuccessListener(v -> loadJoinedTeam(preview.teamId, me, cb))
-                .addOnFailureListener(e -> cb.onError(joinError(e)));
+                .addOnFailureListener(e -> {
+                    if (!isDenied(e)) { cb.onError(joinError(e)); return; }
+                    // 권한 오류가 나더라도 참여가 반영됐을 수 있어 같은 서버 검증 경로로 확인한다.
+                    loadJoinedTeam(preview.teamId, me, cb);
+                });
     }
 
-    /** 참여가 끝난 뒤에는 팀원이라 팀 문서를 읽을 수 있다. 가짜 저장소 쪽에도 팀과 나를 넣어 둔다(거울) */
+    /** 이미 참여한 경로도 소속 목록과 멤버 문서가 일치할 때만 성공으로 처리한다. */
     private void loadJoinedTeam(String teamId, User me, RepoCallback<Team> cb) {
-        db.collection("teams").document(teamId).get().addOnSuccessListener(doc -> {
-            if (!doc.exists()) { cb.onError(new RepoException(R.string.err_project_missing)); return; }
+        if (!me.uid.equals(uid())) { cb.onError(new RepoException(R.string.err_join_denied)); return; }
+        db.runTransaction(tx -> {
+            DocumentSnapshot user = tx.get(db.collection("users").document(me.uid));
+            DocumentSnapshot membership = tx.get(memberRef(teamId, me.uid));
+            Object ids = user.get("teamIds");
+            if (!user.exists() || !(ids instanceof List) || !((List<?>) ids).contains(teamId)
+                    || !membership.exists()) return null;
+            DocumentSnapshot joined = tx.get(team(teamId));
+            return joined.exists() ? joined : null;
+        }).addOnSuccessListener(doc -> {
+            if (doc == null || !me.uid.equals(uid())) {
+                cb.onError(new RepoException(R.string.err_join_denied)); return;
+            }
             Team team = mirrorTeam(doc);
             FirestoreRepo.TeamBox box = repo.teams.get(team.teamId);
             if (box != null && !box.members.containsKey(me.uid)) repo.addMember(box, me, "팀원");
             cb.onResult(team);
-        }).addOnFailureListener(e -> cb.onError(asRepo(e)));
+        }).addOnFailureListener(e -> cb.onError(joinError(e)));
     }
 
     /** 서버 규칙이 거절한 것은 인원이 찼거나 코드가 맞지 않은 경우다 */
@@ -508,8 +523,25 @@ final class RealBackend {
                 tx.update(team(teamId), "memberCount", FieldValue.increment(-1));
                 if (uid.equals(leaderOf(current))) tx.update(team(teamId), "leaderUid", "");
                 return null;
-            }).addOnSuccessListener(v -> cb.onResult(null)).addOnFailureListener(e -> cb.onError(asRepo(e)));
-        }).addOnFailureListener(e -> cb.onError(asRepo(e)));
+            }).addOnSuccessListener(v -> cb.onResult(null)).addOnFailureListener(e -> leftAlready(teamId, uid, e, cb));
+        }).addOnFailureListener(e -> leftAlready(teamId, uid, e, cb));
+    }
+
+    /** 권한 오류만으로 성공을 추측하지 않고 소속과 본인 멤버 문서의 서버 상태를 함께 확인한다. */
+    private void leftAlready(String teamId, String uid, Exception cause, RepoCallback<Void> cb) {
+        if (!isDenied(cause) || !uid.equals(uid())) { cb.onError(asRepo(cause)); return; }
+        DocumentReference me = db.collection("users").document(uid);
+        db.runTransaction(tx -> {
+            DocumentSnapshot user = tx.get(me);
+            DocumentSnapshot membership = tx.get(memberRef(teamId, uid));
+            Object ids = user.get("teamIds");
+            // 누락되거나 잘못된 목록은 탈퇴의 증거가 아니다. 두 문서가 함께 정리된 경우만 복구한다.
+            return user.exists() && ids instanceof List && !((List<?>) ids).contains(teamId)
+                    && !membership.exists();
+        }).addOnSuccessListener(left -> {
+            if (uid.equals(uid()) && left) cb.onResult(null);
+            else cb.onError(asRepo(cause));
+        }).addOnFailureListener(e -> cb.onError(asRepo(cause)));
     }
 
     // ───────────────────────── 프로젝트 삭제 (v1.9) ─────────────────────────

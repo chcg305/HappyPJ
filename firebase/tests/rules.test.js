@@ -742,6 +742,24 @@ async function makeRoom(uid,id) {
     assert.strictEqual((await db('alice').doc('teams/a1').get()).data().memberCount,1);
   });
 
+  await t('참여·나가기 복구 시 본인 소속과 멤버 부재 동시 조회',async()=>{
+    await reset();await createTeam('alice','a1');const d=db('bob');
+    // 불일치 자료도 본인이 읽어 오류로 판정할 수 있어야 한다.
+    for(const [ids,present] of [[['a1'],true],[['a1'],false],[[],true],[[],false],[null,false]]) {
+      await seed(async admin=>{
+        await admin.doc('users/bob').set({uid:'bob',teamIds:ids});
+        if(present) await admin.doc('teams/a1/members/bob').set(mem('bob'));
+        else await admin.doc('teams/a1/members/bob').delete();
+      });
+      await assertSucceeds(d.runTransaction(async tx=>{
+        const u=await tx.get(d.doc('users/bob'));const m=await tx.get(d.doc('teams/a1/members/bob'));
+        assert.deepStrictEqual(u.data().teamIds,ids);assert.strictEqual(m.exists,present);
+      }));
+    }
+    await assertFails(db('carol').doc('users/bob').get());
+    await assertFails(db('carol').doc('teams/a1/members/bob').get());
+  });
+
   const failed = results.filter((r) => !r[0]).length;
   console.log(`\n합계 ${results.length}개 중 통과 ${results.length - failed} · 실패 ${failed}`);
   await env.cleanup();

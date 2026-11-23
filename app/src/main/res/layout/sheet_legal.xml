@@ -1,19 +1,23 @@
 <?xml version="1.0" encoding="utf-8"?>
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<!-- 바깥 틀은 시스템 바 자리만 비운다. fitsSystemWindows 는 같은 뷰의 padding 을 시스템 여백으로 덮어쓰므로
+     화면 여백은 안쪽 틀에 따로 준다(같이 두면 글자가 화면 좌우 끝에 붙는다). -->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent" android:layout_height="match_parent"
-    android:fitsSystemWindows="true" android:orientation="vertical" android:background="@color/surface"
-    android:padding="@dimen/screen_margin">
-    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
-        android:orientation="horizontal" android:gravity="center_vertical">
-        <TextView android:id="@+id/tvLegalTitle" style="@style/Text.Section"
-            android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content" />
-        <androidx.appcompat.widget.AppCompatButton android:id="@+id/btnLegalClose" style="@style/Button"
-            android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/account_close" />
+    android:fitsSystemWindows="true" android:background="@color/surface">
+    <LinearLayout android:layout_width="match_parent" android:layout_height="match_parent"
+        android:orientation="vertical" android:padding="@dimen/screen_margin">
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:orientation="horizontal" android:gravity="center_vertical">
+            <TextView android:id="@+id/tvLegalTitle" style="@style/Text.Section"
+                android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content" />
+            <androidx.appcompat.widget.AppCompatButton android:id="@+id/btnLegalClose" style="@style/Button"
+                android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/account_close" />
+        </LinearLayout>
+        <androidx.core.widget.NestedScrollView android:layout_width="match_parent" android:layout_height="0dp"
+            android:layout_weight="1" android:fillViewport="true">
+            <TextView android:id="@+id/tvLegalBody" style="@style/Text.Body" android:layout_width="match_parent"
+                android:layout_height="wrap_content" android:paddingTop="@dimen/card_padding" android:paddingBottom="@dimen/card_padding"
+                android:textIsSelectable="true" />
+        </androidx.core.widget.NestedScrollView>
     </LinearLayout>
-    <androidx.core.widget.NestedScrollView android:layout_width="match_parent" android:layout_height="0dp"
-        android:layout_weight="1" android:fillViewport="true">
-        <TextView android:id="@+id/tvLegalBody" style="@style/Text.Body" android:layout_width="match_parent"
-            android:layout_height="wrap_content" android:paddingTop="@dimen/card_padding" android:paddingBottom="@dimen/card_padding"
-            android:textIsSelectable="true" />
-    </androidx.core.widget.NestedScrollView>
-</LinearLayout>
+</FrameLayout>

@@ -338,7 +338,9 @@ final class AccountOps {
             }
             ok(cb, result); return;
         }
-        db().collection("users").document(uid).get(Source.SERVER).addOnSuccessListener(doc -> {
+        DocumentReference me = db().collection("users").document(uid);
+        // 연속 탈퇴 처리마다 서버의 소속 목록을 다시 확인한다.
+        db().runTransaction(tx -> tx.get(me)).addOnSuccessListener(doc -> {
             User user = doc.toObject(User.class);
             List<String> ids = user == null || user.teamIds == null ? new ArrayList<>() : new ArrayList<>(user.teamIds);
             readMemberships(uid, ids, 0, new ArrayList<>(), cb);

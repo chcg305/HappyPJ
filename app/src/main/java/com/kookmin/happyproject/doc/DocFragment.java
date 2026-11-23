@@ -504,9 +504,15 @@ public class DocFragment extends Fragment {
     }
 
     private void openLink(String url) {
+        // 저장된 값도 외부 입력이므로 다른 앱을 열기 직전에 웹 주소인지 다시 검사한다.
+        String link = SharedLink.validated(url);
+        if (link == null) {
+            toast(getString(R.string.doc_open_fail));
+            return;
+        }
         try {
-            startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url)));
-        } catch (ActivityNotFoundException e) {
+            startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(link)));
+        } catch (ActivityNotFoundException | SecurityException e) {
             // 주소가 틀린 게 아니라 열 앱이 없는 것이다 (AOSP 에뮬레이터에는 브라우저가 없을 수 있다)
             toast(getString(R.string.doc_open_fail));
         }

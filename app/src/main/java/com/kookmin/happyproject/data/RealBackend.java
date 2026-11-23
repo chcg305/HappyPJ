@@ -95,7 +95,7 @@ final class RealBackend {
                     u.color = FirestoreRepo.avatarColor(repo.users.size());
                     u.createdAt = Timestamp.now();
                     u.teamIds = new ArrayList<>();
-                    // 인증 계정만 만들어지고 users 문서 쓰기가 실패하면 다음 로그인 때 문서를 다시 만든다 (signIn)
+                    // 최초 쓰기는 동의 없는 User이며 AccountOps가 서버 시각 동의를 저장한 뒤 가입을 완료한다.
                     db.collection("users").document(u.uid).set(u)
                             .addOnSuccessListener(v -> { mirrorUser(u); cb.onResult(u); })
                             .addOnFailureListener(e -> cb.onError(asRepo(e)));
@@ -113,7 +113,7 @@ final class RealBackend {
         auth.signOut();
     }
 
-    /** users 문서를 읽는다. 없으면(가입 직후 쓰기 실패 등) 이름 없이 새로 만들어 둔다 */
+    /** 옛 계정의 누락 문서는 복구하되, 이 기기에서 탈퇴를 시작한 UID는 다시 저장하지 않는다. */
     private void loadMe(String uid, String emailIfNew, RepoCallback<User> cb) {
         db.collection("users").document(uid).get()
                 .addOnSuccessListener(doc -> {
@@ -121,15 +121,28 @@ final class RealBackend {
                     if (u == null) {
                         u = new User();
                         u.uid = uid;
-                        u.name = emailIfNew.substring(0, emailIfNew.indexOf('@'));
+                        u.name = AccountOps.cleanupStarted(uid) ? "" : emailIfNew.split("@", 2)[0];
                         u.email = emailIfNew;
                         u.color = FirestoreRepo.avatarColor(repo.users.size());
                         u.createdAt = Timestamp.now();
                         u.teamIds = new ArrayList<>();
                         User restored = u;
-                        // users 저장이 끝나기 전에 팀 만들기를 열면 소속 갱신이 없는 문서를 대상으로 실행될 수 있다.
-                        db.collection("users").document(uid).set(restored)
-                                .addOnSuccessListener(v -> { mirrorUser(restored); cb.onResult(restored); })
+                        if (AccountOps.cleanupStarted(uid)) {
+                            // Auth 삭제 재시도 화면은 열 수 있게 하되, 없는 users는 끝까지 없는 채로 둔다.
+                            mirrorUser(restored); cb.onResult(restored); return;
+                        }
+                        // 서버 부재를 다시 확인해 캐시 누락으로 기존 프로필을 덮거나 소속을 비우지 않는다.
+                        db.runTransaction(tx -> {
+                            DocumentReference ref = db.collection("users").document(uid);
+                            User current = tx.get(ref).toObject(User.class);
+                            if (current != null) {
+                                current.uid = uid;
+                                if (current.teamIds == null) current.teamIds = new ArrayList<>();
+                                return current;
+                            }
+                            if (!AccountOps.cleanupStarted(uid)) tx.set(ref, restored);
+                            return restored;
+                        }).addOnSuccessListener(saved -> { mirrorUser(saved); cb.onResult(saved); })
                                 .addOnFailureListener(e -> cb.onError(asRepo(e)));
                         return;
                     }
@@ -477,6 +490,11 @@ final class RealBackend {
             // 업무 200개 한도 안에서 담당 해제와 탈퇴를 한 묶음으로 쓴다. 공통 멤버 전후 검사는 규칙 캐시를 재사용한다.
             db.runTransaction(tx -> {
                 DocumentSnapshot current = tx.get(team(teamId));
+                // 소식 익명화 중 다른 기기에서 팀장이 됐다면 다른 팀원을 남긴 채 탈퇴하지 않는다.
+                Long count = current.getLong("memberCount");
+                if (AccountOps.deletingAccount() && uid.equals(leaderOf(current)) && count != null && count > 1)
+                    throw new FirebaseFirestoreException("account state changed", FirebaseFirestoreException.Code.ABORTED,
+                            new RepoException(R.string.account_delete_check_changed));
                 List<DocumentSnapshot> fresh = new ArrayList<>();
                 for (DocumentSnapshot doc : owned.getDocuments()) fresh.add(tx.get(doc.getReference()));
                 for (DocumentSnapshot task : fresh) {
@@ -1962,13 +1980,14 @@ final class RealBackend {
     Subscription listenRooms(String teamId, String uid, RepoCallback<List<ChatRoom>> cb) {
         ListenerRegistration reg = rooms(teamId).addSnapshotListener(com.google.firebase.firestore.MetadataChanges.INCLUDE, (snap, e) -> {
             if (e != null) { cb.onError(asRepo(e)); return; }
-            if (snap == null || snap.getMetadata().isFromCache()) return;
+            if (snap == null) return;
+            boolean serverConfirmed = !snap.getMetadata().isFromCache() && !snap.getMetadata().hasPendingWrites();
             List<ChatRoom> out = new ArrayList<>();
             for (DocumentSnapshot d : snap.getDocuments()) {
                 ChatRoom r = toRoom(d);
                 if (r == null) continue;
                 if (r.deletedAt != null) {
-                    if (uid.equals(r.creatorUid)) purgeRoom(teamId, r.roomId);
+                    if (serverConfirmed && uid.equals(r.creatorUid)) purgeRoom(teamId, r.roomId);
                     continue;
                 }
                 out.add(r);
@@ -1977,7 +1996,9 @@ final class RealBackend {
                 if (a.createdAt == null || b.createdAt == null) return a.createdAt == null ? (b.createdAt == null ? 0 : -1) : 1;
                 return a.createdAt.compareTo(b.createdAt);
             });
-            cb.onResult(out);
+            if (cb instanceof FirestoreRepo.RoomsCallback)
+                ((FirestoreRepo.RoomsCallback) cb).onRoomsResult(out, serverConfirmed);
+            else cb.onResult(out);
         });
         return reg::remove;
     }

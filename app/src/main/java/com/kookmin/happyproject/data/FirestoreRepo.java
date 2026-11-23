@@ -204,6 +204,7 @@ public class FirestoreRepo {
         for (TeamBox box : teams.values()) {
             if (box.team.inviteCode.equals(code)) {
                 if (!box.members.containsKey(me.uid)) {
+                    if (box.team.deleting) { fail(cb, R.string.err_project_delete_busy); return; }
                     if (me.teamIds.size() >= Limits.of(null).maxJoined) {
                         fail(cb, R.string.err_limit_joined); return;
                     }
@@ -265,6 +266,9 @@ public class FirestoreRepo {
             });
             return;
         }
+        TeamBox current = teams.get(teamId);
+        if (AccountOps.deletingAccount() && current != null && currentUid.equals(current.team.leaderUid)
+                && current.members.size() > 1) { fail(cb, R.string.account_delete_check_changed); return; }
         if (!leaveLocally(teamId)) { fail(cb, R.string.err_project_missing); return; }
         ok(cb, null);
     }
@@ -1212,6 +1216,12 @@ public class FirestoreRepo {
     /** 방 이름 글자 수. 방 줄의 칩 하나에 들어가는 길이 */
     public static final int ROOM_NAME_MAX = 20;
 
+    /** 목록은 즉시 그리되 방 부재·삭제 판단은 서버 확인 뒤에만 하려는 화면용 콜백이다. */
+    public interface RoomsCallback extends RepoCallback<List<ChatRoom>> {
+        void onRoomsResult(List<ChatRoom> rooms, boolean serverConfirmed);
+        @Override default void onResult(List<ChatRoom> rooms) { onRoomsResult(rooms, true); }
+    }
+
     /** 지워지지 않은 방을 만든 순서로. "전체"는 들어 있지 않다 */
     public Subscription listenRooms(String teamId, RepoCallback<List<ChatRoom>> cb) {
         if (real != null) return real.listenRooms(teamId, currentUid(), cb);
@@ -1433,6 +1443,8 @@ public class FirestoreRepo {
         m.name = u.name;
         m.color = u.color;
         box.members.put(u.uid, m);
+        // 실제 모드의 거울은 일부 멤버만 담을 수 있다. 메모리 모드에서만 목록으로 인원을 맞춘다.
+        if (real == null) box.team.memberCount = box.members.size();
         if (!u.teamIds.contains(box.team.teamId)) u.teamIds.add(box.team.teamId);
     }
 

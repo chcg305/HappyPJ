@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="chat_connection_waiting">연결을 기다리고 있어요. 저장된 대화를 먼저 보여 드려요.</string>
+</resources>

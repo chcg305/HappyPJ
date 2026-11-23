@@ -38,11 +38,24 @@ service cloud.firestore {
     function difficulty(v) { return v == null || (v is int && v >= 1 && v <= 3); }
 
     function validUser(d, u) {
-      return d.keys().hasOnly(['uid','name','email','color','createdAt','createdCount','teamIds','removedFrom'])
+      return d.keys().hasOnly(['uid','name','email','color','createdAt','createdCount','teamIds','removedFrom',
+          'agreedAt','termsVersion','over14'])
         && d.uid == u && text(d.get('name', ''), 100) && text(d.get('email', ''), 320)
         && optionalText(d.get('color', null), 100) && date(d.get('createdAt', null))
         && d.get('createdCount', 0) is int && d.get('createdCount', 0) >= 0
-        && optionalText(d.get('removedFrom', null), 128) && list(d.get('teamIds', []), 5);
+        && optionalText(d.get('removedFrom', null), 128) && list(d.get('teamIds', []), 5)
+        && date(d.get('agreedAt', null)) && optionalText(d.get('termsVersion', null), 40)
+        && d.get('over14', false) is bool;
+    }
+    function emptyConsent(d) {
+      return d.get('agreedAt', null) == null && d.get('termsVersion', null) == null && d.get('over14', false) == false;
+    }
+    function newConsent(d) {
+      return d.get('agreedAt', null) == request.time && text(d.get('termsVersion', null), 40)
+        && d.termsVersion.size() > 0 && d.get('over14', false) == true;
+    }
+    function unchangedConsent() {
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny(['agreedAt','termsVersion','over14']);
     }
     function ownMembershipChange(u) {
       let before = resource.data.get('teamIds', []);
@@ -61,14 +74,15 @@ service cloud.firestore {
         && request.resource.data.teamIds == resource.data.get('teamIds', []).removeAll([t])
         && leader(t) && exists(memberPath(t, u)) && !existsAfter(memberPath(t, u));
     }
-    // 이 경로는 요청당 문서 접근 읽기/가입 0회, 본인 소속 변경 0~2회, 팀장 정리 4회.
+    // 이 경로는 요청당 문서 접근 읽기/가입/동의/본인 삭제 0회, 본인 소속 변경 0~2회, 팀장 정리 4회.
     match /users/{u} {
       allow read: if signedIn() && u == me();
       allow create: if signedIn() && u == me() && validUser(request.resource.data, u)
-        && request.resource.data.get('teamIds', []) == [];
+        && request.resource.data.get('teamIds', []) == []
+        && (emptyConsent(request.resource.data) || newConsent(request.resource.data));
       allow update: if signedIn() && validUser(request.resource.data, u)
-        && ((u == me() && ownMembershipChange(u)) || removedByLeader(u));
-      allow delete: if false;
+        && ((u == me() && ownMembershipChange(u) && (unchangedConsent() || newConsent(request.resource.data))) || removedByLeader(u));
+      allow delete: if signedIn() && u == me() && (resource == null || resource.data.get('teamIds', []) == []);
     }
     // 이 경로는 요청당 문서 접근 0회. 사진 전체 수집을 막되 UID 기반 아바타는 유지한다.
     match /profilePhotos/{u} {
@@ -373,7 +387,14 @@ service cloud.firestore {
           || (d.type == '팀장확정' && canChooseLeader(t, getAfter(teamPath(t)).data.leaderUid))
           || (d.type in ['문서등록','수정요청'] && noticeAudience(d) == 'team'));
       }
-      // 이 경로는 요청당 문서 접근 목록/읽음 1회(역할 포함 같은 팀원 문서), 생성 1~3회, 삭제 2회.
+      // 타인이 확정한 소식도 현재 본인 이름과 정확히 일치할 때만 정해진 탈퇴 표식으로 치환한다.
+      function anonymizeLeaderNotice() {
+        let name = get(memberPath(t, me())).data.get('name', '');
+        return changedOnly(['body']) && resource.data.type == '팀장확정' && resource.data.get('audience', '') == 'team'
+          && name != '' && resource.data.get('body', '') == name + '님이 팀장이 되었어요'
+          && request.resource.data.body == '__account_deleted__님이 팀장이 되었어요';
+      }
+      // 이 경로는 요청당 문서 접근 목록/읽음/본문 익명화 1회(이름·역할 포함 같은 팀원 문서), 생성 1~3회, 삭제 2회.
       match /notices/{id} {
         allow get: if member(t) && visibleNotice(resource.data);
         allow list: if member(t) && (resource.data.audience == 'team' || resource.data.senderUid == me() || privateReader(t));
@@ -381,6 +402,7 @@ service cloud.firestore {
         allow update: if member(t) && visibleNotice(resource.data) && validNotice(request.resource.data, id) && (
           (changedOnly(['readBy']) && ownAppend(resource.data.get('readBy', []), request.resource.data.readBy))
           || (changedOnly(['body']) && resource.data.get('senderUid', '') == me())
+          || anonymizeLeaderNotice()
           || (changedOnly(['updatedAt']) && resource.data.type == '지연요청' && request.resource.data.updatedAt == request.time));
         allow delete: if leader(t);
       }

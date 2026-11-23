@@ -58,7 +58,7 @@ public class ChatFragment extends Fragment {
     private RecyclerView rvChat;
     private ProgressBar progress;
     private View boxEmpty, boxError;
-    private TextView tvEmptyTitle, tvEmptySub, tvProjectName;
+    private TextView tvEmptyTitle, tvEmptySub, tvProjectName, tvChatConnection;
     private EditText etMessage;
     private ImageButton btnSend;
     private ChatAdapter adapter;
@@ -78,8 +78,9 @@ public class ChatFragment extends Fragment {
     /** 지금 보는 방. "전체"는 빈 글자다 — 방 문서가 따로 없는 고정 방이라서 */
     private String roomId = "";
     private List<ChatRoom> rooms = new ArrayList<>();
-    // 방 목록이 한 번 와야 기억해 둔 방이 아직 있는지 알 수 있다. 그 전에는 어느 방도 열지 않는다 (F-68)
+    // 캐시 목록도 먼저 그리되, 기억해 둔 방의 부재는 서버가 확인한 뒤 판단한다 (F-68).
     private boolean roomsLoaded;
+    private boolean roomsServerConfirmed;
     // 방을 옮길 때마다 1씩 올린다. 옛 방의 늦은 글 · 전송 결과가 새 방 화면을 덮지 않게 한다 (F-67)
     private int roomGen;
     // 방마다 쓰던 글. 방을 옮겨도 다른 방에 잘못 보내지 않게 따로 둔다
@@ -116,6 +117,7 @@ public class ChatFragment extends Fragment {
         tvEmptyTitle = view.findViewById(R.id.tvEmptyTitle);
         tvEmptySub = view.findViewById(R.id.tvEmptySub);
         tvProjectName = view.findViewById(R.id.tvProjectName);
+        tvChatConnection = view.findViewById(R.id.tvChatConnection);
         etMessage = view.findViewById(R.id.etMessage);
         btnSend = view.findViewById(R.id.btnSend);
         scrollRooms = view.findViewById(R.id.scrollRooms);
@@ -190,6 +192,8 @@ public class ChatFragment extends Fragment {
         if (!teamId.equals(before)) drafts.clear();
         rooms = new ArrayList<>();
         roomsLoaded = false;
+        roomsServerConfirmed = false;
+        tvChatConnection.setVisibility(View.GONE);
         roomId = "";
         etMessage.setText("");
         justCreated = null;
@@ -226,8 +230,10 @@ public class ChatFragment extends Fragment {
                 if (!alive(gen)) return;
                 members = ms;
                 // 방 목록이 먼저 와야 어느 방을 열지 정할 수 있다. 글 구독은 onRooms 가 건다
-                subRooms = FirestoreRepo.get().listenRooms(teamId, new RepoCallback<List<ChatRoom>>() {
-                    @Override public void onResult(List<ChatRoom> list) { if (alive(gen)) onRooms(list, gen); }
+                subRooms = FirestoreRepo.get().listenRooms(teamId, new FirestoreRepo.RoomsCallback() {
+                    @Override public void onRoomsResult(List<ChatRoom> list, boolean serverConfirmed) {
+                        if (alive(gen)) onRooms(list, gen, serverConfirmed);
+                    }
                     @Override public void onError(Exception e) { if (alive(gen)) { refreshRequest++; showError(); } }
                 });
             }
@@ -273,15 +279,18 @@ public class ChatFragment extends Fragment {
     }
 
     /** 방 목록이 오거나 바뀔 때마다. 처음이면 기억해 둔 방을 열고, 보던 방이 사라졌으면 전체로 옮긴다 (F-68, F-69) */
-    private void onRooms(List<ChatRoom> list, int gen) {
+    private void onRooms(List<ChatRoom> list, int gen, boolean serverConfirmed) {
+        boolean reconnected = serverConfirmed && !roomsServerConfirmed;
+        roomsServerConfirmed = serverConfirmed;
+        tvChatConnection.setVisibility(serverConfirmed ? View.GONE : View.VISIBLE);
         rooms = new ArrayList<>(list);
-        String createdId = justCreated != null && findRoom(justCreated.roomId) != null
+        String createdId = serverConfirmed && justCreated != null && findRoom(justCreated.roomId) != null
                 ? justCreated.roomId : null;
         if (createdId != null) justCreated = null;
         if (!roomsLoaded) {
             roomsLoaded = true;
             String want = createdId != null ? createdId : ChatPrefs.lastRoom(requireContext(), teamId);
-            boolean gone = !want.isEmpty() && findRoom(want) == null;
+            boolean gone = serverConfirmed && !want.isEmpty() && findRoom(want) == null;
             // 화면이 되살아나며 입력칸에 남은 글은 없어진 방에 쓰던 것이다. 전체 방에 잘못 보내지 않게 비운다
             if (gone) etMessage.setText("");
             etMessage.setText(draftOf(gone ? "" : want));
@@ -292,7 +301,7 @@ public class ChatFragment extends Fragment {
             selectRoom(createdId);
             return;
         }
-        if (!inMainRoom() && findRoom(roomId) == null) {
+        if (serverConfirmed && !inMainRoom() && findRoom(roomId) == null) {
             if (!roomId.equals(deletingRoomId)) {
                 Toast.makeText(getContext(), R.string.chat_room_gone, Toast.LENGTH_SHORT).show();
             }
@@ -303,6 +312,7 @@ public class ChatFragment extends Fragment {
         }
         renderRooms();
         updateBars();
+        if (reconnected) refresh(gen);
     }
 
     private String draftOf(String id) {
@@ -397,7 +407,7 @@ public class ChatFragment extends Fragment {
         boolean canWrite = roomsLoaded && (inMainRoom() || (r != null && r.participantUids.contains(me)));
         barJoin.setVisibility(roomsLoaded && !canWrite ? View.VISIBLE : View.GONE);
         barInput.setVisibility(canWrite ? View.VISIBLE : View.GONE);
-        btnJoinRoom.setEnabled(!joining);
+        btnJoinRoom.setEnabled(!joining && r != null);
     }
 
     private void join() {

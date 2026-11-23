@@ -91,6 +91,18 @@ final class AccountOps {
                 .getSharedPreferences("account_signup", android.content.Context.MODE_PRIVATE);
     }
 
+    private static android.content.SharedPreferences deletionPrefs() {
+        // 화면의 캐시 정리 표시와 분리해 로그아웃·정리 완료 뒤에도 같은 UID를 되살리지 않는다.
+        return com.google.firebase.FirebaseApp.getInstance().getApplicationContext()
+                .getSharedPreferences("account_deleted_users", android.content.Context.MODE_PRIVATE);
+    }
+
+    static boolean cleanupStarted(String uid) {
+        return Backend.REAL && deletionPrefs().getBoolean(uid, false);
+    }
+
+    static boolean deletingAccount() { return deleting; }
+
     static void prepareStartup() {
         // 동의 저장 전에 앱이 종료됐다면 인증 세션만으로 홈에 들어가지 않도록 한다.
         if (!Backend.REAL) return;
@@ -142,7 +154,7 @@ final class AccountOps {
         if (authenticating || deleting) { fail(callback, R.string.account_processing); return; }
         RepoCallback<User> cb = authResult(callback);
         if (!AccountPolicy.validNewPassword(password)) { fail(cb, R.string.account_password_rule); return; }
-        if (version == null || version.trim().isEmpty()) { fail(cb, R.string.account_consent_needed); return; }
+        if (version == null || version.trim().isEmpty() || version.length() > 40) { fail(cb, R.string.account_consent_needed); return; }
         String key = email.trim().toLowerCase(Locale.ROOT);
         boolean resume = Backend.REAL && key.equals(signupPrefs().getString("email", ""));
         if (Backend.REAL && !signupPrefs().edit().putString("email", key).commit()) {
@@ -189,6 +201,12 @@ final class AccountOps {
     }
 
     private static void completeSignup(String uid, String name, String email, String version, RepoCallback<User> cb) {
+        if (cleanupStarted(uid)) {
+            // 가입 재개 표시는 지워야 로그인해서 남은 Auth 삭제를 다시 시도할 수 있다.
+            boolean cleared = signupPrefs().edit().clear().commit();
+            signupFailed(cb, new RepoException(cleared ? R.string.account_delete_retry : R.string.account_delete_local_retry));
+            return;
+        }
         DocumentReference ref = db().collection("users").document(uid);
         ref.get(Source.SERVER).addOnSuccessListener(doc -> {
             User user = doc.toObject(User.class);
@@ -309,6 +327,9 @@ final class AccountOps {
                 FirestoreRepo.TeamBox box = repo().teams.get(id);
                 Membership m = new Membership(); m.id = id; m.missing = box == null;
                 if (box != null) {
+                    if (!box.members.containsKey(uid) || box.team.memberCount != box.members.size()) {
+                        fail(cb, R.string.account_delete_check_changed); return;
+                    }
                     m.memberName = box.members.containsKey(uid) ? box.members.get(uid).name : null;
                     m.name = box.team.name; m.leader = uid.equals(box.team.leaderUid);
                     m.solo = box.members.size() == 1 && box.members.containsKey(uid);
@@ -339,7 +360,8 @@ final class AccountOps {
                     if (uid.equals(member.getId())) { containsSelf = true; m.memberName = member.getString("name"); }
                 }
                 // 소속 목록만 남은 비정상 데이터에서 인원을 다시 감소시키지 않는다.
-                if (!containsSelf) { fail(cb, R.string.account_delete_check_changed); return; }
+                Long count = doc.getLong("memberCount");
+                if (!containsSelf || count == null || count != members.size()) { fail(cb, R.string.account_delete_check_changed); return; }
                 m.solo = members.size() == 1 && uid.equals(members.getDocuments().get(0).getId());
                 result.add(m);
                 // 기존 leaveTeam이 참조하는 거울도 서버에서 읽은 팀장으로 맞춘다.
@@ -387,6 +409,10 @@ final class AccountOps {
                 for (Membership m : all) if (m.leader && !m.solo) {
                     fail(cb, R.string.account_delete_check_changed); return;
                 }
+                // 재인증·팀장 확인을 통과한 뒤, 첫 파괴적 쓰기보다 먼저 재시도 근거를 기기에 남긴다.
+                if (Backend.REAL && !deletionPrefs().edit().putBoolean(uid, true).commit()) {
+                    fail(cb, R.string.account_delete_local_retry); return;
+                }
                 if (all.isEmpty()) { deleteProfileAndUser(uid, cb); return; }
                 Membership m = all.get(0);
                 RepoCallback<Void> next = new RepoCallback<Void>() {
@@ -396,11 +422,10 @@ final class AccountOps {
                 if (!Backend.REAL) {
                     if (m.missing) { repo().users.get(uid).teamIds.remove(m.id); ok(next, null); }
                     else if (m.solo) {
-                        // 혼자 남은 프로젝트는 팀장 공석이어도 함께 지운다.
-                        repo().teams.get(m.id).team.leaderUid = uid;
-                        repo().deleteTeam(m.id, next);
+                        deleteSoloTeam(m, uid, next);
                     } else {
                         for (com.kookmin.happyproject.model.Notice notice : repo().teams.get(m.id).notices.values()) {
+                            if ("팀장확정".equals(notice.type) && !"team".equals(notice.audience)) continue;
                             String fixed = anonymizedBody(notice.body, notice.type, uid.equals(notice.senderUid), m.memberName);
                             if (fixed != null) notice.body = fixed;
                         }
@@ -410,35 +435,58 @@ final class AccountOps {
                 }
                 DocumentReference team = db().collection("teams").document(m.id);
                 if (m.missing) {
-                    team.collection("notes").document(uid).delete().addOnSuccessListener(v ->
-                            db().collection("users").document(uid).update("teamIds", FieldValue.arrayRemove(m.id))
-                                    .addOnSuccessListener(x -> next.onResult(null)).addOnFailureListener(e -> cb.onError(error(e))))
+                    // 팀이 없으면 노트 권한도 없다. 서버에서 확인한 소속 ID만 정리한다.
+                    db().collection("users").document(uid).update("teamIds", FieldValue.arrayRemove(m.id))
+                            .addOnSuccessListener(x -> next.onResult(null))
                             .addOnFailureListener(e -> cb.onError(error(e)));
                 } else if (m.solo) {
-                    // 초대와 삭제가 엇갈려 새 팀원까지 지워지지 않게 서버 규칙과 함께 잠근다.
-                    db().runTransaction(tx -> {
-                        DocumentSnapshot current = tx.get(team);
-                        DocumentSnapshot self = tx.get(team.collection("members").document(uid));
-                        Long count = current.getLong("memberCount");
-                        if (!current.exists() || !self.exists() || count == null || count != 1)
-                            throw new FirebaseFirestoreException("account state changed", FirebaseFirestoreException.Code.ABORTED,
-                                    new RepoException(R.string.account_delete_check_changed));
-                        tx.update(team, "accountDeleteUid", uid, "leaderUid", uid);
-                        tx.update(self.getReference(), "role", "팀장");
-                        return null;
-                    }).addOnSuccessListener(v -> repo().deleteTeam(m.id, next)).addOnFailureListener(e -> cb.onError(error(e)));
+                    deleteSoloTeam(m, uid, next);
                 } else {
-                    // 기존 나가기는 노트를 지우지 않는다. 소속을 잃기 전에 지워야 재시도 때도 누락되지 않는다.
-                    team.collection("notes").document(uid).delete().addOnSuccessListener(v ->
-                            anonymizeNotices(team, uid, m.memberName, new RepoCallback<Void>() {
-                                @Override public void onResult(Void ignored) { repo().leaveTeam(m.id, next); }
-                                @Override public void onError(Exception e) { cb.onError(e); }
-                            }))
-                            .addOnFailureListener(e -> cb.onError(error(e)));
+                    // 노트·색인·소속·인원은 leaveTeam의 한 트랜잭션이 정리한다.
+                    anonymizeNotices(team, uid, m.memberName, new RepoCallback<Void>() {
+                        @Override public void onResult(Void ignored) { repo().leaveTeam(m.id, next); }
+                        @Override public void onError(Exception e) { cb.onError(e); }
+                    });
                 }
             }
             @Override public void onError(Exception e) { cb.onError(e); }
         });
+    }
+
+    private static void deleteSoloTeam(Membership membership, String uid, RepoCallback<Void> cb) {
+        if (!membership.leader) {
+            // 공석 맡기는 기존 leaderTransition 묶음으로 끝내고, 삭제 표시는 별도 트랜잭션으로 쓴다.
+            repo().setLeader(membership.id, uid, new RepoCallback<Void>() {
+                @Override public void onResult(Void ignored) {
+                    membership.leader = true;
+                    deleteSoloTeam(membership, uid, cb);
+                }
+                @Override public void onError(Exception e) { cb.onError(e); }
+            });
+            return;
+        }
+        if (!Backend.REAL) {
+            FirestoreRepo.TeamBox box = repo().teams.get(membership.id);
+            if (box == null || box.team.memberCount != 1 || box.members.size() != 1
+                    || !box.members.containsKey(uid) || !uid.equals(box.team.leaderUid)) {
+                fail(cb, R.string.account_delete_check_changed); return;
+            }
+            box.team.deleting = true;
+            repo().deleteTeam(membership.id, cb);
+            return;
+        }
+        DocumentReference team = db().collection("teams").document(membership.id);
+        // 참여도 같은 팀 문서의 인원을 쓰므로 엇갈리면 트랜잭션이 다시 읽어 1인 여부를 재검사한다.
+        db().runTransaction(tx -> {
+            DocumentSnapshot current = tx.get(team);
+            DocumentSnapshot self = tx.get(team.collection("members").document(uid));
+            Long count = current.getLong("memberCount");
+            if (!current.exists() || !self.exists() || count == null || count != 1 || !uid.equals(current.getString("leaderUid")))
+                throw new FirebaseFirestoreException("account state changed", FirebaseFirestoreException.Code.ABORTED,
+                        new RepoException(R.string.account_delete_check_changed));
+            tx.update(team, "deleting", true);
+            return null;
+        }).addOnSuccessListener(v -> repo().deleteTeam(membership.id, cb)).addOnFailureListener(e -> cb.onError(error(e)));
     }
 
     // 사용자 작성 대화는 보존하고, 앱이 자동으로 넣은 발신자 이름만 제거한다.
@@ -460,10 +508,11 @@ final class AccountOps {
         com.google.android.gms.tasks.Task<com.google.firebase.firestore.QuerySnapshot> own =
                 team.collection("notices").whereEqualTo("senderUid", uid).get(Source.SERVER);
         com.google.android.gms.tasks.Task<com.google.firebase.firestore.QuerySnapshot> leaders =
-                team.collection("notices").whereEqualTo("type", "팀장확정").get(Source.SERVER);
+                team.collection("notices").whereEqualTo("audience", "team").whereEqualTo("type", "팀장확정").get(Source.SERVER);
         com.google.android.gms.tasks.Tasks.whenAllSuccess(own, leaders).addOnSuccessListener(results -> {
             Map<DocumentReference, String> changes = new java.util.LinkedHashMap<>();
             for (Object result : results) for (DocumentSnapshot doc : ((com.google.firebase.firestore.QuerySnapshot) result).getDocuments()) {
+                if ("팀장확정".equals(doc.getString("type")) && !"team".equals(doc.getString("audience"))) continue;
                 String body = anonymizedBody(doc.getString("body"), doc.getString("type"), uid.equals(doc.getString("senderUid")), name);
                 if (body != null) changes.put(doc.getReference(), body);
             }
@@ -481,6 +530,10 @@ final class AccountOps {
 
     private static void deleteProfileAndUser(String uid, RepoCallback<Void> cb) {
         if (!Backend.REAL) {
+            User current = repo().users.get(uid);
+            if (current != null && current.teamIds != null && !current.teamIds.isEmpty()) {
+                fail(cb, R.string.account_delete_check_changed); return;
+            }
             String email = repo().currentEmail();
             repo().photos.remove(uid); repo().passwords.remove(email); repo().users.remove(uid);
             repo().signOut(); ok(cb, null); return;

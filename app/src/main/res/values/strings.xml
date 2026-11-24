@@ -226,7 +226,7 @@
     <string name="placeholder_wip">아직 준비 중인 화면이에요</string>
 
     <!-- 로그인 · 팀 만들기 · 참여 · 초대 (S-01~S-03) -->
-    <string name="login_text">해피 프로젝트</string>
+    <string name="login_text">해피프로젝트</string>
     <string name="login_text2">흩어진 팀플을 한 앱에</string>
     <string name="login_text3">이름</string>
     <string name="login_et_name_hint">이름</string>
@@ -305,7 +305,7 @@
     <string name="invite_back">돌아가기</string>
     <string name="invite_clip_label">초대 코드</string>
     <string name="invite_copied">코드를 복사했어요</string>
-    <string name="invite_share_text">해피 프로젝트 \'%1$s\' 팀 초대 코드는 %2$s 예요</string>
+    <string name="invite_share_text">해피프로젝트 \'%1$s\' 팀 초대 코드는 %2$s 예요</string>
     <string name="invite_share_title">초대 코드 보내기</string>
     <string name="invite_alone">아직 나 혼자예요. 코드를 보내면 여기에 바로 나타나요</string>
     <string name="invite_count">모두 %d명이 참여했어요</string>
@@ -363,7 +363,7 @@
     <string name="err_bad_slot">회의 시간을 다시 골라 주세요</string>
     <string name="err_leader_self">내가 팀장이에요. 팀 전체로 보내 주세요</string>
     <string name="err_unknown">문제가 생겼어요</string>
-    <string name="cd_logo">해피 프로젝트 로고</string>
+    <string name="cd_logo">해피프로젝트 로고</string>
     <string name="cd_selected">선택</string>
 
     <!-- 할당 탭 (S-08 업무 · S-08b 업무 만들기).  담당 : 아이게림 -->

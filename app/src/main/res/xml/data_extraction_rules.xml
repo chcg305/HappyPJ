@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 기기에 남는 로그인 정보 · 대화 초안 · 화면 설정이 구글 계정 백업이나 새 기기로 옮기기(케이블 · 무선)로 빠져나가지 않게 한다.
+     allowBackup=false 만으로는 안드로이드 12 이상 일부 기기의 "기기 간 옮기기"가 막히지 않아 전부 빼 둔다
+     (처리방침 8절 "기기에 저장되는 정보는 기기 백업 대상에서 제외합니다"와 맞춘다, 11/24) -->
+<data-extraction-rules>
+    <cloud-backup>
+        <exclude domain="root" path="." />
+        <exclude domain="file" path="." />
+        <exclude domain="database" path="." />
+        <exclude domain="sharedpref" path="." />
+        <exclude domain="external" path="." />
+    </cloud-backup>
+    <device-transfer>
+        <exclude domain="root" path="." />
+        <exclude domain="file" path="." />
+        <exclude domain="database" path="." />
+        <exclude domain="sharedpref" path="." />
+        <exclude domain="external" path="." />
+    </device-transfer>
+</data-extraction-rules>

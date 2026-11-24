@@ -3,12 +3,12 @@
      본문은 res/raw/legal_*.txt 에 있고, 그 안의 {OPERATOR} {CONTACT_EMAIL} {EFFECTIVE_DATE} 자리에 아래 값이 들어간다.
      같은 내용을 인터넷에도 올려 둔다(legal_*_url) — 본문을 고치면 그쪽도 함께 고친다. -->
 <resources>
-    <string name="legal_operator">박재현 (해피프로젝트 팀)</string>
+    <string name="legal_operator">박재현 (해피 프로젝트 팀)</string>
     <!-- 문의 메일(박재현 팀장, 11/23 확정). 바꾸면 tools/build_policy_site.py 로 공개 페이지도 다시 만든다.
          자리표시(example.invalid)로 되돌리면 릴리스 빌드가 실패한다(app/build.gradle) -->
     <string name="legal_contact_email" translatable="false">chcg305@kookmin.ac.kr</string>
     <string name="legal_effective_date">2026년 11월 30일</string>
-    <string name="legal_terms_version" translatable="false">2026-11-23</string>
+    <string name="legal_terms_version" translatable="false">2026-11-24</string>
     <string name="legal_privacy_url" translatable="false">https://kang-sangjun.github.io/happyproject-policy/privacy.html</string>
     <string name="legal_terms_url" translatable="false">https://kang-sangjun.github.io/happyproject-policy/terms.html</string>
 </resources>

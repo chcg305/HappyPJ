@@ -96,7 +96,7 @@ final class RealBackend {
                     u.createdAt = Timestamp.now();
                     u.teamIds = new ArrayList<>();
                     // 최초 쓰기는 동의 없는 User이며 AccountOps가 서버 시각 동의를 저장한 뒤 가입을 완료한다.
-                    db.collection("users").document(u.uid).set(u)
+                    db.collection("users").document(docId(u.uid)).set(u)
                             .addOnSuccessListener(v -> { mirrorUser(u); cb.onResult(u); })
                             .addOnFailureListener(e -> cb.onError(asRepo(e)));
                 })
@@ -147,7 +147,7 @@ final class RealBackend {
         if (name.trim().length() > lim.maxNameChars) { cb.onError(new RepoException(R.string.err_limit_text)); return; }
         String uid = uid();
         if (uid.isEmpty()) { cb.onError(new RepoException(R.string.err_need_login)); return; }
-        db.collection("users").document(uid).get().addOnSuccessListener(doc -> {
+        db.collection("users").document(docId(uid)).get().addOnSuccessListener(doc -> {
             User u = doc.toObject(User.class);
             int joined = u == null || u.teamIds == null ? 0 : u.teamIds.size();
             if (joined >= lim.maxJoined) cb.onError(new RepoException(R.string.err_limit_joined));
@@ -164,18 +164,18 @@ final class RealBackend {
         team.invitePublished = true;
         // 같은 계정의 여러 기기에서 동시에 만들어도 합계 5개를 넘지 않게 한다.
         db.runTransaction((Transaction.Function<Integer>) tx -> {
-            DocumentReference userRef = db.collection("users").document(me.uid);
+            DocumentReference userRef = db.collection("users").document(docId(me.uid));
             User fresh = tx.get(userRef).toObject(User.class);
             if (fresh != null && fresh.teamIds != null && fresh.teamIds.size() >= Limits.of(null).maxJoined)
                 return R.string.err_limit_joined;
-            tx.set(db.collection("teams").document(team.teamId), team);
-            tx.set(db.collection("teams").document(team.teamId).collection("members").document(me.uid), m);
+            tx.set(db.collection("teams").document(docId(team.teamId)), team);
+            tx.set(db.collection("teams").document(docId(team.teamId)).collection("members").document(docId(me.uid)), m);
             // 팀원이 아닌 사람이 코드로 볼 수 있는 것은 이 안내 문서 하나뿐이다 (보안 규칙)
-            tx.set(db.collection("inviteCodes").document(team.inviteCode), invitePreview(team));
-                tx.update(db.collection("users").document(me.uid), "teamIds", FieldValue.arrayUnion(team.teamId));
+            tx.set(db.collection("inviteCodes").document(docId(team.inviteCode)), invitePreview(team));
+                tx.update(db.collection("users").document(docId(me.uid)), "teamIds", FieldValue.arrayUnion(team.teamId));
             // 템플릿 업무 · 제출 칸도 같은 묶음에 넣는다. 팀만 생기고 업무가 없는 어긋남을 막는다
-            for (Task t : box.tasks.values()) tx.set(tasks(team.teamId).document(t.taskId), t);
-            for (Slot sl : box.slots.values()) tx.set(slots(team.teamId).document(sl.slotId), sl);
+            for (Task t : box.tasks.values()) tx.set(tasks(team.teamId).document(docId(t.taskId)), t);
+            for (Slot sl : box.slots.values()) tx.set(slots(team.teamId).document(docId(sl.slotId)), sl);
             return 0;
         })
                 .addOnSuccessListener(error -> {
@@ -193,7 +193,7 @@ final class RealBackend {
      */
     private void refreshMyCache(String uid, Runnable then) {
         if (uid.isEmpty()) { then.run(); return; }
-        db.collection("users").document(uid).get(Source.SERVER).addOnCompleteListener(done -> then.run());
+        db.collection("users").document(docId(uid)).get(Source.SERVER).addOnCompleteListener(done -> then.run());
     }
 
     /** 초대 코드로 팀을 찾을 때 팀원이 아닌 사람에게 보이는 안내 문서. 이름 · 마감 · 템플릿 · 단계만 담는다 */
@@ -213,7 +213,7 @@ final class RealBackend {
      */
     @SuppressWarnings("unchecked")
     void findTeamByCode(String code, RepoCallback<Team> cb) {
-        db.collection("inviteCodes").document(code).get()
+        db.collection("inviteCodes").document(docId(code)).get()
                 .addOnSuccessListener(d -> {
                     if (!d.exists() || d.getString("teamId") == null) { cb.onResult(null); return; }
                     Team t = new Team();
@@ -242,7 +242,7 @@ final class RealBackend {
 
     private void addMeToTeam(Team preview, String code, User me, RepoCallback<Team> cb) {
         DocumentReference memberRef =
-                db.collection("teams").document(preview.teamId).collection("members").document(me.uid);
+                db.collection("teams").document(docId(preview.teamId)).collection("members").document(docId(me.uid));
         // 내 팀원 문서는 팀원이 아니어도 읽을 수 있다(없다는 답을 받으려고). 이미 팀원이면 역할을 덮어쓰지 않는다
         memberRef.get().addOnSuccessListener(existing -> {
             if (existing.exists()) { loadJoinedTeam(preview.teamId, me, cb); return; }
@@ -256,7 +256,7 @@ final class RealBackend {
     /** 내가 참여한 프로젝트 수를 서버 값으로 확인한다 (data/Limits). 인원은 서버 규칙이 확인한다 */
     private void checkCanJoin(String uid, RepoCallback<Void> cb) {
         Limits lim = Limits.of(null);
-        db.collection("users").document(uid).get().addOnSuccessListener(doc -> {
+        db.collection("users").document(docId(uid)).get().addOnSuccessListener(doc -> {
             User u = doc.toObject(User.class);
             int joined = u == null || u.teamIds == null ? 0 : u.teamIds.size();
             if (joined >= lim.maxJoined) cb.onError(new RepoException(R.string.err_limit_joined));
@@ -280,8 +280,8 @@ final class RealBackend {
         m.joinCode = code;
         WriteBatch b = db.batch();
         b.set(memberRef, m);
-        b.update(db.collection("users").document(me.uid), "teamIds", FieldValue.arrayUnion(preview.teamId));
-        b.update(db.collection("teams").document(preview.teamId), "memberCount", FieldValue.increment(1));
+        b.update(db.collection("users").document(docId(me.uid)), "teamIds", FieldValue.arrayUnion(preview.teamId));
+        b.update(db.collection("teams").document(docId(preview.teamId)), "memberCount", FieldValue.increment(1));
         b.commit()
                 .addOnSuccessListener(v -> loadJoinedTeam(preview.teamId, me, cb))
                 .addOnFailureListener(e -> {
@@ -295,7 +295,7 @@ final class RealBackend {
     private void loadJoinedTeam(String teamId, User me, RepoCallback<Team> cb) {
         if (!me.uid.equals(uid())) { cb.onError(new RepoException(R.string.err_join_denied)); return; }
         db.runTransaction(tx -> {
-            DocumentSnapshot user = tx.get(db.collection("users").document(me.uid));
+            DocumentSnapshot user = tx.get(db.collection("users").document(docId(me.uid)));
             DocumentSnapshot membership = tx.get(memberRef(teamId, me.uid));
             Object ids = user.get("teamIds");
             if (!user.exists() || !(ids instanceof List) || !((List<?>) ids).contains(teamId)
@@ -381,7 +381,7 @@ final class RealBackend {
                     final int[] left = {chunk.size()};
                     final boolean[] unsure = {false};
                     for (String id : chunk) {
-                        db.collection("teams").document(id).get().addOnCompleteListener(task -> {
+                        db.collection("teams").document(docId(id)).get().addOnCompleteListener(task -> {
                             if (task.isSuccessful()) {
                                 DocumentSnapshot d = task.getResult();
                                 if (d.exists()) docs.add(d);
@@ -408,7 +408,7 @@ final class RealBackend {
         if (myUid.isEmpty() || !myUid.equals(uid())) return;
         for (Team t : teams) {
             if (!myUid.equals(t.leaderUid) || t.invitePublished || t.inviteCode == null || t.inviteCode.isEmpty()) continue;
-            DocumentReference code = db.collection("inviteCodes").document(t.inviteCode);
+            DocumentReference code = db.collection("inviteCodes").document(docId(t.inviteCode));
             db.runTransaction(tx -> {
                 DocumentSnapshot existing = tx.get(code);
                 if (existing.exists() && !t.teamId.equals(existing.getString("teamId")))
@@ -445,7 +445,7 @@ final class RealBackend {
         // 권한 거절만으로는 부재를 증명할 수 없다. 서버의 exists=false 응답만 정리한다.
         team(id).get(Source.SERVER).addOnSuccessListener(doc -> {
             if (doc.exists()) { forgetDeletedTeam(myUid, gone, index + 1); return; }
-            db.collection("users").document(myUid).update("teamIds", FieldValue.arrayRemove(id))
+            db.collection("users").document(docId(myUid)).update("teamIds", FieldValue.arrayRemove(id))
                     .addOnSuccessListener(v -> {
                         repo.teams.remove(id);
                         User me = repo.users.get(myUid);
@@ -456,7 +456,7 @@ final class RealBackend {
     }
 
     void loadTeam(String teamId, RepoCallback<Team> cb) {
-        db.collection("teams").document(teamId).get()
+        team(teamId).get()
                 .addOnSuccessListener(doc -> {
                     if (!doc.exists()) { cb.onError(new RepoException(R.string.err_project_missing)); return; }
                     cb.onResult(mirrorTeam(doc));
@@ -465,7 +465,7 @@ final class RealBackend {
     }
 
     void loadMembers(String teamId, RepoCallback<List<Member>> cb) {
-        db.collection("teams").document(teamId).collection("members").get()
+        team(teamId).collection("members").get()
                 .addOnSuccessListener(snap -> {
                     List<Member> out = new ArrayList<>();
                     for (DocumentSnapshot d : snap.getDocuments()) {
@@ -485,8 +485,58 @@ final class RealBackend {
     }
 
     /** members 와 users.teamIds를 한 묶음으로 고친다. 내가 팀장이면 팀장 자리도 비운다 */
-    void leaveTeam(String teamId, boolean wasLeader, RepoCallback<Void> cb) {
+    /**
+     * 나가기. 내가 마지막 한 명이면 그냥 나가지 않는다 — 나가면 아무도 열 수 없는 프로젝트와 초대 코드가 서버에 남는다 (11/24 화면 확인).
+     * deleteIfLast 가 false 면 err_leave_last 로 돌려보내 화면이 "프로젝트가 지워진다"를 먼저 알리게 하고,
+     * true 면 탈퇴할 때 혼자 남은 프로젝트를 지우는 것과 같은 길(AccountOps.deleteSoloTeam)로 지운다.
+     */
+    void leaveTeam(String teamId, boolean wasLeader, boolean deleteIfLast, RepoCallback<Void> cb) {
+        leaveChecked(teamId, deleteIfLast, true, cb);
+    }
+
+    /** mayRecheck: 나가는 도중 마지막 한 명이 된 것을 알았을 때 처음부터 한 번만 다시 가린다 (돌고 도는 것을 막는다) */
+    private void leaveChecked(String teamId, boolean deleteIfLast, boolean mayRecheck, RepoCallback<Void> cb) {
         String uid = uid();
+        DocumentReference teamRef = team(teamId);
+        // 혼자인지는 서버의 팀원 문서로만 본다. 인원 수까지 1 로 맞을 때만 마지막 한 명으로 친다 — 어긋난 자료에서 남이 있는 프로젝트를 지우지 않는다
+        teamRef.get(Source.SERVER).addOnSuccessListener(doc ->
+                teamRef.collection("members").get(Source.SERVER).addOnSuccessListener(members -> {
+                    Long count = doc.getLong("memberCount");
+                    boolean last = doc.exists() && count != null && count == 1 && members.size() == 1
+                            && uid.equals(members.getDocuments().get(0).getId());
+                    if (!last) {
+                        leaveAmongOthers(teamId, uid, new RepoCallback<Void>() {
+                            @Override public void onResult(Void v) { cb.onResult(null); }
+                            @Override public void onError(Exception e) {
+                                // 위에서 확인한 뒤 다른 팀원이 먼저 나가 내가 마지막이 된 경우 (두 사람이 동시에 나가기).
+                                // 지워진다는 안내를 이미 본 사람이면 삭제 길로 다시 들어가고, 아니면 화면이 안내하도록 그대로 돌려준다
+                                if (deleteIfLast && mayRecheck && isLeaveLast(e)) leaveChecked(teamId, true, false, cb);
+                                else cb.onError(e);
+                            }
+                        });
+                        return;
+                    }
+                    if (!deleteIfLast) { cb.onError(new RepoException(R.string.err_leave_last)); return; }
+                    AccountOps.deleteSoloTeam(teamId, uid.equals(doc.getString("leaderUid")), uid, new RepoCallback<Void>() {
+                        @Override public void onResult(Void v) { cb.onResult(null); }
+                        @Override public void onError(Exception e) {
+                            // 확인과 삭제 사이에 다른 사람이 들어왔으면 지우지 않고 평소처럼 나간다
+                            if (e instanceof RepoException
+                                    && ((RepoException) e).messageRes == R.string.account_delete_check_changed) {
+                                leaveAmongOthers(teamId, uid, cb);
+                            } else cb.onError(e);
+                        }
+                    });
+                }).addOnFailureListener(e -> leftAlready(teamId, uid, e, cb))
+        ).addOnFailureListener(e -> leftAlready(teamId, uid, e, cb));
+    }
+
+    private static boolean isLeaveLast(Exception e) {
+        return AccountOps.error(e).messageRes == R.string.err_leave_last;
+    }
+
+    /** 다른 팀원이 남아 있는 프로젝트에서 나간다 */
+    private void leaveAmongOthers(String teamId, String uid, RepoCallback<Void> cb) {
         tasks(teamId).whereEqualTo("assigneeUid", uid).get(Source.SERVER).addOnSuccessListener(owned -> {
             // 업무 200개 한도 안에서 담당 해제와 탈퇴를 한 묶음으로 쓴다. 공통 멤버 전후 검사는 규칙 캐시를 재사용한다.
             db.runTransaction(tx -> {
@@ -496,6 +546,11 @@ final class RealBackend {
                 if (AccountOps.deletingAccount() && uid.equals(leaderOf(current)) && count != null && count > 1)
                     throw new FirebaseFirestoreException("account state changed", FirebaseFirestoreException.Code.ABORTED,
                             new RepoException(R.string.account_delete_check_changed));
+                // 사전 확인과 이 트랜잭션 사이에 다른 팀원이 먼저 나갔으면 내가 마지막이다. 그대로 줄이면 0명 프로젝트가 남으므로
+                // 멈추고 "혼자 남았다"로 돌려보낸다 (규칙도 1 → 0 으로 줄이는 나가기를 거절한다)
+                if (count != null && count <= 1)
+                    throw new FirebaseFirestoreException("last member", FirebaseFirestoreException.Code.ABORTED,
+                            new RepoException(R.string.err_leave_last));
                 List<DocumentSnapshot> fresh = new ArrayList<>();
                 for (DocumentSnapshot doc : owned.getDocuments()) fresh.add(tx.get(doc.getReference()));
                 for (DocumentSnapshot task : fresh) {
@@ -504,8 +559,8 @@ final class RealBackend {
                 }
                 tx.delete(memberRef(teamId, uid));
                 tx.delete(noteRef(teamId, uid));
-                tx.delete(team(teamId).collection("noteOwners").document(uid));
-                tx.update(db.collection("users").document(uid), "teamIds", FieldValue.arrayRemove(teamId));
+                tx.delete(team(teamId).collection("noteOwners").document(docId(uid)));
+                tx.update(db.collection("users").document(docId(uid)), "teamIds", FieldValue.arrayRemove(teamId));
                 tx.update(team(teamId), "memberCount", FieldValue.increment(-1));
                 if (uid.equals(leaderOf(current))) tx.update(team(teamId), "leaderUid", "");
                 return null;
@@ -516,7 +571,7 @@ final class RealBackend {
     /** 권한 오류만으로 성공을 추측하지 않고 소속과 본인 멤버 문서의 서버 상태를 함께 확인한다. */
     private void leftAlready(String teamId, String uid, Exception cause, RepoCallback<Void> cb) {
         if (!isDenied(cause) || !uid.equals(uid())) { cb.onError(asRepo(cause)); return; }
-        DocumentReference me = db.collection("users").document(uid);
+        DocumentReference me = db.collection("users").document(docId(uid));
         db.runTransaction(tx -> {
             DocumentSnapshot user = tx.get(me);
             DocumentSnapshot membership = tx.get(memberRef(teamId, uid));
@@ -561,11 +616,11 @@ final class RealBackend {
      */
     void deleteTeam(String teamId, String uid, RepoCallback<Void> cb) {
         if (uid.isEmpty()) { cb.onError(new RepoException(R.string.err_need_login)); return; }
-        DocumentReference teamRef = db.collection("teams").document(teamId);
+        DocumentReference teamRef = team(teamId);
         // 팀장인지는 서버 값으로만 본다. 캐시가 낡았으면 이미 팀장을 넘긴 사람이 지우게 된다
         teamRef.get(Source.SERVER).addOnSuccessListener(team -> {
             if (!team.exists()) {
-                db.collection("users").document(uid).update("teamIds", FieldValue.arrayRemove(teamId))
+                db.collection("users").document(docId(uid)).update("teamIds", FieldValue.arrayRemove(teamId))
                         .addOnSuccessListener(v -> cb.onResult(null))
                         .addOnFailureListener(e -> cb.onError(asRepo(e)));
                 return;
@@ -647,7 +702,7 @@ final class RealBackend {
             }
             if (last) {
                 String inviteCode = current.getString("inviteCode");
-                if (inviteCode != null && !inviteCode.isEmpty()) tx.delete(db.collection("inviteCodes").document(inviteCode));
+                if (inviteCode != null && !inviteCode.isEmpty()) tx.delete(db.collection("inviteCodes").document(docId(inviteCode)));
                 tx.set(db.collection("deletedTeams").document(teamRef.getId()), java.util.Collections.emptyMap());
                 tx.delete(teamRef);
             }
@@ -661,7 +716,7 @@ final class RealBackend {
     }
 
     Subscription listenTeam(String teamId, RepoCallback<Team> cb) {
-        ListenerRegistration registration = db.collection("teams").document(teamId)
+        ListenerRegistration registration = team(teamId)
                 .addSnapshotListener(com.google.firebase.firestore.MetadataChanges.INCLUDE, (doc, error) -> {
                     if (error != null) { cb.onError(asRepo(error)); return; }
                     // 로컬 삭제 예정이나 오프라인 캐시를 서버 삭제로 오인하지 않는다.
@@ -682,7 +737,7 @@ final class RealBackend {
     }
 
     void addPhase(String teamId, String phase, RepoCallback<Void> cb) {
-        db.collection("teams").document(teamId).update("phases", FieldValue.arrayUnion(phase))
+        team(teamId).update("phases", FieldValue.arrayUnion(phase))
                 .addOnSuccessListener(v -> cb.onResult(null))
                 .addOnFailureListener(e -> cb.onError(asRepo(e)));
     }
@@ -803,11 +858,11 @@ final class RealBackend {
     // ───────────────────────── 업무와 제출 칸 (②) ─────────────────────────
 
     private com.google.firebase.firestore.CollectionReference tasks(String teamId) {
-        return db.collection("teams").document(teamId).collection("tasks");
+        return team(teamId).collection("tasks");
     }
 
     private com.google.firebase.firestore.CollectionReference slots(String teamId) {
-        return db.collection("teams").document(teamId).collection("slots");
+        return team(teamId).collection("slots");
     }
 
     private static Task toTask(DocumentSnapshot d) {
@@ -858,7 +913,7 @@ final class RealBackend {
     }
 
     void loadTask(String teamId, String taskId, RepoCallback<Task> cb) {
-        tasks(teamId).document(taskId).get()
+        tasks(teamId).document(docId(taskId)).get()
                 .addOnSuccessListener(d -> {
                     Task t = d.exists() ? toTask(d) : null;
                     if (t == null) cb.onError(new RepoException(R.string.err_task_missing));
@@ -914,8 +969,8 @@ final class RealBackend {
                 if (!team.exists()) return TX_MISSING;
                 String leader = leaderOf(team);
                 t.difficultyApproved = t.difficulty != null && uid.equals(leader);
-                tx.set(tasks(teamId).document(t.taskId), t);
-                tx.set(slots(teamId).document(s.slotId), s);
+                tx.set(tasks(teamId).document(docId(t.taskId)), t);
+                tx.set(slots(teamId).document(docId(s.slotId)), s);
                 if (t.difficulty != null && !t.difficultyApproved && !leader.isEmpty()) {
                     // 팀장이 아닌 사람이 적은 난이도는 승인을 기다린다. 업무와 함께 팀장에게 알린다
                     Notice n = newNotice(teamId, "수정요청", leader, FirestoreRepo.difficultyAskBody(t.title, t.difficulty), uid, t.taskId);
@@ -937,7 +992,7 @@ final class RealBackend {
      * 두 사람이 동시에 눌러도 한 사람만 성공하고 나머지는 "이미 가져갔어요"를 받는다 (역할 스펙 E-10).
      */
     void assignTask(String teamId, String taskId, String uid, RepoCallback<Void> cb) {
-        com.google.firebase.firestore.DocumentReference ref = tasks(teamId).document(taskId);
+        com.google.firebase.firestore.DocumentReference ref = tasks(teamId).document(docId(taskId));
         db.runTransaction((Transaction.Function<Integer>) tx -> {
             DocumentSnapshot d = tx.get(ref);
             if (!d.exists()) return TX_MISSING;
@@ -955,7 +1010,7 @@ final class RealBackend {
 
     /** 내 업무만 내려놓을 수 있다. 확인과 쓰기를 한 묶음으로 한다 */
     void releaseTask(String teamId, String taskId, String uid, RepoCallback<Void> cb) {
-        com.google.firebase.firestore.DocumentReference ref = tasks(teamId).document(taskId);
+        com.google.firebase.firestore.DocumentReference ref = tasks(teamId).document(docId(taskId));
         db.runTransaction((Transaction.Function<Integer>) tx -> {
             DocumentSnapshot d = tx.get(ref);
             if (!d.exists() || !uid.equals(d.getString("assigneeUid"))) return TX_REFUSED;
@@ -969,7 +1024,7 @@ final class RealBackend {
     }
 
     void updateTaskStatus(String teamId, String taskId, String status, RepoCallback<Void> cb) {
-        tasks(teamId).document(taskId).update("status", status)
+        tasks(teamId).document(docId(taskId)).update("status", status)
                 .addOnSuccessListener(v -> cb.onResult(null))
                 .addOnFailureListener(e -> cb.onError(missingOr(e, R.string.err_task_missing)));
     }
@@ -977,11 +1032,11 @@ final class RealBackend {
     // ───────────────────────── 업무 고치기 · 수정 요청 (v1.6) ─────────────────────────
 
     private com.google.firebase.firestore.CollectionReference taskEdits(String teamId) {
-        return db.collection("teams").document(teamId).collection("taskEdits");
+        return team(teamId).collection("taskEdits");
     }
 
     private com.google.firebase.firestore.CollectionReference taskEditLogs(String teamId) {
-        return db.collection("teams").document(teamId).collection("taskEditLogs");
+        return team(teamId).collection("taskEditLogs");
     }
 
     // 고치기 전의 업무 값과 견줘 기록을 만든다. 승인이면 업무를 고치는 묶음에 함께 넣는다
@@ -1021,16 +1076,16 @@ final class RealBackend {
     void unassignTask(String teamId, String taskId, String uid, RepoCallback<Void> cb) {
         team(teamId).get().addOnSuccessListener(team -> {
             if (!uid.equals(leaderOf(team))) { cb.onError(new RepoException(R.string.err_edit_needs_leader)); return; }
-            tasks(teamId).document(taskId).get().addOnSuccessListener(task -> {
+            tasks(teamId).document(docId(taskId)).get().addOnSuccessListener(task -> {
                 if (!task.exists()) { cb.onError(new RepoException(R.string.err_task_missing)); return; }
                 String owner = task.getString("assigneeUid");
                 String title = task.getString("title");
                 WriteBatch b = db.batch();
-                b.update(tasks(teamId).document(taskId), "assigneeUid", "", "status", "대기", "confirmed", false);
-                b.delete(taskEdits(teamId).document(taskId));
+                b.update(tasks(teamId).document(docId(taskId)), "assigneeUid", "", "status", "대기", "confirmed", false);
+                b.delete(taskEdits(teamId).document(docId(taskId)));
                 if (owner != null && !owner.isEmpty() && !owner.equals(uid)) {
                     Notice n = newNotice(teamId, "담당해제", owner, "팀장이 " + (title == null ? "업무" : title) + " 담당을 풀었어요", uid, taskId);
-                    b.set(notices(teamId).document(n.noticeId), n);
+                    b.set(notices(teamId).document(docId(n.noticeId)), n);
                 }
                 b.commit()
                         .addOnSuccessListener(v -> cb.onResult(null))
@@ -1043,16 +1098,16 @@ final class RealBackend {
     void confirmTask(String teamId, String taskId, boolean confirmed, String uid, RepoCallback<Void> cb) {
         team(teamId).get().addOnSuccessListener(team -> {
             if (!uid.equals(leaderOf(team))) { cb.onError(new RepoException(R.string.err_edit_needs_leader)); return; }
-            tasks(teamId).document(taskId).get().addOnSuccessListener(task -> {
+            tasks(teamId).document(docId(taskId)).get().addOnSuccessListener(task -> {
                 if (!task.exists()) { cb.onError(new RepoException(R.string.err_task_missing)); return; }
                 String owner = task.getString("assigneeUid");
                 if (owner == null || owner.isEmpty()) { cb.onError(new RepoException(R.string.err_confirm_no_owner)); return; }
                 String title = task.getString("title");
                 WriteBatch b = db.batch();
-                b.update(tasks(teamId).document(taskId), "confirmed", confirmed);
+                b.update(tasks(teamId).document(docId(taskId)), "confirmed", confirmed);
                 if (confirmed && !owner.equals(uid)) {
                     Notice n = newNotice(teamId, "업무확정", owner, "팀장이 " + (title == null ? "업무" : title) + "을(를) 확정했어요", uid, taskId);
-                    b.set(notices(teamId).document(n.noticeId), n);
+                    b.set(notices(teamId).document(docId(n.noticeId)), n);
                 }
                 b.commit()
                         .addOnSuccessListener(v -> cb.onResult(null))
@@ -1064,7 +1119,7 @@ final class RealBackend {
     // ───────────────────────── 나의 업무노트 (v1.7) ─────────────────────────
 
     private DocumentReference noteRef(String teamId, String uid) {
-        return db.collection("teams").document(teamId).collection("notes").document(uid);
+        return team(teamId).collection("notes").document(docId(uid));
     }
 
     void loadMyNote(String teamId, String uid, RepoCallback<com.kookmin.happyproject.model.WorkNote> cb) {
@@ -1081,15 +1136,28 @@ final class RealBackend {
         note.updatedAt = Timestamp.now();
         WriteBatch batch = db.batch();
         batch.set(noteRef(teamId, uid), note);
-        batch.set(team(teamId).collection("noteOwners").document(uid), Collections.singletonMap("uid", uid));
+        batch.set(team(teamId).collection("noteOwners").document(docId(uid)), Collections.singletonMap("uid", uid));
         batch.commit()
                 .addOnSuccessListener(v -> cb.onResult(null))
                 .addOnFailureListener(e -> cb.onError(asRepo(e)));
     }
 
+    /** 팀 문서 자리. 팀 ID 를 받는 메서드는 전부 여기를 거친다 (빈 ID 는 docId 가 막는다) */
     private DocumentReference team(String teamId) {
-        return db.collection("teams").document(teamId);
+        return db.collection("teams").document(docId(teamId));
     }
+
+    /**
+     * 문서 ID 로 쓸 수 있는 값으로 바꾼다. 문서 경로를 만드는 곳은 모두 여기를 거친다.
+     * 비었거나 "/" 가 든 값으로 경로를 만들면 Firestore 가 그 자리에서 예외를 던져 앱이 꺼진다 — 고른 프로젝트가 없을 때의 팀 ID,
+     * 로그아웃 직후에 도착한 구독 응답이 쓰는 내 ID 가 그랬다 (11/24: 프로젝트 없이 문서 탭, 대화 탭에서 로그아웃).
+     * 있을 수 없는 ID 로 바꿔 평소의 "찾지 못했어요" · 권한 오류 길로 보낸다. 앱이 만드는 ID 는 8자 이상이라 이 값과 겹치지 않는다.
+     */
+    static String docId(String raw) {
+        return raw == null || raw.isEmpty() || raw.contains("/") || ".".equals(raw) || "..".equals(raw) ? NO_ID : raw;
+    }
+
+    private static final String NO_ID = "-";
 
     /** 업무 문서의 난이도. 없거나 1 · 2 · 3 이 아니면 null (v1.8) */
     private static Integer difficultyOf(DocumentSnapshot task) {
@@ -1133,7 +1201,7 @@ final class RealBackend {
     void updateTask(String teamId, Task edited, String uid, RepoCallback<Void> cb) {
         // 트랜잭션 안에서는 쿼리를 못 하므로 이어진 칸은 먼저 찾는다. 칸은 이름만 맞추면 돼서 그 사이 생긴 칸은 다음 수정 때 따라온다
         slots(teamId).whereEqualTo("taskId", edited.taskId).get().addOnSuccessListener(linked -> {
-            DocumentReference teamRef = team(teamId), taskRef = tasks(teamId).document(edited.taskId);
+            DocumentReference teamRef = team(teamId), taskRef = tasks(teamId).document(docId(edited.taskId));
             DocumentReference noticeRef = notices(teamId).document();
             db.runTransaction((Transaction.Function<Integer>) tx -> {
                 DocumentSnapshot team = tx.get(teamRef);
@@ -1149,7 +1217,7 @@ final class RealBackend {
                 Map<String, Object> diff = d != null && (byLeader || ask) ? difficultyFields(d, byLeader, uid) : null;
                 tx.update(taskRef, editFields(edited.title, edited.phase, edited.estHours, edited.priority, edited.dueDate, edited.detail, diff));
                 for (DocumentSnapshot sl : linked.getDocuments()) tx.update(sl.getReference(), "title", edited.title);
-                if (byLeader) tx.delete(taskEdits(teamId).document(edited.taskId));   // 남의 요청 정리는 팀장만 한다
+                if (byLeader) tx.delete(taskEdits(teamId).document(docId(edited.taskId)));   // 남의 요청 정리는 팀장만 한다
                 if (ask && !leader.isEmpty()) {
                     Notice n = newNotice(teamId, "수정요청", leader, FirestoreRepo.difficultyAskBody(edited.title, d), uid, edited.taskId);
                     n.noticeId = noticeRef.getId();
@@ -1165,22 +1233,22 @@ final class RealBackend {
 
     /** 요청 기록과 팀장에게 가는 "수정요청" 소식을 한 묶음으로 쓴다. 업무는 건드리지 않는다 */
     void requestTaskEdit(String teamId, TaskEdit edit, String uid, RepoCallback<Void> cb) {
-        tasks(teamId).document(edit.taskId).get().addOnSuccessListener(task -> {
+        tasks(teamId).document(docId(edit.taskId)).get().addOnSuccessListener(task -> {
             if (!task.exists()) { cb.onError(new RepoException(R.string.err_task_missing)); return; }
             if (!uid.equals(task.getString("assigneeUid"))) { cb.onError(new RepoException(R.string.err_edit_not_mine)); return; }
             team(teamId).get().addOnSuccessListener(team -> {
                 String leader = leaderOf(team);
                 if (leader.isEmpty()) { cb.onError(new RepoException(R.string.err_edit_no_leader)); return; }
-                team(teamId).collection("members").document(uid).get().addOnSuccessListener(me -> {
+                team(teamId).collection("members").document(docId(uid)).get().addOnSuccessListener(me -> {
                     String name = me.getString("name");
                     String title = task.getString("title");
                     edit.requesterUid = uid;
                     edit.createdAt = Timestamp.now();
                     WriteBatch b = db.batch();
-                    b.set(taskEdits(teamId).document(edit.taskId), edit);
+                    b.set(taskEdits(teamId).document(docId(edit.taskId)), edit);
                     Notice n = newNotice(teamId, "수정요청", leader,
                             (name == null ? "누군가" : name) + "님이 " + (title == null ? "" : title) + (edit.isRelease() ? " 되돌리기를 요청했어요" : " 수정을 요청했어요"), uid, edit.taskId);
-                    b.set(notices(teamId).document(n.noticeId), n);
+                    b.set(notices(teamId).document(docId(n.noticeId)), n);
                     b.commit()
                             .addOnSuccessListener(v -> cb.onResult(null))
                             .addOnFailureListener(e -> cb.onError(asRepo(e)));
@@ -1212,7 +1280,7 @@ final class RealBackend {
      */
     void approveTaskEdit(String teamId, String taskId, String uid, RepoCallback<Void> cb) {
         slots(teamId).whereEqualTo("taskId", taskId).get().addOnSuccessListener(linked -> {
-            DocumentReference reqRef = taskEdits(teamId).document(taskId), taskRef = tasks(teamId).document(taskId);
+            DocumentReference reqRef = taskEdits(teamId).document(docId(taskId)), taskRef = tasks(teamId).document(docId(taskId));
             DocumentReference teamRef = team(teamId), logRef = taskEditLogs(teamId).document(), noticeRef = notices(teamId).document();
             db.runTransaction((Transaction.Function<Integer>) tx -> {
                 DocumentSnapshot req = tx.get(reqRef);
@@ -1256,7 +1324,7 @@ final class RealBackend {
 
     /** 팀장이 거절하거나 요청한 사람이 거둔다. 팀장이 거절했을 때만 요청한 사람에게 알린다 */
     void rejectTaskEdit(String teamId, String taskId, String uid, RepoCallback<Void> cb) {
-        taskEdits(teamId).document(taskId).get().addOnSuccessListener(req -> {
+        taskEdits(teamId).document(docId(taskId)).get().addOnSuccessListener(req -> {
             if (!req.exists()) { cb.onError(new RepoException(R.string.err_edit_missing)); return; }
             String requester = req.getString("requesterUid");
             TaskEdit asked = req.toObject(TaskEdit.class);
@@ -1264,15 +1332,15 @@ final class RealBackend {
                 boolean leader = uid.equals(leaderOf(team));
                 boolean mine = uid.equals(requester);
                 if (!leader && !mine) { cb.onError(new RepoException(R.string.err_edit_needs_leader)); return; }
-                tasks(teamId).document(taskId).get().addOnSuccessListener(task -> {
+                tasks(teamId).document(docId(taskId)).get().addOnSuccessListener(task -> {
                     String title = task.getString("title");
                     WriteBatch b = db.batch();
-                    b.delete(taskEdits(teamId).document(taskId));
+                    b.delete(taskEdits(teamId).document(docId(taskId)));
                     if (!mine) {
                         if (asked != null && task.exists()) b.set(taskEditLogs(teamId).document(), logOf(task, asked, taskId, uid, "거절"));
                         Notice n = newNotice(teamId, "수정거절", requester,
                                 (title == null ? "업무" : title) + " 수정 요청이 거절됐어요", uid, taskId);
-                        b.set(notices(teamId).document(n.noticeId), n);
+                        b.set(notices(teamId).document(docId(n.noticeId)), n);
                     }
                     b.commit()
                             .addOnSuccessListener(v -> cb.onResult(null))
@@ -1302,7 +1370,7 @@ final class RealBackend {
             Object raw = team.get("creditFields");
             if (FirestoreRepo.sameCreditForm(raw instanceof List ? (List<String>) raw : null, fields)) return TX_SAME;
             tx.update(teamRef, "creditFields", fields, "creditFormRevision", current + 1);
-            tx.set(notices(teamId).document(n.noticeId), n);
+            tx.set(notices(teamId).document(docId(n.noticeId)), n);
             return TX_OK;
         }).addOnSuccessListener(code -> {
             if (code == TX_OK || code == TX_SAME) { cb.onResult(null); return; }
@@ -1317,7 +1385,7 @@ final class RealBackend {
      * seen 은 팀장이 카드에서 본 난이도 — 두 번 누르거나 그 사이 난이도가 다른 값으로 바뀌었으면 처리하지 않는다.
      */
     void decideDifficulty(String teamId, String taskId, int seen, boolean approve, String uid, RepoCallback<Void> cb) {
-        DocumentReference teamRef = team(teamId), taskRef = tasks(teamId).document(taskId);
+        DocumentReference teamRef = team(teamId), taskRef = tasks(teamId).document(docId(taskId));
         DocumentReference logRef = taskEditLogs(teamId).document();
         DocumentReference noticeRef = notices(teamId).document();
         db.runTransaction((Transaction.Function<Integer>) tx -> {
@@ -1375,7 +1443,7 @@ final class RealBackend {
     }
 
     void placeSlot(String teamId, String slotId, String phase, int order, RepoCallback<Void> cb) {
-        slots(teamId).document(slotId).update("phase", phase, "order", order)
+        slots(teamId).document(docId(slotId)).update("phase", phase, "order", order)
                 .addOnSuccessListener(v -> cb.onResult(null))
                 .addOnFailureListener(e -> cb.onError(missingOr(e, R.string.err_slot_missing)));
     }
@@ -1383,14 +1451,14 @@ final class RealBackend {
     /** 칸을 채우고 "…님이 ○○을 올렸어요" 소식을 한 묶음으로 쓴다. 소식 글은 칸 제목이 있어야 만들 수 있어 body 를 함수로 받는다 */
     void saveSlotLink(String teamId, String slotId, String linkUrl, String uid,
                       Function<String, String> bodyOf, RepoCallback<Void> cb) {
-        com.google.firebase.firestore.DocumentReference ref = slots(teamId).document(slotId);
+        com.google.firebase.firestore.DocumentReference ref = slots(teamId).document(docId(slotId));
         ref.get().addOnSuccessListener(d -> {
             if (!d.exists()) { cb.onError(new RepoException(R.string.err_slot_missing)); return; }
             String title = d.getString("title");
             WriteBatch b = db.batch();
             b.update(ref, "linkUrl", linkUrl, "assigneeUid", uid, "filledAt", Timestamp.now());
             Notice n = newNotice(teamId, "문서등록", "", bodyOf.apply(title == null ? "" : title), uid, "");
-            b.set(notices(teamId).document(n.noticeId), n);
+            b.set(notices(teamId).document(docId(n.noticeId)), n);
             b.commit()
                     .addOnSuccessListener(v -> cb.onResult(null))
                     .addOnFailureListener(e -> cb.onError(asRepo(e)));
@@ -1400,9 +1468,9 @@ final class RealBackend {
     /** 파일 칸과 "…님이 ○○을 올렸어요" 소식을 한 묶음으로 쓴다 (v1.6) */
     void addFileLink(String teamId, Slot slot, String body, RepoCallback<Void> cb) {
         WriteBatch b = db.batch();
-        b.set(slots(teamId).document(slot.slotId), slot);
+        b.set(slots(teamId).document(docId(slot.slotId)), slot);
         Notice n = newNotice(teamId, "문서등록", "", body, slot.assigneeUid, "");
-        b.set(notices(teamId).document(n.noticeId), n);
+        b.set(notices(teamId).document(docId(n.noticeId)), n);
         b.commit()
                 .addOnSuccessListener(v -> cb.onResult(null))
                 .addOnFailureListener(e -> cb.onError(asRepo(e)));
@@ -1410,7 +1478,7 @@ final class RealBackend {
 
     /** 업무와 이어진 칸은 지우면 업무가 칸을 잃으므로 여기서 한 번 더 막는다 (v1.6) */
     void deleteFileSlot(String teamId, String slotId, RepoCallback<Void> cb) {
-        com.google.firebase.firestore.DocumentReference ref = slots(teamId).document(slotId);
+        com.google.firebase.firestore.DocumentReference ref = slots(teamId).document(docId(slotId));
         ref.get().addOnSuccessListener(d -> {
             String taskId = d.getString("taskId");
             if (!d.exists() || (taskId != null && !taskId.isEmpty())) {
@@ -1425,7 +1493,7 @@ final class RealBackend {
 
     /** 비운 칸에 옛 사람 · 날짜가 남으면 "누가 채웠다"로 잘못 보이므로 함께 지운다 */
     void clearSlotLink(String teamId, String slotId, RepoCallback<Void> cb) {
-        slots(teamId).document(slotId).update("linkUrl", "", "assigneeUid", "", "filledAt", null)
+        slots(teamId).document(docId(slotId)).update("linkUrl", "", "assigneeUid", "", "filledAt", null)
                 .addOnSuccessListener(v -> cb.onResult(null))
                 .addOnFailureListener(e -> cb.onError(missingOr(e, R.string.err_slot_missing)));
     }
@@ -1441,15 +1509,15 @@ final class RealBackend {
     // ───────────────────────── 회의 · 소식 · 팀장 (③) ─────────────────────────
 
     private com.google.firebase.firestore.CollectionReference polls(String teamId) {
-        return db.collection("teams").document(teamId).collection("polls");
+        return team(teamId).collection("polls");
     }
 
     private com.google.firebase.firestore.CollectionReference notices(String teamId) {
-        return db.collection("teams").document(teamId).collection("notices");
+        return team(teamId).collection("notices");
     }
 
     private com.google.firebase.firestore.CollectionReference leaderVotes(String teamId) {
-        return db.collection("teams").document(teamId).collection("leaderVotes");
+        return team(teamId).collection("leaderVotes");
     }
 
     // 팀에는 회의 투표가 하나뿐이다. 문서 ID를 고정해 두 사람이 동시에 시작해도 하나만 생기게 한다
@@ -1498,14 +1566,14 @@ final class RealBackend {
     }
 
     void loadVotes(String teamId, String pollId, RepoCallback<Map<String, List<String>>> cb) {
-        polls(teamId).document(pollId).collection("votes").get()
+        polls(teamId).document(docId(pollId)).collection("votes").get()
                 .addOnSuccessListener(snap -> cb.onResult(toVotes(snap)))
                 .addOnFailureListener(e -> cb.onError(asRepo(e)));
     }
 
     /** 다른 사람이 누르면 바로 내 화면에 반영되도록 스냅샷 리스너를 건다 */
     Subscription listenVotes(String teamId, String pollId, RepoCallback<Map<String, List<String>>> cb) {
-        ListenerRegistration reg = polls(teamId).document(pollId).collection("votes")
+        ListenerRegistration reg = polls(teamId).document(docId(pollId)).collection("votes")
                 .addSnapshotListener((snap, e) -> {
                     if (e != null) { cb.onError(asRepo(e)); return; }
                     if (snap != null) cb.onResult(toVotes(snap));
@@ -1515,25 +1583,27 @@ final class RealBackend {
 
     /** 내 표를 한 번에 덮어쓴다 ([저장하기]) */
     void saveMySlots(String teamId, String pollId, String uid, List<String> slotKeys, RepoCallback<Void> cb) {
+        // 빈 ID 를 docId 가 "-" 로 바꾸면 없는 투표 아래에 내 칸이 저장될 수 있다(규칙은 부모 투표가 있는지 보지 않는다). 쓰기 전에 거른다
+        if (pollId == null || !docId(pollId).equals(pollId)) { cb.onError(new RepoException(R.string.err_poll_missing)); return; }
         Map<String, Object> data = new HashMap<>();
         data.put("slotKeys", slotKeys);
-        polls(teamId).document(pollId).collection("votes").document(uid).set(data)
+        polls(teamId).document(docId(pollId)).collection("votes").document(docId(uid)).set(data)
                 .addOnSuccessListener(v -> cb.onResult(null))
                 .addOnFailureListener(e -> cb.onError(asRepo(e)));
     }
 
     /** 팀장만 확정한다. 확정과 "회의확정" 소식을 한 묶음으로 쓴다 */
     void confirmMeeting(String teamId, String pollId, String slotKey, String uid, RepoCallback<Void> cb) {
-        db.collection("teams").document(teamId).get().addOnSuccessListener(team -> {
+        team(teamId).get().addOnSuccessListener(team -> {
             if (!uid.equals(team.getString("leaderUid"))) { cb.onError(new RepoException(R.string.err_leader_only)); return; }
-            com.google.firebase.firestore.DocumentReference ref = polls(teamId).document(pollId);
+            com.google.firebase.firestore.DocumentReference ref = polls(teamId).document(docId(pollId));
             ref.get().addOnSuccessListener(poll -> {
                 if (!poll.exists()) { cb.onError(new RepoException(R.string.err_poll_missing)); return; }
                 String[] p = slotKey.split("-");
                 WriteBatch b = db.batch();
                 b.update(ref, "confirmedSlot", slotKey);
                 Notice n = newNotice(teamId, "회의확정", "", "회의가 " + p[0] + "요일 " + p[1] + "시로 정해졌어요", uid, "");
-                b.set(notices(teamId).document(n.noticeId), n);
+                b.set(notices(teamId).document(docId(n.noticeId)), n);
                 b.commit()
                         .addOnSuccessListener(v -> cb.onResult(null))
                         .addOnFailureListener(e -> cb.onError(asRepo(e)));
@@ -1649,13 +1719,13 @@ final class RealBackend {
     void addNotice(String teamId, Notice in, String uid, RepoCallback<Void> cb) {
         Notice n = newNotice(teamId, in.type, in.targetUid, in.body,
                 uid, in.refId);
-        notices(teamId).document(n.noticeId).set(n)
+        notices(teamId).document(docId(n.noticeId)).set(n)
                 .addOnSuccessListener(v -> cb.onResult(null))
                 .addOnFailureListener(e -> cb.onError(asRepo(e)));
     }
 
     void markNoticeRead(String teamId, String noticeId, String uid, RepoCallback<Void> cb) {
-        notices(teamId).document(noticeId).update("readBy", FieldValue.arrayUnion(uid))
+        notices(teamId).document(docId(noticeId)).update("readBy", FieldValue.arrayUnion(uid))
                 .addOnSuccessListener(v -> cb.onResult(null))
                 .addOnFailureListener(e -> cb.onError(missingOr(e, R.string.err_notice_missing)));
     }
@@ -1663,7 +1733,7 @@ final class RealBackend {
     void voteLeader(String teamId, String voterUid, String candidateUid, RepoCallback<Void> cb) {
         Map<String, Object> data = new HashMap<>();
         data.put("candidateUid", candidateUid);
-        leaderVotes(teamId).document(voterUid).set(data)
+        leaderVotes(teamId).document(docId(voterUid)).set(data)
                 .addOnSuccessListener(v -> cb.onResult(null))
                 .addOnFailureListener(e -> cb.onError(asRepo(e)));
     }
@@ -1697,7 +1767,7 @@ final class RealBackend {
         java.util.Map<String, Object> fields = new java.util.HashMap<>();
         fields.put("roleName", roleName);
         fields.put("roleDetail", roleDetail);
-        db.collection("teams").document(teamId).collection("members").document(uid).update(fields)
+        team(teamId).collection("members").document(docId(uid)).update(fields)
                 .addOnSuccessListener(v -> {
                     FirestoreRepo.TeamBox box = repo.teams.get(teamId);
                     Member m = box == null ? null : box.members.get(uid);
@@ -1722,7 +1792,7 @@ final class RealBackend {
      * 서버에 저장하므로 다른 팀원 화면에도 새 이름으로 보인다
      */
     void updateMyName(String teamId, String uid, String name, RepoCallback<Void> cb) {
-        DocumentReference memberRef = db.collection("teams").document(teamId).collection("members").document(uid);
+        DocumentReference memberRef = team(teamId).collection("members").document(docId(uid));
         memberRef.get().addOnSuccessListener(me -> {
             if (!me.exists()) { cb.onError(new RepoException(R.string.err_member_missing)); return; }
             String old = me.getString("name");
@@ -1748,7 +1818,7 @@ final class RealBackend {
 
     /** profilePhotos/{uid} 한 문서에 사진을 쓴다. null 이면 문서를 지운다 (마이페이지, 망다흐바야르) */
     void updateMyPhoto(String uid, String photo, RepoCallback<Void> cb) {
-        DocumentReference ref = db.collection("profilePhotos").document(uid);
+        DocumentReference ref = db.collection("profilePhotos").document(docId(uid));
         (photo == null ? ref.delete() : ref.set(java.util.Collections.singletonMap("photo", photo)))
                 .addOnSuccessListener(v -> cb.onResult(null))
                 .addOnFailureListener(e -> cb.onError(asRepo(e)));
@@ -1756,22 +1826,22 @@ final class RealBackend {
 
     /** profilePhotos/{uid} 의 사진. 문서가 없으면 null (마이페이지, 망다흐바야르) */
     void loadPhoto(String uid, RepoCallback<String> cb) {
-        db.collection("profilePhotos").document(uid).get()
+        db.collection("profilePhotos").document(docId(uid)).get()
                 .addOnSuccessListener(doc -> cb.onResult(doc.exists() ? doc.getString("photo") : null))
                 .addOnFailureListener(e -> cb.onError(asRepo(e)));
     }
 
     /** 팀장 자리 · 모든 팀원의 역할 · "팀장확정" 소식을 한 묶음으로 바꾼다 (한 팀에 팀장은 한 명) */
     void setLeader(String teamId, String uid, String senderUid, RepoCallback<Void> cb) {
-        db.collection("teams").document(teamId).collection("members").get().addOnSuccessListener(snap -> {
+        team(teamId).collection("members").get().addOnSuccessListener(snap -> {
             String name = null;
             for (DocumentSnapshot d : snap.getDocuments()) if (d.getId().equals(uid)) name = d.getString("name");
             if (name == null) { cb.onError(new RepoException(R.string.err_member_missing)); return; }
             WriteBatch b = db.batch();
-            b.update(db.collection("teams").document(teamId), "leaderUid", uid);
+            b.update(team(teamId), "leaderUid", uid);
             for (DocumentSnapshot d : snap.getDocuments()) b.update(d.getReference(), "role", d.getId().equals(uid) ? "팀장" : "팀원");
             Notice n = newNotice(teamId, "팀장확정", "", name + "님이 팀장이 되었어요", senderUid, "");
-            b.set(notices(teamId).document(n.noticeId), n);
+            b.set(notices(teamId).document(docId(n.noticeId)), n);
             b.commit()
                     .addOnSuccessListener(v -> cb.onResult(null))
                     .addOnFailureListener(e -> cb.onError(asRepo(e)));
@@ -1781,11 +1851,11 @@ final class RealBackend {
     // ───────────────────────── 대화 · 기한 조정 · 컨디션 (④) ─────────────────────────
 
     private com.google.firebase.firestore.CollectionReference messages(String teamId) {
-        return db.collection("teams").document(teamId).collection("messages");
+        return team(teamId).collection("messages");
     }
 
     private com.google.firebase.firestore.CollectionReference delays(String teamId) {
-        return db.collection("teams").document(teamId).collection("delays");
+        return team(teamId).collection("delays");
     }
 
     private static List<Message> toMessages(QuerySnapshot snap) {
@@ -1835,7 +1905,7 @@ final class RealBackend {
         m.body = body;
         // 서버 시각이 올 때까지 createdAt 이 비는 것을 피하려고 보내는 쪽 시각을 쓴다
         m.createdAt = Timestamp.now();
-        messages(teamId).document(m.msgId).set(m)
+        messages(teamId).document(docId(m.msgId)).set(m)
                 .addOnSuccessListener(v -> cb.onResult(m))
                 .addOnFailureListener(e -> cb.onError(asRepo(e)));
     }
@@ -1864,10 +1934,10 @@ final class RealBackend {
      * 팀장 여부는 서버의 팀 문서에서 읽는다 (화면이 가진 값이 낡았을 수 있다).
      */
     void sendDelayRequest(String teamId, DelayRequest req, String uid, String requesterName, RepoCallback<Void> cb) {
-        tasks(teamId).document(req.taskId).get().addOnSuccessListener(task -> {
+        tasks(teamId).document(docId(req.taskId)).get().addOnSuccessListener(task -> {
             if (!task.exists()) { cb.onError(new RepoException(R.string.err_task_missing)); return; }
             if (!uid.equals(task.getString("assigneeUid"))) { cb.onError(new RepoException(R.string.err_not_my_task)); return; }
-            db.collection("teams").document(teamId).get().addOnSuccessListener(team -> {
+            team(teamId).get().addOnSuccessListener(team -> {
                 String leader = team.getString("leaderUid");
                 if (leader == null) leader = "";
                 boolean onlyLeader = "팀장에게만".equals(req.scope);
@@ -1883,22 +1953,51 @@ final class RealBackend {
                 req.acks = new ArrayList<>();
                 req.createdAt = Timestamp.now();
                 String title = task.getString("title");
-                WriteBatch b = db.batch();
-                b.set(delays(teamId).document(req.reqId), req);
-                b.update(tasks(teamId).document(req.taskId), "dueDate", req.newDue);
-                Notice n = newNotice(teamId, "지연요청", onlyLeader ? leader : "",
+                final String leaderUid = leader;
+                // 승인을 기다리는 내 수정 요청에는 요청하던 때의 기한이 통째로 담겨 있다. 그대로 두면 팀장이 그 요청을 승인할 때
+                // 방금 미룬 기한이 옛 날짜로 되돌아간다 (11/24 화면 확인). 기다리는 요청의 기한도 같은 묶음에서 맞춘다
+                DocumentReference pendingRef = taskEdits(teamId).document(docId(req.taskId));
+                Notice n = newNotice(teamId, "지연요청", onlyLeader ? leaderUid : "",
                         requesterName + "님이 " + (title == null ? "" : title) + " 기한 조정을 요청했어요", uid, req.reqId);
                 n.noticeId = req.noticeId;
-                b.set(notices(teamId).document(n.noticeId), n);
-                b.commit()
-                        .addOnSuccessListener(v -> cb.onResult(null))
-                        .addOnFailureListener(e -> cb.onError(asRepo(e)));
+                pendingRef.get().addOnSuccessListener(pending -> {
+                    boolean withEdit = pending.exists() && uid.equals(pending.getString("requesterUid"))
+                            && !TaskEdit.KIND_RELEASE.equals(pending.getString("kind"));
+                    delayBatch(teamId, req, n, withEdit ? pendingRef : null).commit()
+                            .addOnSuccessListener(v -> cb.onResult(null))
+                            .addOnFailureListener(e -> {
+                                if (!withEdit) { cb.onError(asRepo(e)); return; }
+                                // 조회와 쓰기 사이에 팀장이 그 수정 요청을 승인 · 거절했으면 고칠 문서가 없어 묶음 전체가 거절된다.
+                                // 요청이 정말 사라졌을 때만 그 줄을 빼고 한 번 다시 보낸다 (묶음은 통째로 실패했으므로 두 번 쓰이지 않는다)
+                                pendingRef.get(Source.SERVER).addOnSuccessListener(now -> {
+                                    if (now.exists()) { cb.onError(asRepo(e)); return; }
+                                    // 승인됐다면 업무 기한이 그 요청의 값으로 바뀌었을 수 있다. 옛 기한을 그대로 보내면 규칙이 거절하므로 다시 읽는다
+                                    tasks(teamId).document(docId(req.taskId)).get(Source.SERVER).addOnSuccessListener(fresh -> {
+                                        if (!fresh.exists() || !uid.equals(fresh.getString("assigneeUid"))) { cb.onError(asRepo(e)); return; }
+                                        req.oldDue = fresh.getTimestamp("dueDate");
+                                        delayBatch(teamId, req, n, null).commit()
+                                                .addOnSuccessListener(v -> cb.onResult(null))
+                                                .addOnFailureListener(e2 -> cb.onError(asRepo(e2)));
+                                    }).addOnFailureListener(e2 -> cb.onError(asRepo(e)));
+                                }).addOnFailureListener(e2 -> cb.onError(asRepo(e)));
+                            });
+                }).addOnFailureListener(e -> cb.onError(asRepo(e)));
             }).addOnFailureListener(e -> cb.onError(asRepo(e)));
         }).addOnFailureListener(e -> cb.onError(asRepo(e)));
     }
 
+    /** 기한 조정 한 묶음: 요청 기록 · 업무 기한 · (있으면) 기다리는 내 수정 요청의 기한 · 소식 */
+    private WriteBatch delayBatch(String teamId, DelayRequest req, Notice n, DocumentReference pendingEdit) {
+        WriteBatch b = db.batch();
+        b.set(delays(teamId).document(docId(req.reqId)), req);
+        b.update(tasks(teamId).document(docId(req.taskId)), "dueDate", req.newDue);
+        if (pendingEdit != null) b.update(pendingEdit, "dueDate", req.newDue);
+        b.set(notices(teamId).document(docId(n.noticeId)), n);
+        return b;
+    }
+
     void ackDelayRequest(String teamId, String reqId, String uid, RepoCallback<Void> cb) {
-        DocumentReference ref = delays(teamId).document(reqId);
+        DocumentReference ref = delays(teamId).document(docId(reqId));
         db.runTransaction(tx -> {
             DocumentSnapshot request = tx.get(ref);
             if (!request.exists()) return TX_MISSING;
@@ -1906,7 +2005,7 @@ final class RealBackend {
             tx.update(ref, "acks", FieldValue.arrayUnion(uid));
             // 옛 소식의 임의 ID는 배포 전 이행으로 연결한다. 짝 없는 옛 요청도 확인 자체는 저장한다.
             if (noticeId != null && !noticeId.isEmpty())
-                tx.update(notices(teamId).document(noticeId), "updatedAt", FieldValue.serverTimestamp());
+                tx.update(notices(teamId).document(docId(noticeId)), "updatedAt", FieldValue.serverTimestamp());
             return TX_OK;
         }).addOnSuccessListener(code -> {
             if (code == TX_OK) cb.onResult(null);
@@ -1923,14 +2022,14 @@ final class RealBackend {
         Map<String, Object> data = new HashMap<>();
         data.put("week", week);
         data.put("counts", counts);
-        db.collection("teams").document(teamId).collection("conditions").document(week)
+        team(teamId).collection("conditions").document(docId(week))
                 .set(data, SetOptions.merge())
                 .addOnSuccessListener(v -> cb.onResult(null))
                 .addOnFailureListener(e -> cb.onError(asRepo(e)));
     }
 
     void loadCondition(String teamId, String week, RepoCallback<Condition> cb) {
-        db.collection("teams").document(teamId).collection("conditions").document(week).get()
+        team(teamId).collection("conditions").document(docId(week)).get()
                 .addOnSuccessListener(d -> {
                     Condition c = new Condition();
                     c.week = week;
@@ -1965,11 +2064,11 @@ final class RealBackend {
     }
 
     private com.google.firebase.firestore.CollectionReference roomMessages(String teamId, String roomId) {
-        return rooms(teamId).document(roomId).collection("messages");
+        return rooms(teamId).document(docId(roomId)).collection("messages");
     }
 
     private DocumentReference memberRef(String teamId, String uid) {
-        return team(teamId).collection("members").document(uid);
+        return team(teamId).collection("members").document(docId(uid));
     }
 
     private static ChatRoom toRoom(DocumentSnapshot d) {
@@ -2032,7 +2131,7 @@ final class RealBackend {
         r.creatorUid = uid;
         r.participantUids = new ArrayList<>(Collections.singletonList(uid));   // 만든 사람은 바로 들어간 것으로
         r.createdAt = Timestamp.now();
-        DocumentReference metaRef = roomMeta(teamId), roomRef = rooms(teamId).document(r.roomId), me = memberRef(teamId, uid);
+        DocumentReference metaRef = roomMeta(teamId), roomRef = rooms(teamId).document(docId(r.roomId)), me = memberRef(teamId, uid);
         db.runTransaction((Transaction.Function<Integer>) tx -> {
             if (!tx.get(me).exists()) return TX_NOT_MEMBER;
             List<String> ids = activeRoomIds(tx.get(metaRef));
@@ -2049,7 +2148,7 @@ final class RealBackend {
 
     /** 이미 들어와 있어도 성공이다 (arrayUnion). 지워진 방에는 들어갈 수 없다 */
     void joinRoom(String teamId, String roomId, String uid, RepoCallback<Void> cb) {
-        DocumentReference roomRef = rooms(teamId).document(roomId), me = memberRef(teamId, uid);
+        DocumentReference roomRef = rooms(teamId).document(docId(roomId)), me = memberRef(teamId, uid);
         db.runTransaction((Transaction.Function<Integer>) tx -> {
             if (!tx.get(me).exists()) return TX_NOT_MEMBER;
             DocumentSnapshot room = tx.get(roomRef);
@@ -2068,7 +2167,7 @@ final class RealBackend {
      * 중간에 끊기면 만든 사람의 기기가 방 목록을 다시 구독할 때 이어서 지운다.
      */
     void deleteRoom(String teamId, String roomId, String uid, RepoCallback<Void> cb) {
-        DocumentReference metaRef = roomMeta(teamId), roomRef = rooms(teamId).document(roomId);
+        DocumentReference metaRef = roomMeta(teamId), roomRef = rooms(teamId).document(docId(roomId));
         db.runTransaction((Transaction.Function<Integer>) tx -> {
             if (!tx.get(memberRef(teamId, uid)).exists()) return TX_NOT_MEMBER;
             DocumentSnapshot room = tx.get(roomRef);
@@ -2096,7 +2195,7 @@ final class RealBackend {
     private void purgePage(String teamId, String roomId, String key) {
         roomMessages(teamId, roomId).limit(PURGE_PAGE).get(com.google.firebase.firestore.Source.SERVER).addOnSuccessListener(snap -> {
             if (snap.isEmpty()) {
-                rooms(teamId).document(roomId).delete().addOnCompleteListener(t -> purging.remove(key));
+                rooms(teamId).document(docId(roomId)).delete().addOnCompleteListener(t -> purging.remove(key));
                 return;
             }
             WriteBatch b = db.batch();
@@ -2133,8 +2232,8 @@ final class RealBackend {
         m.senderUid = senderUid;
         m.body = body;
         m.createdAt = Timestamp.now();
-        DocumentReference roomRef = rooms(teamId).document(roomId), me = memberRef(teamId, senderUid);
-        DocumentReference msgRef = roomMessages(teamId, roomId).document(m.msgId);
+        DocumentReference roomRef = rooms(teamId).document(docId(roomId)), me = memberRef(teamId, senderUid);
+        DocumentReference msgRef = roomMessages(teamId, roomId).document(docId(m.msgId));
         db.runTransaction((Transaction.Function<Integer>) tx -> {
             if (!tx.get(me).exists()) return TX_NOT_MEMBER;
             DocumentSnapshot room = tx.get(roomRef);
@@ -2185,6 +2284,10 @@ final class RealBackend {
     }
 
     private Exception asRepo(@NonNull Exception e) {
-        return e instanceof RepoException ? e : new RepoException(R.string.err_unknown);
+        // 트랜잭션 안에서 던진 RepoException 은 Firestore 예외의 원인으로 감싸져 돌아온다. 원인을 꺼내지 않으면
+        // "혼자 남았다" · "프로젝트 정보가 바뀌었다" 같은 안내가 전부 "문제가 생겼어요"로 뭉개진다 (11/24 GPT 검토)
+        for (Throwable cause = e; cause != null; cause = cause.getCause())
+            if (cause instanceof RepoException) return (RepoException) cause;
+        return new RepoException(R.string.err_unknown);
     }
 }

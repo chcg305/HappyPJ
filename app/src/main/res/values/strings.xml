@@ -91,6 +91,8 @@
     <string name="settings_leave_body">내가 맡은 업무는 \'주인 없는 업무\'로 돌아가요</string>
     <string name="settings_leave_dialog">나가면 내가 맡은 업무는 \'주인 없는 업무\'로 돌아가요</string>
     <string name="settings_leave_confirm">나가기</string>
+    <string name="settings_leave_last_dialog">%1$s에 혼자 남아 있어요. 나가면 프로젝트가 지워져요. 업무·대화·문서 기록이 모두 사라지고 되돌릴 수 없어요</string>
+    <string name="settings_leave_last_confirm">지우고 나가기</string>
     <string name="settings_leave_cancel">취소</string>
     <string name="home_menu_settings">프로젝트 설정</string>
     <string name="home_menu_settings_body">정보 · 팀원 · 알림 · 완료 처리 · 나가기</string>
@@ -131,7 +133,7 @@
     <string name="schedule_task_depend_todo">○  %s</string>
     <string name="schedule_task_depend_done">✓  %s · 완료</string>
     <string name="schedule_task_depend_none">먼저 끝내야 할 일이 없어요</string>
-    <string name="schedule_task_edit_hint">업무를 고치려면 역할 탭에서 바꿔 주세요</string>
+    <string name="schedule_task_edit_hint">업무를 고치려면 할당 탭에서 바꿔 주세요</string>
     <string name="schedule_tag_late">늦어짐</string>
     <string name="schedule_error">일정을 불러오지 못했어요</string>
     <string name="schedule_no_project">먼저 홈에서 프로젝트를 골라 주세요</string>
@@ -144,6 +146,7 @@
     <string name="schedule_hint_some">되는 시간을 눌러 칠해 주세요 · 지금까지 %d명이 칠했어요</string>
     <string name="schedule_hint_all">되는 시간을 눌러 칠해 주세요 · %d명 모두 칠했어요</string>
     <string name="schedule_hint_decide">많이 겹친 시간 중에서 골라 주세요 · 지금까지 %d명이 칠했어요</string>
+    <string name="schedule_hint_closed">회의 시간이 정해져서 칸은 보기만 할 수 있어요 · %d명이 칠했어요</string>
     <string name="schedule_legend">연할수록 적게, 진할수록 많이 겹쳐요</string>
     <string name="schedule_painted_none">칠한 사람 0 / %d</string>
     <string name="schedule_painted_some">칠한 사람 %1$d / %2$d — %3$s</string>
@@ -223,7 +226,7 @@
     <string name="placeholder_wip">아직 준비 중인 화면이에요</string>
 
     <!-- 로그인 · 팀 만들기 · 참여 · 초대 (S-01~S-03) -->
-    <string name="login_text">해피프로젝트</string>
+    <string name="login_text">해피 프로젝트</string>
     <string name="login_text2">흩어진 팀플을 한 앱에</string>
     <string name="login_text3">이름</string>
     <string name="login_et_name_hint">이름</string>
@@ -278,7 +281,7 @@
     <string name="join_tv_error">코드가 맞지 않아요. 다시 확인해 주세요</string>
     <string name="join_btn_join_go">참여하기</string>
     <string name="join_text5">코드는 팀을 만든 사람의 초대 화면에 있어요</string>
-    <string name="join_text6">설치 전에 알아 두세요</string>
+    <string name="join_text6">참여 전에 알아 두세요</string>
     <string name="join_text7">·  팀플 대화는 여기서, 카톡은 친구와의 대화로 돌려드려요\n·  순위를 매기거나 성적에 쓰지 않아요\n·  끝난 프로젝트는 홈에서 접어 둘 수 있어요</string>
 
     <!-- 로그인 · 팀 화면에서 코드가 바꿔 넣는 글 -->
@@ -302,7 +305,7 @@
     <string name="invite_back">돌아가기</string>
     <string name="invite_clip_label">초대 코드</string>
     <string name="invite_copied">코드를 복사했어요</string>
-    <string name="invite_share_text">해피프로젝트 \'%1$s\' 팀 초대 코드는 %2$s 예요</string>
+    <string name="invite_share_text">해피 프로젝트 \'%1$s\' 팀 초대 코드는 %2$s 예요</string>
     <string name="invite_share_title">초대 코드 보내기</string>
     <string name="invite_alone">아직 나 혼자예요. 코드를 보내면 여기에 바로 나타나요</string>
     <string name="invite_count">모두 %d명이 참여했어요</string>
@@ -318,6 +321,7 @@
     <string name="chat_error">대화를 불러오지 못했어요</string>
     <string name="chat_send_failed">아직 보내지 못했어요. 다시 보내 주세요</string>
     <string name="chat_delay_label">기한 조정 요청</string>
+    <string name="chat_delay_label_private">기한 조정 요청 · 🔒 팀장에게만</string>
     <string name="chat_delay_title_format">%1$s · %2$s</string>
     <string name="chat_delay_dates_format">%1$s → %2$s</string>
     <string name="date_day_format">%d일</string>
@@ -359,7 +363,7 @@
     <string name="err_bad_slot">회의 시간을 다시 골라 주세요</string>
     <string name="err_leader_self">내가 팀장이에요. 팀 전체로 보내 주세요</string>
     <string name="err_unknown">문제가 생겼어요</string>
-    <string name="cd_logo">해피프로젝트 로고</string>
+    <string name="cd_logo">해피 프로젝트 로고</string>
     <string name="cd_selected">선택</string>
 
     <!-- 할당 탭 (S-08 업무 · S-08b 업무 만들기).  담당 : 아이게림 -->
@@ -549,6 +553,7 @@
     <string name="note_memo_body_hint">내용을 적어 주세요</string>
     <string name="note_memo_untitled">제목 없음</string>
     <string name="note_memo_new">새 메모</string>
+    <string name="note_memo_edit">메모 고치기</string>
     <string name="note_memo_ok">저장</string>
     <string name="note_memo_delete">삭제</string>
     <string name="note_memo_cancel">닫기</string>
@@ -579,7 +584,7 @@
     <string name="credit_status_waiting">대기</string>
     <string name="credit_legend_pct">%1$d%%</string>
     <string name="credit_chart_note">완료 %1$d건 · 진행 %2$d건 · 대기 %3$d건</string>
-    <string name="credit_foot">도넛은 업무 건수로 본 팀 진행률이고, 지분은 완료 업무 점수의 비율이에요. 점수 = 예상 시간 × 난이도 가중치(하 1 · 중 2 · 상 3)예요. 지분은 끝낸 업무 점수의 비율이에요. 값이 비었으면 1시간 · 중으로 세요</string>
+    <string name="credit_foot">도넛은 업무 건수로 본 팀 진행률이고, 지분은 완료 업무 점수의 비율이에요. 점수 = 예상 시간 × 난이도 가중치(하 1 · 중 2 · 상 3)예요. 값이 비었으면 1시간 · 중으로 세요</string>
 
     <!-- 기여도 양식 · 난이도 · 점수 (v1.8, 11/16 스프린트 리뷰) -->
     <string name="role_label_difficulty">난이도</string>
@@ -651,6 +656,7 @@
     <string name="notice_seg_unread">%1$s · 안 읽음 %2$d</string>
     <string name="notice_empty_project">이 프로젝트에는 아직 온 소식이 없어요</string>
     <string name="err_delete_needs_leader">프로젝트는 팀장만 지울 수 있어요</string>
+    <string name="err_leave_last">혼자 남은 프로젝트예요. 나가면 프로젝트가 지워져요</string>
     <string name="chat_room_main">전체</string>
     <string name="chat_room_add">＋</string>
     <string name="chat_room_add_cd">방 만들기</string>

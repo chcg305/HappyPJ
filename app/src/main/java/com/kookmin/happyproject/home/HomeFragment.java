@@ -256,18 +256,25 @@ public class HomeFragment extends Fragment {
         menu.show();
     }
 
-    private void confirmLeave(Team team) {
+    private void confirmLeave(Team team) { confirmLeave(team, team.memberCount == 1); }
+
+    /**
+     * last: 혼자 남은 프로젝트에서 나가는 경우. 나가는 순간 프로젝트가 지워지므로 그 사실을 알리는 글과 버튼으로 묻는다 (11/24).
+     * 카드의 인원이 낡았을 수 있어, 저장소가 "혼자 남았다"고 돌려보내면 이 창으로 다시 묻는다
+     */
+    private void confirmLeave(Team team, boolean last) {
         if (deleteDialog != null && deleteDialog.isShowing()) return;
         Context app = requireContext().getApplicationContext();
         AlertDialog dialog = new AlertDialog.Builder(requireContext())
-                .setMessage(getString(R.string.home_leave_confirm, team.name))
+                .setMessage(last ? ProjectDelete.leaveLastMessage(requireContext(), team.name)
+                        : getString(R.string.home_leave_confirm, team.name))
                 .setNegativeButton(R.string.settings_leave_cancel, null)
-                .setPositiveButton(R.string.settings_leave_confirm, null).create();
+                .setPositiveButton(last ? R.string.settings_leave_last_confirm : R.string.settings_leave_confirm, null).create();
         deleteDialog = dialog;
         dialog.show();
         dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
             dialog.getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(false);
-            FirestoreRepo.get().leaveTeam(team.teamId, new RepoCallback<Void>() {
+            RepoCallback<Void> done = new RepoCallback<Void>() {
                 @Override public void onResult(Void value) {
                     String next = "";
                     for (Team t : myTeams) if (!team.teamId.equals(t.teamId)) { next = t.teamId; break; }
@@ -278,10 +285,18 @@ public class HomeFragment extends Fragment {
                 }
                 @Override public void onError(Exception e) {
                     if (!dialog.isShowing()) return;
+                    if (!last && ProjectDelete.isLastMember(e)) {
+                        dialog.dismiss();
+                        if (deleteDialog == dialog) deleteDialog = null;
+                        if (isAdded() && getView() != null) confirmLeave(team, true);
+                        return;
+                    }
                     dialog.getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(true);
                     Toast.makeText(app, Ui.errorText(app, e), Toast.LENGTH_SHORT).show();
                 }
-            });
+            };
+            if (last) FirestoreRepo.get().leaveOrDeleteLast(team.teamId, done);
+            else FirestoreRepo.get().leaveTeam(team.teamId, done);
         });
     }
 

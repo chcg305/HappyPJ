@@ -259,7 +259,7 @@ public class WorkNoteActivity extends AppCompatActivity {
         etTitle.addTextChangedListener(watcher);
         etBody.addTextChangedListener(watcher);
         androidx.appcompat.app.AlertDialog.Builder b = new androidx.appcompat.app.AlertDialog.Builder(this)
-                .setTitle(existing == null ? R.string.note_memo_new : R.string.note_memo_untitled)
+                .setTitle(existing == null ? R.string.note_memo_new : R.string.note_memo_edit)
                 .setView(form)
                 .setPositiveButton(R.string.note_memo_ok, (d, w) -> {
                     String title = etTitle.getText().toString().trim();

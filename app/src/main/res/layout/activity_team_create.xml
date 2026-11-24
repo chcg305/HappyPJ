@@ -54,7 +54,7 @@
                     <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
                         android:layout_marginTop="4dp" android:text="@string/create_text6"
                         android:textColor="@color/sub" android:textSize="@dimen/text_note" />
-                    <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+                    <TextView android:id="@+id/tvMidCount" android:layout_width="wrap_content" android:layout_height="wrap_content"
                         android:layout_marginTop="3dp" android:text="@string/create_text7"
                         android:textColor="@color/primary" android:textSize="@dimen/text_caption" android:textStyle="bold" />
                 </LinearLayout>
@@ -75,7 +75,7 @@
                     <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
                         android:layout_marginTop="4dp" android:text="@string/create_text9"
                         android:textColor="@color/sub" android:textSize="@dimen/text_note" />
-                    <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+                    <TextView android:id="@+id/tvFinalCount" android:layout_width="wrap_content" android:layout_height="wrap_content"
                         android:layout_marginTop="3dp" android:text="@string/create_text10"
                         android:textColor="@color/muted" android:textSize="@dimen/text_caption" />
                 </LinearLayout>
@@ -96,7 +96,7 @@
                     <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
                         android:layout_marginTop="4dp" android:text="@string/create_text12"
                         android:textColor="@color/sub" android:textSize="@dimen/text_note" />
-                    <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+                    <TextView android:id="@+id/tvCustomCount" android:layout_width="wrap_content" android:layout_height="wrap_content"
                         android:layout_marginTop="3dp" android:text="@string/create_text13"
                         android:textColor="@color/muted" android:textSize="@dimen/text_caption" />
                 </LinearLayout>

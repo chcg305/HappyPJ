@@ -194,7 +194,9 @@ service cloud.firestore {
       let next = request.resource.data.get('memberCount', 0);
       return (changedOnly(['memberCount']) && next == old + 1
           && !exists(memberPath(t, me())) && existsAfter(memberPath(t, me())))
-        || (changedOnly(['memberCount','leaderUid']) && next == old - 1
+        // 마지막 한 명은 나가기로 인원을 0 으로 만들지 못한다. 아무도 열 수 없는 프로젝트와 초대 코드가 남기 때문이다.
+        // 혼자 남은 프로젝트는 삭제(팀장 자리가 비었으면 맡은 뒤)로만 없앤다 (11/24)
+        || (changedOnly(['memberCount','leaderUid']) && next == old - 1 && next >= 1
           && exists(memberPath(t, me())) && !existsAfter(memberPath(t, me()))
           && request.resource.data.get('leaderUid', '') == (resource.data.get('leaderUid', '') == me() ? '' : resource.data.get('leaderUid', '')));
     }

@@ -194,7 +194,7 @@ class LeaderMenuSheet {
             if (owner(t).isEmpty()) free++;
         }
         int waiting = total - done - doing;
-        this.<TextView>find(R.id.tvStatRate).setText(c.getString(R.string.leader_percent, total == 0 ? 0 : Math.round(done * 100f / total)));
+        this.<TextView>find(R.id.tvStatRate).setText(c.getString(R.string.leader_percent, total == 0 ? 0 : done * 100 / total));
         this.<TextView>find(R.id.tvStatTotal).setText(String.valueOf(total));
         TextView tvLate = find(R.id.tvStatLate);
         tvLate.setText(String.valueOf(late));

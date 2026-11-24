@@ -121,7 +121,7 @@ final class AccountOps {
     }
 
     private static DocumentReference deletionRef(String uid) {
-        return db().collection("accountDeletions").document(uid);
+        return db().collection("accountDeletions").document(RealBackend.docId(uid));
     }
 
     private static FirebaseFirestoreException stateError(int message) {
@@ -136,7 +136,7 @@ final class AccountOps {
     }
 
     static void loadActiveUser(String uid, String email, RepoCallback<User> cb) {
-        DocumentReference ref = db().collection("users").document(uid);
+        DocumentReference ref = db().collection("users").document(RealBackend.docId(uid));
         // 기기에 연결 자체가 없으면 트랜잭션이 여러 번 재시도한 뒤에야 실패한다. 기다리지 않고 남은 정보로 넘어간다.
         if (!online()) { offlineUser(uid, ref, new RepoException(R.string.account_network_error), cb); return; }
         String color = FirestoreRepo.avatarColor(repo().users.size());
@@ -295,7 +295,7 @@ final class AccountOps {
     }
 
     private static void completeSignup(String uid, String name, String email, String version, RepoCallback<User> cb) {
-        DocumentReference ref = db().collection("users").document(uid);
+        DocumentReference ref = db().collection("users").document(RealBackend.docId(uid));
         db().runTransaction(tx -> {
             requireActive(tx, uid);
             if (cleanupStarted(uid)) throw stateError(R.string.account_delete_retry);
@@ -411,6 +411,9 @@ final class AccountOps {
                 });
     }
 
+    // 탈퇴 도중 "혼자 남았다"로 돌아와 소속을 다시 읽은 팀. 같은 팀에서 되풀이되면 자료가 어긋난 것이라 멈춘다
+    private static String lastMemberRetry;
+
     private static final class Membership {
         String id, name, memberName;
         boolean solo, leader, missing;
@@ -437,7 +440,7 @@ final class AccountOps {
             }
             ok(cb, result); return;
         }
-        DocumentReference me = db().collection("users").document(uid);
+        DocumentReference me = db().collection("users").document(RealBackend.docId(uid));
         // 연속 탈퇴 처리마다 서버의 소속 목록을 다시 확인한다.
         db().runTransaction(tx -> {
             requireActive(tx, uid);
@@ -464,7 +467,7 @@ final class AccountOps {
         if (!uid.equals(repo().currentUid())) { fail(cb, R.string.err_need_login); return; }
         if (index == ids.size()) { cb.onResult(result); return; }
         String id = ids.get(index);
-        DocumentReference ref = db().collection("teams").document(id);
+        DocumentReference ref = db().collection("teams").document(RealBackend.docId(id));
         ref.get(Source.SERVER).addOnSuccessListener(doc -> {
             Membership m = new Membership(); m.id = id; m.missing = !doc.exists();
             if (m.missing) { result.add(m); readMemberships(uid, ids, index + 1, result, cb); return; }
@@ -516,6 +519,7 @@ final class AccountOps {
         reauthenticate(password, new RepoCallback<Void>() {
             @Override public void onResult(Void v) {
                 if (!uid.equals(repo().currentUid())) { fail(done, R.string.err_need_login); return; }
+                lastMemberRetry = null;   // 지난 시도에서 남은 "다시 가린 팀" 기록이 이번 탈퇴를 막지 않게 한다
                 if (!Backend.REAL) { deleteNextTeam(uid, done); return; }
                 // 보안 규칙이 검사하는 auth_time에 방금 재인증한 세션이 반영된 뒤 정리를 시작한다.
                 FirebaseUser user = auth().getCurrentUser();
@@ -573,10 +577,10 @@ final class AccountOps {
                     }
                     return;
                 }
-                DocumentReference team = db().collection("teams").document(m.id);
+                DocumentReference team = db().collection("teams").document(RealBackend.docId(m.id));
                 if (m.missing) {
                     // 팀이 없으면 노트 권한도 없다. 서버에서 확인한 소속 ID만 정리한다.
-                    db().collection("users").document(uid).update("teamIds", FieldValue.arrayRemove(m.id))
+                    db().collection("users").document(RealBackend.docId(uid)).update("teamIds", FieldValue.arrayRemove(m.id))
                             .addOnSuccessListener(x -> next.onResult(null))
                             .addOnFailureListener(e -> cb.onError(error(e)));
                 } else if (m.solo) {
@@ -585,8 +589,18 @@ final class AccountOps {
                     // 노트·색인·소속·인원은 leaveTeam의 한 트랜잭션이 정리한다.
                     anonymizeNotices(team, uid, m.memberName, new RepoCallback<Void>() {
                         @Override public void onResult(Void ignored) {
-                            if (uid.equals(repo().currentUid())) repo().leaveTeam(m.id, next);
-                            else fail(next, R.string.err_need_login);
+                            if (!uid.equals(repo().currentUid())) { fail(next, R.string.err_need_login); return; }
+                            repo().leaveTeam(m.id, new RepoCallback<Void>() {
+                                @Override public void onResult(Void v) { lastMemberRetry = null; next.onResult(v); }
+                                @Override public void onError(Exception e) {
+                                    // 소속을 확인한 뒤 다른 팀원이 나가 내가 마지막이 됐으면 나가기가 "혼자 남았다"로 돌아온다 (11/24).
+                                    // 탈퇴를 멈추지 않고 소속을 다시 읽어 혼자 남은 프로젝트를 지우는 길로 잇는다. 같은 팀에서 두 번이면 멈춘다
+                                    if (error(e).messageRes == R.string.err_leave_last && !m.id.equals(lastMemberRetry)) {
+                                        lastMemberRetry = m.id;
+                                        deleteNextTeam(uid, cb);
+                                    } else next.onError(e);
+                                }
+                            });
                         }
                         @Override public void onError(Exception e) { cb.onError(e); }
                     });
@@ -597,6 +611,13 @@ final class AccountOps {
                 else cb.onError(e);
             }
         });
+    }
+
+    /** 나가기에서도 쓴다 — 마지막 한 명이 나가면 남을 사람이 없어 프로젝트를 지운다 (RealBackend.leaveTeam, 11/24) */
+    static void deleteSoloTeam(String teamId, boolean leader, String uid, RepoCallback<Void> cb) {
+        Membership membership = new Membership();
+        membership.id = teamId; membership.leader = leader; membership.solo = true;
+        deleteSoloTeam(membership, uid, cb);
     }
 
     private static void deleteSoloTeam(Membership membership, String uid, RepoCallback<Void> cb) {
@@ -622,11 +643,11 @@ final class AccountOps {
             repo().deleteTeam(membership.id, cb);
             return;
         }
-        DocumentReference team = db().collection("teams").document(membership.id);
+        DocumentReference team = db().collection("teams").document(RealBackend.docId(membership.id));
         // 참여도 같은 팀 문서의 인원을 쓰므로 엇갈리면 트랜잭션이 다시 읽어 1인 여부를 재검사한다.
         db().runTransaction(tx -> {
             DocumentSnapshot current = tx.get(team);
-            DocumentSnapshot self = tx.get(team.collection("members").document(uid));
+            DocumentSnapshot self = tx.get(team.collection("members").document(RealBackend.docId(uid)));
             Long count = current.getLong("memberCount");
             if (!current.exists() || !self.exists() || count == null || count != 1 || !uid.equals(current.getString("leaderUid")))
                 throw new FirebaseFirestoreException("account state changed", FirebaseFirestoreException.Code.ABORTED,
@@ -689,8 +710,8 @@ final class AccountOps {
             repo().photos.remove(uid); repo().passwords.remove(email); repo().users.remove(uid);
             repo().signOut(); ok(cb, null); return;
         }
-        DocumentReference profile = db().collection("users").document(uid);
-        DocumentReference photo = db().collection("profilePhotos").document(uid);
+        DocumentReference profile = db().collection("users").document(RealBackend.docId(uid));
+        DocumentReference photo = db().collection("profilePhotos").document(RealBackend.docId(uid));
         DocumentReference marker = deletionRef(uid);
         db().runTransaction(tx -> {
             if (!uid.equals(repo().currentUid())) throw stateError(R.string.err_need_login);

@@ -256,11 +256,16 @@ public class FirestoreRepo {
     }
 
     /** users.teamIds와 members를 함께 고친다. 내 업무는 주인 없음으로 돌린다 (마스터 v1.3 설정 S-17) */
-    public void leaveTeam(String teamId, RepoCallback<Void> cb) {
+    public void leaveTeam(String teamId, RepoCallback<Void> cb) { leave(teamId, false, cb); }
+
+    /** 나간다. 내가 마지막 한 명이면 프로젝트를 통째로 지운다 — 화면이 "지워진다"를 알린 뒤에만 부른다 (11/24) */
+    public void leaveOrDeleteLast(String teamId, RepoCallback<Void> cb) { leave(teamId, true, cb); }
+
+    private void leave(String teamId, boolean deleteIfLast, RepoCallback<Void> cb) {
         if (real != null) {
             TeamBox box = teams.get(teamId);
             boolean wasLeader = box != null && currentUid().equals(box.team.leaderUid);
-            real.leaveTeam(teamId, wasLeader, new RepoCallback<Void>() {
+            real.leaveTeam(teamId, wasLeader, deleteIfLast, new RepoCallback<Void>() {
                 @Override public void onResult(Void v) { leaveLocally(teamId); cb.onResult(null); }
                 @Override public void onError(Exception e) { cb.onError(e); }
             });
@@ -269,6 +274,13 @@ public class FirestoreRepo {
         TeamBox current = teams.get(teamId);
         if (AccountOps.deletingAccount() && current != null && currentUid.equals(current.team.leaderUid)
                 && current.members.size() > 1) { fail(cb, R.string.account_delete_check_changed); return; }
+        // 실제 저장소와 같은 약속: 마지막 한 명은 그냥 나가지 못하고, 알린 뒤에는 프로젝트를 지운다
+        if (current != null && current.members.size() == 1 && current.members.containsKey(currentUid)) {
+            if (!deleteIfLast) { fail(cb, R.string.err_leave_last); return; }
+            deleteLocally(teamId);
+            ok(cb, null);
+            return;
+        }
         if (!leaveLocally(teamId)) { fail(cb, R.string.err_project_missing); return; }
         ok(cb, null);
     }
@@ -1167,6 +1179,9 @@ public class FirestoreRepo {
         req.createdAt = Timestamp.now();
         box.delays.put(req.reqId, req);
         t.dueDate = req.newDue;
+        // 기다리는 내 수정 요청이 옛 기한을 들고 있으면 승인 때 되돌아간다. 실제 저장소와 같이 함께 맞춘다 (11/24)
+        TaskEdit pending = box.taskEdits.get(req.taskId);
+        if (pending != null && currentUid.equals(pending.requesterUid) && !pending.isRelease()) pending.dueDate = req.newDue;
         String target = "팀장에게만".equals(req.scope) ? box.team.leaderUid : "";
         Notice sent = notice(box, "지연요청", target, nameOf(box, currentUid) + "님이 " + t.title + " 기한 조정을 요청했어요");
         sent.refId = req.reqId;

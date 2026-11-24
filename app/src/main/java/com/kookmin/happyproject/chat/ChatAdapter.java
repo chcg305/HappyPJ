@@ -140,6 +140,9 @@ class ChatAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
         String dates = c.getString(R.string.chat_delay_dates_format, day(c, d.oldDue, null), day(c, d.newDue, d.oldDue));
         // 업무가 지워졌으면 이름 없이 날짜만 (대화 스펙 E-3)
         h.delayTitle.setText(t == null ? dates : c.getString(R.string.chat_delay_title_format, t.title, dates));
+        // 팀장에게만 보낸 요청은 보낸 사람과 팀장만 본다. 카드에 표시가 없으면 보낸 사람은 팀 전체에 간 줄 안다 (11/24 화면 확인)
+        ((TextView) h.itemView.findViewById(R.id.tvLabel)).setText("팀장에게만".equals(d.scope)
+                ? R.string.chat_delay_label_private : R.string.chat_delay_label);
         h.reason.setText(d.reason == null || d.reason.isEmpty()
                 ? c.getString(R.string.chat_delay_no_reason)
                 : c.getString(R.string.chat_delay_reason_format, DisplayText.reason(c, d.reason)));

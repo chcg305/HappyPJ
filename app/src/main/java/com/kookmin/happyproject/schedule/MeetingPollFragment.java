@@ -395,8 +395,12 @@ public class MeetingPollFragment extends Fragment {
             public void onResult(Void v) {
                 if (!alive(gen)) return;
                 confirming = false;
-                // 소식은 저장소가 남기므로 이 화면은 확정된 값만 다시 읽는다 (F-32).
-                reloadPoll(gen);
+                // 확정 표시 카드는 격자 아래에 있어 바로 보이지 않는다. 눌러도 달라진 것이 없어 보여 다시 누르게 되고,
+                // 누를 때마다 대화에 소식이 또 올라갔다 (11/24 화면 확인). 무엇으로 정해졌는지 알리고 일정 화면으로 돌아간다 —
+                // 그 화면의 "다음 회의"가 확정된 시간을 보여 준다. 소식은 저장소가 남긴다 (F-32)
+                Toast.makeText(getContext(), getString(R.string.schedule_confirmed_title,
+                        slotLabel(requireContext(), best)), Toast.LENGTH_SHORT).show();
+                close();
             }
 
             @Override
@@ -531,7 +535,9 @@ public class MeetingPollFragment extends Fragment {
 
         // F-21 안내 줄
         // 확정 화면에서는 칸이 눌리지 않으므로 칠하라는 말을 하지 않는다
+        // 확정된 뒤 팀원은 칸을 읽기만 한다. 눌러도 칠해지지 않는데 칠하라고 하면 고장으로 보인다 (11/24 화면 확인)
         String hint = deciding ? getString(R.string.schedule_hint_decide, painted)
+                : confirmed && !leader ? getString(R.string.schedule_hint_closed, painted)
                 : painted >= memberCount && memberCount > 0
                 ? getString(R.string.schedule_hint_all, painted)
                 : getString(R.string.schedule_hint_some, painted);

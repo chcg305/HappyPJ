@@ -73,6 +73,9 @@ public class ShareReceiveActivity extends AppCompatActivity {
         }
 
         setContentView(R.layout.activity_share_receive);
+        // 계정 확인이 끝난 뒤에야 화면을 붙이므로, 창이 처음 그려질 때 나눠 준 시스템 바 여백을 이 화면은 받지 못한다.
+        // 다시 요청하지 않으면 제목과 [닫기]가 상태 표시줄 밑에, [여기에 넣기]가 아래 막대 밑에 겹친다 (11/24 화면 확인)
+        getWindow().getDecorView().requestApplyInsets();
         progress = findViewById(R.id.progressShare);
         error = findViewById(R.id.llShareError);
         content = findViewById(R.id.llShareContent);

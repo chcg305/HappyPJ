@@ -415,6 +415,7 @@ async function makeRoom(uid,id) {
   await t('본인 업무 상태 변경 허용, 남의 상태 변경 거부',async()=>{await assertSucceeds(db('bob').doc('teams/a1/tasks/owned').update({status:'완료'}));await assertFails(db('carol').doc('teams/a1/tasks/owned').update({status:'진행'}));});
   await t('업무 수정 요청 + 팀장 소식 묶음',async()=>{const d=db('bob'),b=d.batch();b.set(d.doc('teams/a1/taskEdits/owned'),editData('bob'));b.set(d.doc('teams/a1/notices/edit'),noticeData('edit','bob','수정요청',{refId:'owned',targetUid:'alice'}));await assertSucceeds(b.commit());});
   await t('★ 요청자 위조 · 남의 회수 · 팀원 처리 기록 거부',async()=>{await assertFails(db('carol').doc('teams/a1/taskEdits/owned').set(editData('bob')));await assertFails(db('carol').doc('teams/a1/taskEdits/owned').delete());await assertFails(db('bob').doc('teams/a1/taskEditLogs/fake').set(logData('bob')));});
+  await t('기한 조정 묶음이 기다리는 내 수정 요청의 기한도 함께 맞춘다 (승인 때 옛 기한으로 되돌아가지 않게)',async()=>{const d=db('bob'),old=await d.doc('teams/a1/tasks/owned').get(),due=new Date((old.data().dueDate?old.data().dueDate.toMillis():Date.now())+2*86400000),b=d.batch();b.set(d.doc('teams/a1/delays/withEdit'),{reqId:'withEdit',noticeId:'withEdit',taskId:'owned',requesterUid:'bob',oldDue:old.data().dueDate||null,newDue:due,reason:'',acks:[],scope:'팀 전체',createdAt:new Date(),audience:'team'});b.update(d.doc('teams/a1/tasks/owned'),{dueDate:due});b.update(d.doc('teams/a1/taskEdits/owned'),{dueDate:due});b.set(d.doc('teams/a1/notices/withEdit'),{...noticeData('withEdit','bob','지연요청',{refId:'withEdit',targetUid:'',audience:'team'}),teamId:'a1'});await assertSucceeds(b.commit());await assertFails(db('carol').doc('teams/a1/taskEdits/owned').update({dueDate:new Date()}));});
   await t('업무 승인 · 칸 이름 · 요청 삭제 · 처리 기록 · 소식 묶음',async()=>{const d=db('alice'),b=d.batch();b.update(d.doc('teams/a1/tasks/owned'),{title:'승인 제목',estHours:4,detail:'승인',difficulty:3,difficultyApproved:true,difficultyByUid:'bob'});b.update(d.doc('teams/a1/slots/linked'),{title:'승인 제목'});b.delete(d.doc('teams/a1/taskEdits/owned'));b.set(d.doc('teams/a1/taskEditLogs/edit'),logData('alice'));b.set(d.doc('teams/a1/notices/approved'),noticeData('approved','alice','수정승인',{targetUid:'bob'}));await assertSucceeds(b.commit());});
   await t('팀장 요청 거절 묶음과 본인 요청 회수',async()=>{await db('bob').doc('teams/a1/taskEdits/owned').set(editData('bob'));const d=db('alice'),b=d.batch();b.delete(d.doc('teams/a1/taskEdits/owned'));b.set(d.doc('teams/a1/taskEditLogs/reject'),logData('alice',{result:'거절'}));b.set(d.doc('teams/a1/notices/rejected'),noticeData('rejected','alice','수정거절',{targetUid:'bob'}));await assertSucceeds(b.commit());await db('bob').doc('teams/a1/taskEdits/owned').set(editData('bob'));await assertSucceeds(db('bob').doc('teams/a1/taskEdits/owned').delete());});
   await t('★ 처리 기록 수정 · 결정자 위조 거부',async()=>{await assertFails(db('alice').doc('teams/a1/taskEditLogs/edit').update({result:'거절'}));await assertFails(db('alice').doc('teams/a1/taskEditLogs/forged').set(logData('bob')));});
@@ -766,6 +767,13 @@ async function makeRoom(uid,id) {
     await assertSucceeds(lockSolo('alice','solo')); await assertSucceeds(finishSolo('alice','solo'));
     assert(!(await db('alice').doc('teams/solo').get()).exists);assert.deepStrictEqual((await db('alice').doc('users/alice').get()).data().teamIds,[]);
     await seed(async d=>{for(const p of ['notes/alice','noteOwners/alice','rooms/one/messages/msg','polls/main/votes/alice','members/alice'])assert(!(await d.doc(`teams/solo/${p}`).get()).exists);});
+  });
+  await t('★ 마지막 한 명은 나가기로 인원을 0 으로 만들지 못한다 (팀장이든 공석이든)',async()=>{
+    await reset();await createTeam('alice','solo');
+    await assertFails(leave('alice','solo',true));
+    await seed(async d=>{await d.doc('teams/solo').update({leaderUid:''});await d.doc('teams/solo/members/alice').update({role:'팀원'});});
+    await assertFails(leave('alice','solo'));
+    assert((await db('alice').doc('teams/solo/members/alice').get()).exists);
   });
   await t('★ 공석 1인 팀의 팀장 role 없이 leaderUid만 쓰기 거절',async()=>{
     await reset();await createTeam('alice','solo');await seed(async d=>{await d.doc('teams/solo').update({leaderUid:''});await d.doc('teams/solo/members/alice').update({role:'팀원'});});

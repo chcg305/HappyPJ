@@ -17,7 +17,6 @@ import androidx.appcompat.widget.SwitchCompat;
 
 import com.kookmin.happyproject.R;
 import com.kookmin.happyproject.ui.DisplayText;
-import com.kookmin.happyproject.data.CurrentProject;
 import com.kookmin.happyproject.data.FirestoreRepo;
 import com.kookmin.happyproject.data.RepoCallback;
 import com.kookmin.happyproject.model.Member;
@@ -44,6 +43,11 @@ public class ProjectSettingsActivity extends AppCompatActivity {
     private Team team;
     private List<Member> members = new ArrayList<>();
     private int slotCount;
+    // 나가기(혼자면 프로젝트 삭제)가 도는 동안 다시 누르지 못하게 한다
+    private boolean leaving;
+    // 화면이 보이는 동안에만 확인 창 · 안내를 띄운다. 멈춘 뒤 늦게 온 응답이 창을 띄우면 돌아왔을 때 뜬금없는 창이 남는다
+    private boolean visible;
+    private AlertDialog leaveDialog;
     private View progress, error, content;
     private TextView errorText;
 
@@ -62,10 +66,14 @@ public class ProjectSettingsActivity extends AppCompatActivity {
 
     @Override protected void onResume() {
         super.onResume();
+        visible = true;
         load();
     }
 
     @Override protected void onStop() {
+        visible = false;
+        if (leaveDialog != null && leaveDialog.isShowing()) leaveDialog.dismiss();
+        leaveDialog = null;
         generation++;
         super.onStop();
     }
@@ -182,28 +190,46 @@ public class ProjectSettingsActivity extends AppCompatActivity {
 
     /** F-56: 확인 뒤 leaveTeam. 성공하면 이 팀의 홈 설정을 지우고, 보던 프로젝트였으면 비운 뒤 홈으로 돌아간다 */
     private void confirmLeave() {
-        new AlertDialog.Builder(this)
+        if (leaving) return;
+        // 혼자 남은 프로젝트면 나가는 순간 프로젝트가 지워지므로 그 사실을 먼저 알린다 (11/24). 목록이 낡았으면 저장소가 다시 가려 준다
+        if (members != null && members.size() == 1) { confirmLeaveLast(); return; }
+        leaveDialog = new AlertDialog.Builder(this)
                 .setMessage(R.string.settings_leave_dialog)
-                .setPositiveButton(R.string.settings_leave_confirm, (d, w) -> leave())
+                .setPositiveButton(R.string.settings_leave_confirm, (d, w) -> leave(false))
                 .setNegativeButton(R.string.settings_leave_cancel, null)
                 .show();
     }
 
-    private void leave() {
-        FirestoreRepo.get().leaveTeam(teamId, new RepoCallback<Void>() {
+    private void confirmLeaveLast() {
+        if (leaveDialog != null && leaveDialog.isShowing()) leaveDialog.dismiss();
+        leaveDialog = new AlertDialog.Builder(this)
+                .setMessage(ProjectDelete.leaveLastMessage(this, team.name))
+                .setPositiveButton(R.string.settings_leave_last_confirm, (d, w) -> leave(true))
+                .setNegativeButton(R.string.settings_leave_cancel, null)
+                .show();
+    }
+
+    private void leave(boolean deleteIfLast) {
+        if (leaving) return;
+        leaving = true;
+        RepoCallback<Void> cb = new RepoCallback<Void>() {
             @Override public void onResult(Void v) {
+                leaving = false;
+                // 화면이 이미 닫혔어도 이 기기에 남은 값(홈 설정 · 대화 방 기억 · 보는 중)은 치운다
+                ProjectDelete.forget(getApplicationContext(), teamId, "");
                 if (isFinishing() || isDestroyed()) return;
-                HomePrefs.clear(ProjectSettingsActivity.this, teamId);
-                if (teamId.equals(CurrentProject.get(ProjectSettingsActivity.this))) {
-                    CurrentProject.set(ProjectSettingsActivity.this, "");
-                }
                 finish();
             }
             @Override public void onError(Exception e) {
-                if (isFinishing() || isDestroyed()) return;
+                leaving = false;
+                if (isFinishing() || isDestroyed() || !visible) return;
+                // 그사이 혼자 남았으면 지워진다는 것을 알리는 창으로 다시 묻는다
+                if (!deleteIfLast && ProjectDelete.isLastMember(e)) { confirmLeaveLast(); return; }
                 Toast.makeText(ProjectSettingsActivity.this, Ui.errorText(ProjectSettingsActivity.this, e),
                         Toast.LENGTH_SHORT).show();
             }
-        });
+        };
+        if (deleteIfLast) FirestoreRepo.get().leaveOrDeleteLast(teamId, cb);
+        else FirestoreRepo.get().leaveTeam(teamId, cb);
     }
 }

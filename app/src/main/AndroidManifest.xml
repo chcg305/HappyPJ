@@ -1,11 +1,18 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
 
     <!-- HappyApplication — 첫 화면보다 먼저 화면 모드(밝게 · 어둡게 · 시스템 따름)를 건다 (11/16)
-         allowBackup=false — 로그인 정보 · 프로필 사진 · 대화 초안이 구글 계정 백업이나 기기 옮기기로 빠져나가지 않게 한다 (11/23) -->
+         allowBackup=false — 로그인 정보 · 프로필 사진 · 대화 초안이 구글 계정 백업이나 기기 옮기기로 빠져나가지 않게 한다 (11/23)
+         dataExtractionRules — 안드로이드 12 이상의 기기 간 옮기기까지 막는다. 이 속성은 12 이상에서만 읽힌다 (11/24)
+         화면은 전부 세로로 고정한다 — 가로에서는 아래 탭이 화면의 3분의 1을 차지해 내용이 거의 안 보이고,
+         회전으로 화면이 다시 만들어지면 열어 둔 입력 창이 닫힌다 (11/24 화면 확인). 태블릿 · 접는 기기에서는 시스템이 이 고정을 무시할 수 있다 -->
     <application
         android:name=".HappyApplication"
         android:allowBackup="false"
+        android:dataExtractionRules="@xml/data_extraction_rules"
+        tools:targetApi="s"
+        tools:ignore="DiscouragedApi,LockedOrientationActivity"
         android:icon="@mipmap/ic_launcher"
         android:roundIcon="@mipmap/ic_launcher_round"
         android:label="@string/app_name"
@@ -14,6 +21,7 @@
 
         <activity
             android:name=".MainActivity"
+            android:screenOrientation="portrait"
             android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
@@ -22,20 +30,21 @@
         </activity>
 
         <!-- 몸통 (박재현) — 로그인 · 팀 만들기 · 참여 · 초대 -->
-        <activity android:name=".auth.LoginActivity" android:windowSoftInputMode="adjustResize" />
-        <activity android:name=".auth.TeamCreateActivity" android:windowSoftInputMode="adjustResize" />
-        <activity android:name=".auth.TeamJoinActivity" android:windowSoftInputMode="adjustResize" />
-        <activity android:name=".auth.TeamInviteActivity" />
+        <activity android:name=".auth.LoginActivity" android:windowSoftInputMode="adjustResize" android:screenOrientation="portrait" />
+        <activity android:name=".auth.TeamCreateActivity" android:windowSoftInputMode="adjustResize" android:screenOrientation="portrait" />
+        <activity android:name=".auth.TeamJoinActivity" android:windowSoftInputMode="adjustResize" android:screenOrientation="portrait" />
+        <activity android:name=".auth.TeamInviteActivity" android:screenOrientation="portrait" />
 
         <!-- 기한 조정 요청 (망다흐바야르). 홈 "내 할 일"에서 연다 -->
-        <activity android:name=".delay.DelayRequestActivity" />
-        <activity android:name=".home.NoticeActivity" />
-        <activity android:name=".home.ProjectSettingsActivity" />
-        <activity android:name=".role.WorkNoteActivity" />
+        <activity android:name=".delay.DelayRequestActivity" android:screenOrientation="portrait" />
+        <activity android:name=".home.NoticeActivity" android:screenOrientation="portrait" />
+        <activity android:name=".home.ProjectSettingsActivity" android:screenOrientation="portrait" />
+        <activity android:name=".role.WorkNoteActivity" android:screenOrientation="portrait" />
 
         <!-- S-12 칸 추천 (이슬롬벡). 1차는 링크만 받으므로 text/plain 하나만 건다 — */* 를 넣지 않는다 (문서 스펙 7.4) -->
         <activity
             android:name=".doc.ShareReceiveActivity"
+            android:screenOrientation="portrait"
             android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.SEND" />

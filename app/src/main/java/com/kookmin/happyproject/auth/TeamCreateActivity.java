@@ -36,6 +36,7 @@ public class TeamCreateActivity extends AppCompatActivity {
 
     private View[] cards;
     private ImageView[] radios;
+    private TextView[] counts;
     private LinearLayout boxPhases;
     private TextView tvSlotInfo, tvDueLabel;
     private EditText etDue;
@@ -49,6 +50,7 @@ public class TeamCreateActivity extends AppCompatActivity {
 
         cards = new View[]{findViewById(R.id.cardMid), findViewById(R.id.cardFinal), findViewById(R.id.cardCustom)};
         radios = new ImageView[]{findViewById(R.id.radioMid), findViewById(R.id.radioFinal), findViewById(R.id.radioCustom)};
+        counts = new TextView[]{findViewById(R.id.tvMidCount), findViewById(R.id.tvFinalCount), findViewById(R.id.tvCustomCount)};
         boxPhases = findViewById(R.id.boxPhases);
         tvSlotInfo = findViewById(R.id.tvSlotInfo);
         tvDueLabel = findViewById(R.id.tvDueLabel);
@@ -98,6 +100,9 @@ public class TeamCreateActivity extends AppCompatActivity {
         for (int i = 0; i < cards.length; i++) {
             cards[i].setSelected(i == idx);
             radios[i].setImageResource(i == idx ? R.drawable.ic_radio_on : R.drawable.ic_radio_off);
+            // 단계 · 칸 수 줄의 강조도 고른 카드를 따라간다. 레이아웃에 색이 박혀 있어 첫 카드만 늘 파랬다 (11/24 화면 확인)
+            counts[i].setTextColor(ContextCompat.getColor(this, i == idx ? R.color.primary : R.color.muted));
+            counts[i].setTypeface(null, i == idx ? Typeface.BOLD : Typeface.NORMAL);
         }
         String template = TEMPLATES[idx];
         boxPhases.removeAllViews();

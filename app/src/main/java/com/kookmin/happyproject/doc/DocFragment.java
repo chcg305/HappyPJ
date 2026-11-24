@@ -61,9 +61,9 @@ public class DocFragment extends Fragment {
     private final Map<String, Member> members = new HashMap<>();
     private List<Slot> slots = new ArrayList<>();
 
-    private TextView tvProjectName, tvFill;
+    private TextView tvProjectName, tvFill, tvError;
     private ProgressBar pbFill, progress;
-    private View llError;
+    private View llError, btnRetry;
     private RecyclerView rvBoard;
     private SlotBoardAdapter adapter;
     private SlotDragHelper dragHelper;
@@ -103,6 +103,8 @@ public class DocFragment extends Fragment {
         pbFill = v.findViewById(R.id.pbFill);
         progress = v.findViewById(R.id.progressDoc);
         llError = v.findViewById(R.id.llErrorDoc);
+        tvError = v.findViewById(R.id.tvErrorDoc);
+        btnRetry = v.findViewById(R.id.btnRetryDoc);
         rvBoard = v.findViewById(R.id.rvBoard);
 
         adapter = new SlotBoardAdapter(new SlotBoardAdapter.Listener() {
@@ -122,7 +124,7 @@ public class DocFragment extends Fragment {
             @Override public void onDropToFolder(Slot s, String phase) { if (isAdded()) moveToPhase(s, phase); }
         });
 
-        v.findViewById(R.id.btnRetryDoc).setOnClickListener(x -> loadAll());
+        btnRetry.setOnClickListener(x -> loadAll());
     }
 
     @Override public void onStart() {
@@ -158,6 +160,9 @@ public class DocFragment extends Fragment {
     /** F-01: 팀 · 칸 · 업무 · 팀원을 다 읽은 뒤에 한 번 그린다 */
     private void loadAll() {
         final int gen = ++generation;
+        // 가입만 하고 아직 프로젝트가 없으면 팀 ID 가 비어 있다. 그대로 저장소를 부르면 실제 서버 연결에서는
+        // 경로를 만들다 예외가 나 앱이 꺼졌다(11/24 화면 확인). 다른 탭처럼 안내만 보여 준다
+        if (teamId == null || teamId.isEmpty()) { showNoProject(); return; }
         showLoading();
         FirestoreRepo repo = FirestoreRepo.get();
         repo.loadTeam(teamId, new RepoCallback<Team>() {
@@ -538,9 +543,25 @@ public class DocFragment extends Fragment {
     }
 
     private void showLoading() {
+        showFill(true);
         progress.setVisibility(View.VISIBLE);
         llError.setVisibility(View.GONE);
         rvBoard.setVisibility(View.GONE);
+    }
+
+    /** 고른 프로젝트가 없을 때. 다시 시도해도 달라질 것이 없으니 버튼은 숨기고, 채움 줄도 0칸으로 보이지 않게 뺀다 */
+    private void showNoProject() {
+        showFill(false);
+        progress.setVisibility(View.GONE);
+        rvBoard.setVisibility(View.GONE);
+        tvError.setText(R.string.doc_no_project);
+        btnRetry.setVisibility(View.GONE);
+        llError.setVisibility(View.VISIBLE);
+    }
+
+    private void showFill(boolean show) {
+        tvFill.setVisibility(show ? View.VISIBLE : View.GONE);
+        pbFill.setVisibility(show ? View.VISIBLE : View.GONE);
     }
 
     private void showContent() {
@@ -552,6 +573,8 @@ public class DocFragment extends Fragment {
     private void showError() {
         progress.setVisibility(View.GONE);
         rvBoard.setVisibility(View.GONE);
+        tvError.setText(R.string.doc_error);
+        btnRetry.setVisibility(View.VISIBLE);
         llError.setVisibility(View.VISIBLE);
     }
 }

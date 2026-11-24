@@ -10,6 +10,7 @@ import com.kookmin.happyproject.chat.ChatPrefs;
 import com.kookmin.happyproject.data.CurrentProject;
 import com.kookmin.happyproject.data.FirestoreRepo;
 import com.kookmin.happyproject.data.RepoCallback;
+import com.kookmin.happyproject.data.RepoException;
 import com.kookmin.happyproject.model.Team;
 import com.kookmin.happyproject.ui.Ui;
 
@@ -94,6 +95,17 @@ public final class ProjectDelete {
      * 팀별로 기기에 값을 두는 곳이 늘면(예: 대화의 마지막 채팅방) 여기에 한 줄을 더한다.
      */
     public static boolean isDeleting(String teamId) { return busy.contains(teamId); }
+
+    /** 혼자 남은 프로젝트에서 나가려 했는지. 저장소가 이 오류로 돌려보내면 화면은 지워진다는 것을 알린 뒤 leaveOrDeleteLast 를 부른다 (11/24) */
+    static boolean isLastMember(Exception e) {
+        return e instanceof RepoException && ((RepoException) e).messageRes == R.string.err_leave_last;
+    }
+
+    /** 혼자 남은 프로젝트에서 나갈 때의 확인 글. 프로젝트 삭제 창과 같은 안내를 덧붙인다 */
+    static String leaveLastMessage(Context context, String teamName) {
+        return context.getString(R.string.settings_leave_last_dialog, teamName)
+                + "\n\n" + context.getString(R.string.project_delete_files);
+    }
 
     public static void forget(Context app, String teamId, String nextTeamId) {
         HomePrefs.clear(app, teamId);

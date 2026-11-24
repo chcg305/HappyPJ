@@ -237,6 +237,9 @@ adb logcat -d | grep FATAL
 | `ScrollView` 안의 `RecyclerView` 가 첫 화면에 들어가는 줄 수만큼만 그려지고 더 내려가지 않는다 | 안드로이드 6.0 부터 기본 `ScrollView` 가 목록에 화면 높이를 알려 줘서 생긴다. 바깥을 `androidx.core.widget.NestedScrollView` 로 쓴다 (홈 · 일정 · 회의 투표 · 역할이 이렇게 돼 있다) |
 | 탭 맨 위 이름 줄에 ▾ 가 두 개 생기거나, 직접 붙인 눌림이 안 먹는다 | 몸통(`MainActivity`)이 `tvProjectName` 이 있는 화면마다 ▾ 와 프로젝트 바꾸기 메뉴를 붙인다. 이름 줄(점 + `tvProjectName`)은 그대로 두고 ▾ 나 눌림을 직접 더하지 않는다 (계약 5절) |
 | 에뮬레이터가 "not enough disk space"로 안 켜진다 | 맥 디스크 여유가 수 GB 필요하다. 공간을 비우고 다시 켠다 |
+| 프로젝트가 없는 사람이 탭을 누르거나 로그아웃 직후에 앱이 꺼진다 | 그때는 팀 ID · 내 ID 가 빈 글자다. 빈 글자로 Firestore 문서 경로를 만들면 그 자리에서 예외가 난다. 화면은 팀 ID 가 비면 저장소를 부르지 말고 안내만 보인다(다른 탭과 같이). 저장소(`RealBackend`)에서 문서 경로를 만들 때는 `docId(...)` 로 감싼다 (11/24) |
+| 화면 제목이 상태 표시줄(시계) 밑에 겹친다 | 루트에 `fitsSystemWindows` 가 있어도 `setContentView` 를 `onCreate` 뒤에 늦게 부르면 여백이 전달되지 않는다. 바로 뒤에 `getWindow().getDecorView().requestApplyInsets()` 를 부른다 (`ShareReceiveActivity`, 11/24) |
+| 가로로 돌렸을 때 화면이 이상하다 | 화면은 전부 세로 고정이다(`AndroidManifest.xml`). 새 액티비티를 더하면 `android:screenOrientation="portrait"` 를 같이 넣는다 |
 
 ---
 

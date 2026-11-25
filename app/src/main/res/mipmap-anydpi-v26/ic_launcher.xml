@@ -1,5 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- 11/26 앱 아이콘(업무 카드 + 체크, Codex 그림). 그림 전체를 배경 층 하나에 넣었다(mipmap-*/ic_launcher_art.png).
+     층 108dp 중 보이는 가운데 72dp 에 그림이 꼭 맞게 들어가 있어 원형 · 둥근 사각형 어느 모양으로 잘려도 비율이 같다.
+     색이 그림에 박혀 있어 어두운 화면에서도 뒤집히지 않는다. 앞 층은 비워 둔다. -->
 <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
-    <background android:drawable="@drawable/ic_launcher_background" />
+    <background android:drawable="@mipmap/ic_launcher_art" />
     <foreground android:drawable="@drawable/ic_launcher_foreground" />
 </adaptive-icon>

@@ -243,7 +243,7 @@
     <string name="create_text">팀 만들기</string>
     <string name="create_text2">1 / 2</string>
     <string name="create_text3">팀 이름</string>
-    <string name="create_et_team_name_hint">모바일프로그래밍 팀플</string>
+    <string name="create_et_team_name_hint">기말 팀 프로젝트</string>
     <string name="create_text4">어떤 프로젝트인가요?</string>
     <string name="create_text5">중간발표 프로젝트</string>
     <string name="create_text6">기획 · 조사 · 설계 · 발표</string>

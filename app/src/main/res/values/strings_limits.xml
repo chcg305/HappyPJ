@@ -8,4 +8,17 @@
     <string name="err_join_denied">참여할 수 없어요. 인원이 가득 찼는지 팀장에게 확인해 주세요</string>
     <string name="err_limit_text">글이 너무 길어요. 줄여서 다시 해 주세요</string>
     <string name="err_invalid_value">입력 내용을 다시 확인해 주세요</string>
+
+    <!-- 무료 요금제 하루 사용량이 다 찼을 때 (data/QuotaReset). err_quota_exceeded 는 시각을 계산하지 못하는 곳에서 쓰는 고정 문구 -->
+    <string name="err_quota_exceeded">오늘 서버 사용량이 다 찼어요. 한국 시간 오후 4~5시에 다시 쓸 수 있어요</string>
+    <string name="err_quota_format">오늘 서버 사용량이 다 찼어요. %1$s 뒤(%2$s)에 다시 쓸 수 있어요</string>
+    <string name="quota_at_tomorrow">내일 %1$s</string>
+    <string name="quota_left_minutes">약 %1$d분</string>
+    <string name="quota_left_hours">약 %1$d시간</string>
+    <string name="quota_left_hours_minutes">약 %1$d시간 %2$d분</string>
+
+    <!-- 홈 카드의 오늘 서버 사용량(추정) — data/Usage -->
+    <string name="home_usage_format">오늘 서버 사용 %1$d%% · 추정 · %2$s 초기화</string>
+    <string name="home_usage_desc">이 프로젝트의 오늘 서버 사용량 추정치 %1$d%%, %2$s에 초기화돼요</string>
+    <string name="tab_usage_format">오늘 %1$d%%</string>
 </resources>

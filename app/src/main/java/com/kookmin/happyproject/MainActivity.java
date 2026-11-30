@@ -150,6 +150,9 @@ public class MainActivity extends AppCompatActivity {
                     @Override public void onFragmentViewCreated(@NonNull FragmentManager fm,
                             @NonNull Fragment fragment, @NonNull View view, @Nullable Bundle state) {
                         bindProjectMenu(view);
+                        // 대화 · 할당 · 문서 맨 위 이름 줄에도 오늘 서버 사용량(추정)을 작게 보인다 (data/Usage)
+                        if (fragment instanceof ChatFragment || fragment instanceof RoleFragment || fragment instanceof DocFragment)
+                            bindUsageBadge(view);
                         topActions.bind(view);
                     }
                     @Override public void onFragmentViewDestroyed(@NonNull FragmentManager fm, @NonNull Fragment fragment) {
@@ -235,6 +238,48 @@ public class MainActivity extends AppCompatActivity {
             if (fm.isStateSaved() || fm.findFragmentByTag(ProjectMenuDialog.TAG) != null) return;
             // 빠르게 두 번 눌러도 메뉴가 겹치지 않도록 즉시 등록한다.
             new ProjectMenuDialog().showNow(fm, ProjectMenuDialog.TAG);
+        });
+    }
+
+    /**
+     * 이름 줄(점 + 프로젝트 이름 ▾) 끝에 작은 원형 배터리와 퍼센트를 붙인다. 홈 카드와 같은 값이다 (home/UsageRingView).
+     * 값은 data/Usage 가 몇 분씩 모아 두므로 탭을 바꿀 때마다 서버를 읽지 않는다.
+     */
+    private void bindUsageBadge(View view) {
+        TextView name = view.findViewById(R.id.tvProjectName);
+        if (name == null || !(name.getParent() instanceof android.widget.LinearLayout)) return;
+        android.widget.LinearLayout row = (android.widget.LinearLayout) name.getParent();
+        String teamId = CurrentProject.get(this);
+        if (teamId.isEmpty() || row.findViewWithTag("usageRing") != null) return;
+        int gap = getResources().getDimensionPixelSize(R.dimen.card_gap);
+        com.kookmin.happyproject.home.UsageRingView ring = new com.kookmin.happyproject.home.UsageRingView(this);
+        ring.setTag("usageRing");
+        ring.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        int size = com.kookmin.happyproject.ui.Ui.dp(this, 16);
+        android.widget.LinearLayout.LayoutParams lp = new android.widget.LinearLayout.LayoutParams(size, size);
+        lp.setMarginStart(gap * 2);
+        TextView pct = new TextView(this);
+        pct.setTextAppearance(R.style.Text_Caption);
+        pct.setTextColor(androidx.core.content.ContextCompat.getColor(this, R.color.sub));
+        android.widget.LinearLayout.LayoutParams tp = new android.widget.LinearLayout.LayoutParams(
+                android.widget.LinearLayout.LayoutParams.WRAP_CONTENT, android.widget.LinearLayout.LayoutParams.WRAP_CONTENT);
+        tp.setMarginStart(gap / 2);
+        ring.setVisibility(View.GONE);
+        pct.setVisibility(View.GONE);
+        row.addView(ring, lp);
+        row.addView(pct, tp);
+        FirestoreRepo.get().loadTeamUsage(teamId, new RepoCallback<Integer>() {
+            @Override public void onResult(Integer ops) {
+                if (isFinishing() || isDestroyed()) return;
+                int percent = (int) Math.round(100.0 * (ops == null ? 0 : ops) / com.kookmin.happyproject.data.Limits.of(null).teamDailyOps);
+                ring.setPercent(percent);
+                pct.setText(getString(R.string.tab_usage_format, percent));
+                row.setContentDescription(getString(R.string.home_switch_project) + ", "
+                        + getString(R.string.home_usage_desc, percent, com.kookmin.happyproject.data.QuotaReset.resetAtText(MainActivity.this)));
+                ring.setVisibility(View.VISIBLE);
+                pct.setVisibility(View.VISIBLE);
+            }
+            @Override public void onError(Exception e) { }
         });
     }
 

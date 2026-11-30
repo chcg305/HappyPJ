@@ -1040,6 +1040,21 @@ async function makeRoom(uid,id) {
     await assertSucceeds(finalBatch.commit());
   });
 
+  // ── 사용량 추정치 (앱 data/Usage) ──
+  await reset(); await createTeam('alice', 'a1'); await join('bob', 'a1', 'CODEA1');
+  const FVm = firebase.firestore.FieldValue;
+  await t('사용량: 팀원은 오늘 문서를 만든다(increment)', () => assertSucceeds(db('bob').doc('teams/a1/usage/20261130').set({ ops: FVm.increment(40) }, { merge: true })));
+  await t('사용량: 팀원은 값을 더한다', () => assertSucceeds(db('alice').doc('teams/a1/usage/20261130').set({ ops: FVm.increment(60) }, { merge: true })));
+  await t('사용량: 팀원은 읽는다', () => assertSucceeds(db('bob').doc('teams/a1/usage/20261130').get()));
+  await t('★ 사용량: 줄이지 못한다', () => assertFails(db('bob').doc('teams/a1/usage/20261130').set({ ops: FVm.increment(-10) }, { merge: true })));
+  await t('★ 사용량: 한 번에 1,000 넘게 부풀리지 못한다', () => assertFails(db('bob').doc('teams/a1/usage/20261130').set({ ops: FVm.increment(1001) }, { merge: true })));
+  await t('★ 사용량: 다른 칸을 넣지 못한다', () => assertFails(db('bob').doc('teams/a1/usage/20261130').set({ ops: FVm.increment(1), x: 1 }, { merge: true })));
+  await t('★ 사용량: 날짜가 아닌 문서 ID 는 막힌다', () => assertFails(db('bob').doc('teams/a1/usage/today').set({ ops: 5 })));
+  await t('★ 사용량: 비팀원은 읽지 못한다', () => assertFails(db('carol').doc('teams/a1/usage/20261130').get()));
+  await t('★ 사용량: 비팀원은 쓰지 못한다', () => assertFails(db('carol').doc('teams/a1/usage/20261130').set({ ops: FVm.increment(1) }, { merge: true })));
+  await t('★ 사용량: 팀원은 지우지 못한다', () => assertFails(db('bob').doc('teams/a1/usage/20261130').delete()));
+  await t('사용량: 팀장은 프로젝트를 지울 때 지운다', () => assertSucceeds(db('alice').doc('teams/a1/usage/20261130').delete()));
+
   const failed = results.filter((r) => !r[0]).length;
   console.log(`\n합계 ${results.length}개 중 통과 ${results.length - failed} · 실패 ${failed}`);
   await env.cleanup();

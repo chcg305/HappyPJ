@@ -70,6 +70,8 @@ final class AccountOps {
             FirebaseFirestoreException.Code code = ((FirebaseFirestoreException) e).getCode();
             if (code == FirebaseFirestoreException.Code.UNAVAILABLE || code == FirebaseFirestoreException.Code.DEADLINE_EXCEEDED)
                 res = R.string.account_network_error;
+            else if (code == FirebaseFirestoreException.Code.RESOURCE_EXHAUSTED)
+                res = R.string.err_quota_exceeded;
         }
         return new RepoException(res);
     }

@@ -12,6 +12,10 @@ import androidx.core.content.ContextCompat;
 import androidx.recyclerview.widget.RecyclerView;
 
 import com.kookmin.happyproject.R;
+import com.kookmin.happyproject.data.FirestoreRepo;
+import com.kookmin.happyproject.data.Limits;
+import com.kookmin.happyproject.data.QuotaReset;
+import com.kookmin.happyproject.data.RepoCallback;
 import com.kookmin.happyproject.ui.DisplayText;
 import com.kookmin.happyproject.model.Member;
 import com.kookmin.happyproject.model.Slot;
@@ -119,9 +123,29 @@ final class ProjectCardAdapter extends RecyclerView.Adapter<ProjectCardAdapter.H
             h.nick.setText(context.getString(R.string.home_nickname, card.me.name == null ? "" : card.me.name));
             h.nick.setOnClickListener(v -> actions.nickname(card));
         }
+        bindUsage(h, card.team.teamId);
         h.more.setContentDescription(context.getString(R.string.home_card_more_desc, card.team.name));
         h.more.setOnClickListener(v -> actions.more(card, v));
         h.itemView.setOnClickListener(v -> actions.select(card));
+    }
+
+    /** 오늘 서버 사용량 추정치. 값은 data/Usage 가 몇 분씩 모아 두므로 다시 그릴 때마다 서버를 읽지 않는다 */
+    private static void bindUsage(Holder h, String teamId) {
+        h.usageRow.setTag(teamId);
+        FirestoreRepo.get().loadTeamUsage(teamId, new RepoCallback<Integer>() {
+            @Override public void onResult(Integer ops) {
+                if (!teamId.equals(h.usageRow.getTag())) return;   // 그사이 다른 카드로 재활용됐다
+                Context c = h.itemView.getContext();
+                int budget = Limits.of(null).teamDailyOps;
+                int percent = (int) Math.round(100.0 * (ops == null ? 0 : ops) / budget);
+                String at = QuotaReset.resetAtText(c);
+                h.usageRing.setPercent(percent);
+                h.usageText.setText(c.getString(R.string.home_usage_format, percent, at));
+                h.usageRow.setContentDescription(c.getString(R.string.home_usage_desc, percent, at));
+                h.usageRow.setVisibility(View.VISIBLE);
+            }
+            @Override public void onError(Exception e) { h.usageRow.setVisibility(View.GONE); }
+        });
     }
 
     private static void weight(View view, int count) {
@@ -134,7 +158,9 @@ final class ProjectCardAdapter extends RecyclerView.Adapter<ProjectCardAdapter.H
     @Override public int getItemCount() { return cards.size(); }
 
     static final class Holder extends RecyclerView.ViewHolder {
-        final TextView name, current, dday, meta, members, summary, myTasks, invite, nick;
+        final TextView name, current, dday, meta, members, summary, myTasks, invite, nick, usageText;
+        final View usageRow;
+        final UsageRingView usageRing;
         final View more;
         final TextView[] avatars;
         final View done, doing, remaining;
@@ -151,6 +177,9 @@ final class ProjectCardAdapter extends RecyclerView.Adapter<ProjectCardAdapter.H
             invite = view.findViewById(R.id.tvProjectInvite);
             nick = view.findViewById(R.id.tvProjectNick);
             more = view.findViewById(R.id.tvProjectMore);
+            usageRow = view.findViewById(R.id.llProjectUsage);
+            usageRing = view.findViewById(R.id.vProjectUsageRing);
+            usageText = view.findViewById(R.id.tvProjectUsage);
             avatars = new TextView[]{view.findViewById(R.id.tvProjectAvatar1),
                     view.findViewById(R.id.tvProjectAvatar2), view.findViewById(R.id.tvProjectAvatar3)};
             done = view.findViewById(R.id.viewProjectDone);

@@ -71,6 +71,16 @@
             android:layout_marginStart="@dimen/card_gap" android:textColor="@color/muted"
             android:background="?attr/selectableItemBackground" android:clickable="true" android:focusable="true" />
     </LinearLayout>
+    <!-- 오늘 서버 사용량 추정치를 원형 배터리로 (data/Usage · home/UsageRingView). 정확한 값이 아니라 "추정"이라고 함께 쓴다 -->
+    <LinearLayout android:id="@+id/llProjectUsage" android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:layout_marginTop="@dimen/card_gap" android:gravity="center_vertical" android:orientation="horizontal"
+        android:visibility="gone">
+        <com.kookmin.happyproject.home.UsageRingView android:id="@+id/vProjectUsageRing"
+            android:layout_width="28dp" android:layout_height="28dp" android:importantForAccessibility="no" />
+        <TextView android:id="@+id/tvProjectUsage" style="@style/Text.Caption"
+            android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
+            android:layout_marginStart="@dimen/card_gap" android:textColor="@color/sub" />
+    </LinearLayout>
     <!-- 초대 코드는 홈에서도 바로 복사 · 공유한다. 카드 눌림(프로젝트 고르기)과 따로 동작한다.
          오른쪽 아래는 이 프로젝트에서 쓸 내 닉네임 — 누르면 고친다 -->
     <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"

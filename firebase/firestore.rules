@@ -554,6 +554,20 @@ service cloud.firestore {
           && validRoomChange(resource == null ? [] : resource.data.get('activeRoomIds', []), request.resource.data.activeRoomIds);
         allow delete: if leader(t);
       }
+      // 오늘 사용량 추정치 (앱 data/Usage). 팀원이 모아 둔 횟수를 늘리기만 한다. 한 번에 크게 부풀리지 못하게 막는다.
+      // 날짜 문서 ID 는 yyyyMMdd(태평양 시간). 이 경로는 요청당 문서 접근 1회(멤버), 삭제 2회.
+      match /usage/{day} {
+        allow read: if readingMember(t);
+        allow create: if activeTeam(t) && member(t) && day.matches('^[0-9]{8}$')
+          && request.resource.data.keys().hasOnly(['ops'])
+          && request.resource.data.ops is int && request.resource.data.ops > 0 && request.resource.data.ops <= 1000;
+        allow update: if activeTeam(t) && member(t)
+          && request.resource.data.keys().hasOnly(['ops'])
+          && request.resource.data.ops is int
+          && request.resource.data.ops > resource.data.ops
+          && request.resource.data.ops - resource.data.ops <= 1000;
+        allow delete: if leader(t);
+      }
     }
     // 이 경로는 요청당 문서 접근 0회. 정의하지 않은 컬렉션은 닫아 둔다.
     match /{document=**} { allow read, write: if false; }

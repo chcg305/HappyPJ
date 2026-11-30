@@ -23,9 +23,11 @@ public final class Limits {
     public final int maxTitleChars;  // 업무 제목
     public final int maxDetailChars; // 업무 내용
     public final int maxChatChars;   // 대화 한 줄
+    // 프로젝트 하루 몫(추정 사용 횟수). 무료 한도 읽기 5만 회를 약 25팀이 나눈 값 — 홈 카드 배터리의 100% (data/Usage)
+    public final int teamDailyOps;
 
     private Limits(int joined, int created, int members, int tasks, int chatWindow,
-                   int name, int title, int detail, int chat) {
+                   int name, int title, int detail, int chat, int dailyOps) {
         this.maxJoined = joined;
         this.maxCreated = created;
         this.maxMembers = members;
@@ -35,9 +37,10 @@ public final class Limits {
         this.maxTitleChars = title;
         this.maxDetailChars = detail;
         this.maxChatChars = chat;
+        this.teamDailyOps = dailyOps;
     }
 
-    private static final Limits FREE = new Limits(5, 5, 12, 200, 100, 30, 100, 500, 1000);
+    private static final Limits FREE = new Limits(5, 5, 12, 200, 100, 30, 100, 500, 1000, 2000);
 
     /** plan 이 비었거나 모르는 값이면 free 로 본다 */
     public static Limits of(String plan) {

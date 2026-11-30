@@ -249,6 +249,14 @@ public class FirestoreRepo {
         ok(cb, box.team);
     }
 
+    /**
+     * 오늘 이 프로젝트의 서버 사용량 추정치(회). 홈 카드 배터리가 Limits.teamDailyOps 와 견준다.
+     * 정확한 값이 아니라 앱이 자주 쓰는 곳만 센 어림값이다 (data/Usage).
+     */
+    public void loadTeamUsage(String teamId, RepoCallback<Integer> cb) {
+        Usage.load(teamId, cb);
+    }
+
     public void loadMembers(String teamId, RepoCallback<List<Member>> cb) {
         if (real != null) { real.loadMembers(teamId, cb); return; }
         TeamBox box = teams.get(teamId);

@@ -37,6 +37,9 @@ public final class Ui {
 
     /** 저장소 오류를 사용자에게 보일 글로 바꾼다. 저장소가 아닌 예외는 일반 문구로 덮는다 (내부 메시지를 그대로 보이지 않게) */
     public static String errorText(Context c, Exception e) {
+        // 하루 사용량이 다 찼으면 다시 쓸 수 있는 시각까지 계산해 보인다 (백엔드 박재현)
+        if (e instanceof RepoException && ((RepoException) e).messageRes == R.string.err_quota_exceeded)
+            return com.kookmin.happyproject.data.QuotaReset.message(c);
         if (e instanceof RepoException) return c.getString(((RepoException) e).messageRes);
         return c.getString(R.string.err_unknown);
     }

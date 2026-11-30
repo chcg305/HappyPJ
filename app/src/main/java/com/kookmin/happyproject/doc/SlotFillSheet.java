@@ -170,11 +170,13 @@ public class SlotFillSheet {
     }
 
     private void submit() {
-        String link = etLink.getText().toString().trim();
-        boolean clear = link.isEmpty() && isFilled(slot);
+        String typed = etLink.getText().toString().trim();
+        boolean clear = typed.isEmpty() && isFilled(slot);
 
-        // http(s) 로 시작하지 않으면 저장하지 않는다. 열리는 주소인지까지는 보지 않는다 (F-18)
-        if (!clear && !link.startsWith("http://") && !link.startsWith("https://")) {
+        // F-18: 웹 주소(http · https + 호스트, 공백 없음)만 저장한다. [열기] 와 서버 규칙이 같은 기준이라
+        // 여기서 앞부분만 보면 "https://" 처럼 저장은 되는데 열리지 않거나 서버가 권한 오류로 거절하는 칸이 생겼다 (S4 통합 점검)
+        String link = clear ? "" : SharedLink.validated(typed);
+        if (link == null) {
             showError(context.getString(R.string.doc_bad_link));
             return;
         }

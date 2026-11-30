@@ -114,6 +114,7 @@ public class DocFragment extends Fragment {
             @Override public void onNewPhase() { askNewPhase(null); }
             @Override public void onTogglePhase(String phase) { togglePhase(phase); }
             @Override public void onAddFile(String phase) { askAddFile(phase); }
+            @Override public void onFolderMenu(View anchor, String phase) { showFolderMenu(anchor, phase); }
         });
         GridLayoutManager glm = new GridLayoutManager(getContext(), 3);
         glm.setSpanSizeLookup(adapter.spanLookup());
@@ -235,14 +236,15 @@ public class DocFragment extends Fragment {
             }
             items.add(filledInPhase == 0
                     ? SlotBoardAdapter.Item.toggleLabel(getString(R.string.doc_phase_open_format, p), p)
-                    : SlotBoardAdapter.Item.label(p));
+                    : SlotBoardAdapter.Item.folder(p));
             for (Slot s : list) items.add(SlotBoardAdapter.Item.slot(s));
             // 펴 둔 폴더 맨 끝에서 바로 파일 링크를 넣는다 (v1.6)
             items.add(SlotBoardAdapter.Item.addFile(p));
         }
-        items.add(SlotBoardAdapter.Item.newPhase(getString(R.string.doc_btn_new_phase)));
+        items.add(SlotBoardAdapter.Item.newPhase(getString(R.string.doc_plus)));
 
         dragHelper.onItemsChanged();
+        adapter.setFolderMenu(isLeader());
         adapter.setItems(items, tasks, members);
         showContent();
     }
@@ -280,6 +282,11 @@ public class DocFragment extends Fragment {
             }
         });
         showDialog(sheet.dialog());
+    }
+
+    private boolean isLeader() {
+        String me = FirestoreRepo.get().currentUid();
+        return me != null && !me.isEmpty() && team != null && me.equals(team.leaderUid);
     }
 
     /** 팀장과 그 칸을 채운 사람. 채운 사람은 saveSlotLink 가 Slot.assigneeUid 에 남긴다. 링크와 올린 파일 모두 이 규칙 */
@@ -367,6 +374,8 @@ public class DocFragment extends Fragment {
         etName.setHint(R.string.doc_add_file_name_hint);
         etName.setInputType(InputType.TYPE_CLASS_TEXT);
         etName.setTextAppearance(R.style.Text_Body);
+        // 서버 규칙이 칸 제목을 100자까지만 받는다. 넘기면 이유를 알 수 없는 권한 오류가 뜬다
+        etName.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(100)});
         EditText etLink = new EditText(requireContext());
         etLink.setHint(R.string.doc_add_file_link_hint);
         etLink.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
@@ -387,9 +396,10 @@ public class DocFragment extends Fragment {
         // 빈 이름 · 틀린 주소 · 저장 실패일 때 입력을 잃지 않게 창을 닫지 않는다
         dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
             String name = etName.getText().toString().trim();
-            String link = etLink.getText().toString().trim();
+            // 칸 채우기 시트 · [열기] 와 같은 주소 기준 (F-18)
+            String link = SharedLink.validated(etLink.getText().toString().trim());
             if (name.isEmpty()) { toast(getString(R.string.doc_need_file_name)); return; }
-            if (!link.startsWith("http://") && !link.startsWith("https://")) {
+            if (link == null) {
                 toast(getString(R.string.doc_bad_link));
                 return;
             }
@@ -434,6 +444,57 @@ public class DocFragment extends Fragment {
                 };
             }
             FirestoreRepo.get().addPhase(teamId, name, created);
+        });
+    }
+
+    private void showFolderMenu(View anchor, String phase) {
+        androidx.appcompat.widget.PopupMenu menu = new androidx.appcompat.widget.PopupMenu(requireContext(), anchor);
+        menu.getMenu().add(0, R.string.doc_folder_edit, 0, R.string.doc_folder_edit);
+        menu.getMenu().add(0, R.string.doc_folder_delete, 1, R.string.doc_folder_delete);
+        menu.setOnMenuItemClickListener(item -> {
+            if (item.getItemId() == R.string.doc_folder_edit) askRenameFolder(phase);
+            else confirmDeleteFolder(phase);
+            return true;
+        });
+        menu.show();
+    }
+
+    private void askRenameFolder(String phase) {
+        EditText input = new EditText(requireContext());
+        input.setInputType(InputType.TYPE_CLASS_TEXT);
+        input.setTextAppearance(R.style.Text_Body);
+        input.setHint(R.string.doc_new_phase_hint);
+        input.setText(phase);
+        input.selectAll();
+        AlertDialog dialog = new AlertDialog.Builder(requireContext())
+                .setTitle(R.string.doc_folder_edit_title)
+                .setView(padded(input))
+                .setNegativeButton(R.string.doc_btn_cancel, null)
+                .setPositiveButton(R.string.doc_folder_save, null)
+                .create();
+        showDialog(dialog);
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
+            String name = input.getText().toString().trim();
+            if (name.isEmpty()) {
+                input.setError(getString(R.string.doc_need_phase_name));
+                return;
+            }
+            v.setEnabled(false);
+            FirestoreRepo.get().renamePhase(teamId, phase, name, dialogAfter(dialog, 0));
+        });
+    }
+
+    private void confirmDeleteFolder(String phase) {
+        AlertDialog dialog = new AlertDialog.Builder(requireContext())
+                .setTitle(R.string.doc_folder_delete_title)
+                .setMessage(getString(R.string.doc_folder_delete_message, phase))
+                .setNegativeButton(R.string.doc_btn_cancel, null)
+                .setPositiveButton(R.string.doc_folder_delete, null)
+                .create();
+        showDialog(dialog);
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
+            v.setEnabled(false);
+            FirestoreRepo.get().deletePhase(teamId, phase, dialogAfter(dialog, 0));
         });
     }
 
@@ -543,7 +604,8 @@ public class DocFragment extends Fragment {
     }
 
     private void showLoading() {
-        showFill(true);
+        // 처음 읽는 중에는 채움 줄에 보여 줄 숫자가 없다. 빈 막대만 뜨지 않게, 한 번 그린 뒤에만 남겨 둔다 (스펙 3.2 불러오는 중)
+        showFill(tvFill.getText().length() > 0);
         progress.setVisibility(View.VISIBLE);
         llError.setVisibility(View.GONE);
         rvBoard.setVisibility(View.GONE);
@@ -565,12 +627,15 @@ public class DocFragment extends Fragment {
     }
 
     private void showContent() {
+        showFill(true);
         progress.setVisibility(View.GONE);
         llError.setVisibility(View.GONE);
         rvBoard.setVisibility(View.VISIBLE);
     }
 
     private void showError() {
+        // 못 읽었으면 채움 숫자도 믿을 수 없다. 옛 숫자나 빈 막대를 남기지 않는다 (스펙 3.2 오류)
+        showFill(false);
         progress.setVisibility(View.GONE);
         rvBoard.setVisibility(View.GONE);
         tvError.setText(R.string.doc_error);

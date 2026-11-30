@@ -2,6 +2,7 @@ package com.kookmin.happyproject.doc;
 
 import android.content.Context;
 import android.text.format.DateFormat;
+import android.view.Gravity;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
@@ -35,20 +36,22 @@ public class SlotBoardAdapter extends RecyclerView.Adapter<RecyclerView.ViewHold
         void onSlotLong(Slot slot, View cell);   // 칸 길게 누름 — 폴더 고르기 또는 끌기. cell 은 끌 때 따라다닐 그림
         void onNewPhase();               // 맨 아래 새 단계 버튼 (F-23)
         void onTogglePhase(String phase); // 접힌 줄 · 펴 둔 단계 라벨을 누름 (F-13)
+        void onFolderMenu(View anchor, String phase);
         void onAddFile(String phase);     // 폴더 맨 끝 "+ 파일 링크" 칸 — 드롭박스 링크 넣기 (v1.6)
     }
 
-    static final int LABEL = 0, SLOT = 1, NEW_PHASE = 2, FOLDED = 3, ADD_FILE = 4;
+    static final int LABEL = 0, SLOT = 1, NEW_PHASE = 2, FOLDED = 3, ADD_FILE = 4, FOLDER = 5;
 
     /** 격자 한 항목. LABEL · FOLDED 는 text(와 phase), SLOT 은 slot 만 쓴다 */
     public static class Item {
         final int type; final String text; final Slot slot;
-        final String phase;   // 누르면 접고 펼 단계. null 이면 눌러도 아무 일 없다
+        final String phase;   // 안내 줄과 새 폴더 버튼에는 옮겨 넣을 폴더가 없다.
         Item(int type, String text, Slot slot, String phase) {
             this.type = type; this.text = text; this.slot = slot; this.phase = phase;
         }
         static Item label(String t) { return new Item(LABEL, t, null, null); }
-        static Item toggleLabel(String t, String phase) { return new Item(LABEL, t, null, phase); }
+        static Item folder(String phase) { return new Item(FOLDER, phase, null, phase); }
+        static Item toggleLabel(String t, String phase) { return new Item(FOLDED, t, null, phase); }
         static Item folded(String t, String phase) { return new Item(FOLDED, t, null, phase); }
         static Item slot(Slot s) { return new Item(SLOT, null, s, null); }
         static Item addFile(String phase) { return new Item(ADD_FILE, null, null, phase); }
@@ -63,6 +66,10 @@ public class SlotBoardAdapter extends RecyclerView.Adapter<RecyclerView.ViewHold
     private String draggingSlotId;
 
     public SlotBoardAdapter(Listener listener) { this.listener = listener; }
+
+    // 폴더 이름 수정 · 삭제는 저장소가 팀장만 받는다(계약 deletePhase · renamePhase). 팀원에게는 ⋮ 를 그리지 않는다
+    private boolean folderMenu;
+    void setFolderMenu(boolean show) { folderMenu = show; }
 
     public void setItems(List<Item> list, Map<String, Task> tasks, Map<String, Member> members) {
         items.clear();
@@ -87,17 +94,12 @@ public class SlotBoardAdapter extends RecyclerView.Adapter<RecyclerView.ViewHold
 
     /**
      * 그 자리에 칸을 놓으면 들어갈 폴더. 놓을 수 없는 자리(미배치 줄 · 안내 · 새 폴더 버튼)는 null (F-11).
-     * 채운 칸이 있는 폴더의 라벨은 phase 를 갖지 않아(눌러도 접히지 않게) 바로 뒤 항목으로 알아낸다
      */
     String dropPhaseAt(int position) {
         if (position < 0 || position >= items.size()) return null;
         Item it = items.get(position);
-        if (it.type == NEW_PHASE) return null;
         if (it.type == SLOT) return it.slot.phase == null || it.slot.phase.isEmpty() ? null : it.slot.phase;
-        if (it.phase != null) return it.phase;
-        if (it.type != LABEL || position + 1 >= items.size()) return null;
-        Item next = items.get(position + 1);
-        return next.type == SLOT || next.type == ADD_FILE ? dropPhaseAt(position + 1) : null;
+        return it.phase;
     }
 
     /** 라벨 · 버튼은 한 줄 전체(3), 칸은 1 */
@@ -119,7 +121,9 @@ public class SlotBoardAdapter extends RecyclerView.Adapter<RecyclerView.ViewHold
         LayoutInflater inf = LayoutInflater.from(parent.getContext());
         if (viewType == SLOT || viewType == ADD_FILE) return new SlotHolder(inf.inflate(R.layout.item_doc_slot, parent, false));
         // 접힌 줄은 카드 모양이라 레이아웃이 따로다. 글자 칸 id 는 같아서 LabelHolder 를 같이 쓴다
-        if (viewType == FOLDED) return new LabelHolder(inf.inflate(R.layout.item_doc_folded, parent, false));
+        if (viewType == FOLDED || viewType == FOLDER) {
+            return new LabelHolder(inf.inflate(R.layout.item_doc_folded, parent, false));
+        }
         return new LabelHolder(inf.inflate(R.layout.item_doc_label, parent, false));
     }
 
@@ -127,19 +131,32 @@ public class SlotBoardAdapter extends RecyclerView.Adapter<RecyclerView.ViewHold
     public void onBindViewHolder(@NonNull RecyclerView.ViewHolder holder, int position) {
         Item it = items.get(position);
         if (holder instanceof LabelHolder) {
-            TextView tv = ((LabelHolder) holder).tv;
+            LabelHolder label = (LabelHolder) holder;
+            TextView tv = label.tv;
             tv.setText(it.text);
-            if (it.type == FOLDED) {
-                // 바탕 · 글자색은 item_doc_folded.xml 이 정한다
-                tv.setOnClickListener(v -> listener.onTogglePhase(it.phase));
+            if (label.menu != null) {
+                tv.setOnClickListener(it.type == FOLDED ? v -> listener.onTogglePhase(it.phase) : null);
+                label.menu.setContentDescription(tv.getContext().getString(R.string.doc_folder_menu, it.phase));
+                label.menu.setVisibility(folderMenu ? View.VISIBLE : View.GONE);
+                label.menu.setOnClickListener(folderMenu ? v -> listener.onFolderMenu(v, it.phase) : null);
                 return;
             }
             boolean button = it.type == NEW_PHASE;
             tv.setBackgroundResource(button ? R.drawable.bg_dashed : 0);
-            tv.setTextColor(ContextCompat.getColor(tv.getContext(), button ? R.color.primary : R.color.sub));
-            if (button) tv.setOnClickListener(v -> listener.onNewPhase());
-            else if (it.phase != null) tv.setOnClickListener(v -> listener.onTogglePhase(it.phase));
-            else { tv.setOnClickListener(null); tv.setClickable(false); }
+            if (button) {
+                tv.setTextAppearance(R.style.Text_Section);
+                tv.setTextColor(ContextCompat.getColor(tv.getContext(), R.color.primary));
+                tv.setGravity(Gravity.CENTER);
+                tv.setPadding(0, 0, 0, 0);
+                tv.setMinHeight(tv.getResources().getDimensionPixelSize(R.dimen.button_height));
+                tv.setContentDescription(tv.getContext().getString(R.string.doc_new_phase_title));
+                tv.setOnClickListener(v -> listener.onNewPhase());
+            }
+            else {
+                tv.setTextColor(ContextCompat.getColor(tv.getContext(), R.color.sub));
+                tv.setOnClickListener(null);
+                tv.setClickable(false);
+            }
             return;
         }
         if (it.type == ADD_FILE) { bindAddFile((SlotHolder) holder, it.phase); return; }
@@ -238,7 +255,12 @@ public class SlotBoardAdapter extends RecyclerView.Adapter<RecyclerView.ViewHold
 
     static class LabelHolder extends RecyclerView.ViewHolder {
         final TextView tv;
-        LabelHolder(View v) { super(v); tv = v.findViewById(R.id.tvLabel); }
+        final View menu;
+        LabelHolder(View v) {
+            super(v);
+            tv = v.findViewById(R.id.tvLabel);
+            menu = v.findViewById(R.id.btnFolderMenu);
+        }
     }
 
     static class SlotHolder extends RecyclerView.ViewHolder {

@@ -60,6 +60,13 @@
     <string name="doc_new_phase_btn">만들기</string>
     <string name="doc_need_phase_name">폴더 이름을 적어 주세요</string>
     <string name="doc_phase_exists">이미 있는 폴더예요</string>
+    <string name="doc_folder_menu">%1$s 폴더 메뉴</string>
+    <string name="doc_folder_edit">이름 수정</string>
+    <string name="doc_folder_edit_title">폴더 이름을 수정해 주세요</string>
+    <string name="doc_folder_save">저장</string>
+    <string name="doc_folder_delete">삭제</string>
+    <string name="doc_folder_delete_title">폴더를 삭제할까요?</string>
+    <string name="doc_folder_delete_message">‘%1$s’ 폴더를 삭제하면 안에 있는 칸과 업무도 함께 지워져요. 채운 링크도 사라져요.</string>
     <string name="doc_phase_folded_format">%1$s · 빈 칸 %2$d ▾</string>
     <string name="doc_phase_open_format">%1$s ▴</string>
     <string name="doc_empty_board">아직 제출 칸이 없어요. 할당 탭에서 업무를 만들면 여기에 칸이 생겨요</string>

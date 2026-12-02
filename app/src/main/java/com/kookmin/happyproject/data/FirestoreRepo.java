@@ -250,11 +250,20 @@ public class FirestoreRepo {
     }
 
     /**
-     * 오늘 이 프로젝트의 서버 사용량 추정치(회). 홈 카드 배터리가 Limits.teamDailyOps 와 견준다.
+     * 오늘 이 프로젝트의 1인당 서버 사용량 추정치(회) = 프로젝트 사용량 ÷ 인원. 홈 카드 · 탭 머리 배터리가 한 사람 몫
+     * (Limits.teamDailyOps)과 견준다. 프로젝트 하루 몫이 한 사람 몫 × 인원이라(12/2 가용 인원 20명 기준) 인원이 달라도 같은 눈금이다.
      * 정확한 값이 아니라 앱이 자주 쓰는 곳만 센 어림값이다 (data/Usage).
      */
     public void loadTeamUsage(String teamId, RepoCallback<Integer> cb) {
-        Usage.load(teamId, cb);
+        Usage.loadPerPerson(teamId, cb);
+    }
+
+    /** 기기에 읽어 둔 프로젝트 인원 (data/Usage 의 하루 몫 계산). 아직 못 읽었으면 0 */
+    int memberCountOf(String teamId) {
+        TeamBox box = teams.get(teamId);
+        if (box == null || box.team == null) return 0;
+        // memberCount 가 없는 옛 팀은 0 이라 읽어 둔 멤버를 센다 (model/Team)
+        return box.team.memberCount > 0 ? box.team.memberCount : box.members.size();
     }
 
     public void loadMembers(String teamId, RepoCallback<List<Member>> cb) {

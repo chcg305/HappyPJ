@@ -8,6 +8,7 @@ import com.google.firebase.firestore.FieldValue;
 import com.google.firebase.firestore.FirebaseFirestore;
 import com.google.firebase.firestore.QuerySnapshot;
 import com.google.firebase.firestore.SetOptions;
+import com.kookmin.happyproject.model.Team;
 
 import java.text.SimpleDateFormat;
 import java.util.Collections;
@@ -22,7 +23,8 @@ import java.util.TimeZone;
  * 프로젝트별 "오늘 서버 사용량" 추정치.  담당 : 백엔드(박재현)
  *
  * Firebase 는 남은 무료 사용량을 앱에 알려 주지 않는다. 그래서 앱이 자주 쓰는 곳(실시간 구독 · 큰 목록 읽기 · 자주 하는 쓰기)만
- * 세어 팀원 휴대폰마다 모았다가 teams/{팀}/usage/{태평양 날짜} 한 문서에 더한다. 홈 카드가 이 값을 하루 몫(Limits.teamDailyOps)과 견준다.
+ * 세어 팀원 휴대폰마다 모았다가 teams/{팀}/usage/{태평양 날짜} 한 문서에 더한다. 이 값을 프로젝트 하루 몫
+ * (한 사람 몫 × 인원, Limits.projectDailyOps)과 견주어 홈 카드 · 탭 머리 배터리를 그리고 쓰기를 막는다.
  * - 정확한 값이 아니다. 세지 않는 읽기 · 쓰기가 있고, 보안 규칙이 권한을 보려고 읽는 문서는 요청마다 RULE_READS 로 어림한다.
  * - 올리는 것 자체가 쓰기라 한도를 깎는다. 그래서 FLUSH_OPS 회가 쌓이거나 FLUSH_MS 가 지났을 때만 한 번에 올린다.
  * - 날짜는 한도가 다시 채워지는 미국 태평양 시간으로 끊는다 (QuotaReset 과 같은 기준).
@@ -181,6 +183,39 @@ public final class Usage {
     private static int judged(String teamId) { return (int) Math.min(Integer.MAX_VALUE, (long) current(teamId) * SAFETY_PERCENT / 100); }
 
     /**
+     * 이 프로젝트의 하루 몫(회) = 한 사람 몫 × 인원. 인원은 기기에 읽어 둔 팀 정보로 센다(탭을 열면 MainActivity 가 팀을 구독해 둔다).
+     * 아직 못 읽었으면 한 사람 몫으로 보아 작게 잡는다. 크게 잡아 한도를 넘기는 것보다 일찍 막히는 쪽이 낫다.
+     */
+    static int budget(String teamId) {
+        return Limits.of(null).projectDailyOps(FirestoreRepo.get().memberCountOf(teamId));
+    }
+
+    /**
+     * 오늘 1인당 사용량(회) = 프로젝트 사용량 ÷ 인원. 화면은 이 값을 한 사람 몫(Limits.teamDailyOps)과 견주어 % 를 그리므로
+     * 결과가 프로젝트 사용량 ÷ 프로젝트 하루 몫과 같아진다. 화면 코드(MainActivity · 홈 카드)를 고치지 않고 인원 기준으로 바꾸려고
+     * 넘기는 값의 뜻을 바꿨다 (12/2).
+     */
+    static void loadPerPerson(String teamId, RepoCallback<Integer> cb) {
+        load(teamId, new RepoCallback<Integer>() {
+            // 인원은 값이 도착했을 때 다시 본다. 팀 정보가 사용량보다 늦게 읽히는 경우가 있다
+            @Override public void onResult(Integer ops) {
+                int used = ops == null ? 0 : ops;
+                if (FirestoreRepo.get().memberCountOf(teamId) > 0) { cb.onResult(perPerson(teamId, used)); return; }
+                // 앱을 켜자마자 탭이 열려 팀 정보가 아직 없으면 한 번 읽고 나눈다. 못 읽으면 한 사람으로 본다
+                FirestoreRepo.get().loadTeam(teamId, new RepoCallback<Team>() {
+                    @Override public void onResult(Team t) { cb.onResult(perPerson(teamId, used)); }
+                    @Override public void onError(Exception e) { cb.onResult(perPerson(teamId, used)); }
+                });
+            }
+            @Override public void onError(Exception e) { cb.onError(e); }
+        });
+    }
+
+    private static int perPerson(String teamId, int used) {
+        return (int) Math.round(used * (double) Limits.of(null).personDailyOps / budget(teamId));
+    }
+
+    /**
      * 오늘 몫을 다 썼으면 true — 대화 · 업무 · 제출 칸 · 투표 쓰기를 막는다. 보기는 막지 않는다.
      * 앱 안에서만 막는 것이고 서버 규칙은 막지 않는다. 팀원이 올린 값은 뒤에서 다시 읽어 다음 판정에 반영한다.
      */
@@ -190,7 +225,7 @@ public final class Usage {
             @Override public void onResult(Integer v) { }
             @Override public void onError(Exception e) { }
         });
-        return judged(teamId) >= Limits.of(null).teamDailyOps;
+        return judged(teamId) >= budget(teamId);
     }
 
     private static synchronized int current(String teamId) {

@@ -23,8 +23,19 @@ public final class Limits {
     public final int maxTitleChars;  // 업무 제목
     public final int maxDetailChars; // 업무 내용
     public final int maxChatChars;   // 대화 한 줄
-    // 프로젝트 하루 몫(추정 사용 횟수). 무료 한도 읽기 5만 회를 약 25팀이 나눈 값 — 홈 카드 배터리의 100% (data/Usage)
+    // 한 사람 하루 몫(추정 사용 횟수). 무료 한도 읽기 5만 회를 가용 인원 20명이 나눈 값.
+    // 처음에는 약 25팀이 나눈다고 보고 프로젝트마다 2,000회였는데 너무 빠듯해서 사람 기준으로 바꿨다 (12/2 강상준).
+    // 프로젝트 하루 몫은 이 값 × 인원이다 (projectDailyOps).
+    public final int personDailyOps;
+    // 홈 카드 · 탭 머리 배터리의 100%. 화면은 1인당 사용량(FirestoreRepo.loadTeamUsage)을 이 값과 견준다 (data/Usage).
+    // 12/2 부터 personDailyOps 와 같은 값이다. 이름은 옛 뜻(프로젝트 하루 몫) 그대로인데, 화면 코드(MainActivity · 홈 카드)가
+    // 이 이름으로 % 를 계산하고 있어서 이름을 바꾸지 않고 넘기는 값의 뜻을 맞췄다.
     public final int teamDailyOps;
+
+    /** 무료 플랜(Spark)의 하루 문서 읽기 한도 */
+    static final int FREE_DAILY_READS = 50000;
+    /** 무료 한도를 나눠 쓴다고 보는 사람 수 */
+    static final int PLANNED_USERS = 20;
 
     private Limits(int joined, int created, int members, int tasks, int chatWindow,
                    int name, int title, int detail, int chat, int dailyOps) {
@@ -37,10 +48,20 @@ public final class Limits {
         this.maxTitleChars = title;
         this.maxDetailChars = detail;
         this.maxChatChars = chat;
+        this.personDailyOps = dailyOps;
         this.teamDailyOps = dailyOps;
     }
 
-    private static final Limits FREE = new Limits(5, 5, 12, 200, 100, 30, 100, 500, 1000, 2000);
+    private static final Limits FREE = new Limits(5, 5, 12, 200, 100, 30, 100, 500, 1000,
+            FREE_DAILY_READS / PLANNED_USERS);
+
+    /**
+     * 프로젝트 하루 몫 = 한 사람 몫 × 인원. 인원을 아직 모르면(0) 한 사람으로 본다.
+     * 인원 한도를 넘는 값은 잘못 적힌 것이라 한도까지만 센다.
+     */
+    public int projectDailyOps(int members) {
+        return personDailyOps * Math.max(1, Math.min(members, maxMembers));
+    }
 
     /** plan 이 비었거나 모르는 값이면 free 로 본다 */
     public static Limits of(String plan) {

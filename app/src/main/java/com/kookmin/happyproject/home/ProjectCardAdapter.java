@@ -140,7 +140,8 @@ final class ProjectCardAdapter extends RecyclerView.Adapter<ProjectCardAdapter.H
                 int percent = (int) Math.round(100.0 * (ops == null ? 0 : ops) / budget);
                 String at = QuotaReset.resetAtText(c);
                 h.usageRing.setPercent(percent);
-                h.usageText.setText(c.getString(R.string.home_usage_format, percent, at));
+                h.usageText.setText(percent >= 100 ? c.getString(R.string.home_usage_full_format, at)
+                        : c.getString(R.string.home_usage_format, percent, at));
                 h.usageRow.setContentDescription(c.getString(R.string.home_usage_desc, percent, at));
                 h.usageRow.setVisibility(View.VISIBLE);
             }

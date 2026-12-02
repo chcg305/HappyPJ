@@ -40,6 +40,8 @@ public final class Ui {
         // 하루 사용량이 다 찼으면 다시 쓸 수 있는 시각까지 계산해 보인다 (백엔드 박재현)
         if (e instanceof RepoException && ((RepoException) e).messageRes == R.string.err_quota_exceeded)
             return com.kookmin.happyproject.data.QuotaReset.message(c);
+        if (e instanceof RepoException && ((RepoException) e).messageRes == R.string.err_quota_team)
+            return c.getString(R.string.err_quota_team_format, com.kookmin.happyproject.data.QuotaReset.resetAtText(c));
         if (e instanceof RepoException) return c.getString(((RepoException) e).messageRes);
         return c.getString(R.string.err_unknown);
     }

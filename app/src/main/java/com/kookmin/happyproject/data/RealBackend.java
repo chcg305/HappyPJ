@@ -927,6 +927,7 @@ final class RealBackend {
 
     /** 업무와 "미배치" 빈 칸을 한 묶음으로 만든다 — 만들기와 제출이 한 흐름이다 (v1.3) */
     void createTask(String teamId, Task task, String uid, RepoCallback<Task> cb) {
+        if (Usage.blocked(teamId)) { cb.onError(new RepoException(R.string.err_quota_team)); return; }
         Usage.write(teamId);   // 사용량 추정 (data/Usage)
         Limits lim = Limits.of(repo.teams.get(teamId) == null ? null : repo.teams.get(teamId).team.plan);
         if ((task.title != null && task.title.length() > lim.maxTitleChars)
@@ -1028,6 +1029,7 @@ final class RealBackend {
     }
 
     void updateTaskStatus(String teamId, String taskId, String status, RepoCallback<Void> cb) {
+        if (Usage.blocked(teamId)) { cb.onError(new RepoException(R.string.err_quota_team)); return; }
         Usage.write(teamId);   // 사용량 추정 (data/Usage)
         tasks(teamId).document(docId(taskId)).update("status", status)
                 .addOnSuccessListener(v -> cb.onResult(null))
@@ -1204,6 +1206,7 @@ final class RealBackend {
      * 업무 값 · 이어진 문서 칸 이름 · 기다리던 요청 지우기도 함께 쓴다 (칸 이름만 옛 이름으로 남는 어긋남을 막는다).
      */
     void updateTask(String teamId, Task edited, String uid, RepoCallback<Void> cb) {
+        if (Usage.blocked(teamId)) { cb.onError(new RepoException(R.string.err_quota_team)); return; }
         Usage.write(teamId);   // 사용량 추정 (data/Usage)
         // 트랜잭션 안에서는 쿼리를 못 하므로 이어진 칸은 먼저 찾는다. 칸은 이름만 맞추면 돼서 그 사이 생긴 칸은 다음 수정 때 따라온다
         slots(teamId).whereEqualTo("taskId", edited.taskId).get().addOnSuccessListener(linked -> {
@@ -1458,6 +1461,7 @@ final class RealBackend {
     /** 칸을 채우고 "…님이 ○○을 올렸어요" 소식을 한 묶음으로 쓴다. 소식 글은 칸 제목이 있어야 만들 수 있어 body 를 함수로 받는다 */
     void saveSlotLink(String teamId, String slotId, String linkUrl, String uid,
                       Function<String, String> bodyOf, RepoCallback<Void> cb) {
+        if (Usage.blocked(teamId)) { cb.onError(new RepoException(R.string.err_quota_team)); return; }
         Usage.write(teamId);   // 사용량 추정 (data/Usage)
         com.google.firebase.firestore.DocumentReference ref = slots(teamId).document(docId(slotId));
         ref.get().addOnSuccessListener(d -> {
@@ -1475,6 +1479,7 @@ final class RealBackend {
 
     /** 파일 칸과 "…님이 ○○을 올렸어요" 소식을 한 묶음으로 쓴다 (v1.6) */
     void addFileLink(String teamId, Slot slot, String body, RepoCallback<Void> cb) {
+        if (Usage.blocked(teamId)) { cb.onError(new RepoException(R.string.err_quota_team)); return; }
         Usage.write(teamId);   // 사용량 추정 (data/Usage)
         WriteBatch b = db.batch();
         b.set(slots(teamId).document(docId(slot.slotId)), slot);
@@ -1593,6 +1598,7 @@ final class RealBackend {
 
     /** 내 표를 한 번에 덮어쓴다 ([저장하기]) */
     void saveMySlots(String teamId, String pollId, String uid, List<String> slotKeys, RepoCallback<Void> cb) {
+        if (Usage.blocked(teamId)) { cb.onError(new RepoException(R.string.err_quota_team)); return; }
         Usage.write(teamId);   // 사용량 추정 (data/Usage)
         // 빈 ID 를 docId 가 "-" 로 바꾸면 없는 투표 아래에 내 칸이 저장될 수 있다(규칙은 부모 투표가 있는지 보지 않는다). 쓰기 전에 거른다
         if (pollId == null || !docId(pollId).equals(pollId)) { cb.onError(new RepoException(R.string.err_poll_missing)); return; }
@@ -1744,6 +1750,7 @@ final class RealBackend {
     }
 
     void voteLeader(String teamId, String voterUid, String candidateUid, RepoCallback<Void> cb) {
+        if (Usage.blocked(teamId)) { cb.onError(new RepoException(R.string.err_quota_team)); return; }
         Usage.write(teamId);   // 사용량 추정 (data/Usage)
         Map<String, Object> data = new HashMap<>();
         data.put("candidateUid", candidateUid);
@@ -1911,6 +1918,7 @@ final class RealBackend {
     }
 
     void sendMessage(String teamId, String senderUid, String body, RepoCallback<Message> cb) {
+        if (Usage.blocked(teamId)) { cb.onError(new RepoException(R.string.err_quota_team)); return; }
         Usage.write(teamId);   // 사용량 추정 (data/Usage)
         if (body != null && body.length() > Limits.of(null).maxChatChars) {
             cb.onError(new RepoException(R.string.err_limit_text));
@@ -2242,6 +2250,7 @@ final class RealBackend {
      */
     @SuppressWarnings("unchecked")
     void sendRoomMessage(String teamId, String roomId, String senderUid, String body, RepoCallback<Message> cb) {
+        if (Usage.blocked(teamId)) { cb.onError(new RepoException(R.string.err_quota_team)); return; }
         Usage.write(teamId);   // 사용량 추정 (data/Usage)
         if (body != null && body.length() > Limits.of(null).maxChatChars) {
             cb.onError(new RepoException(R.string.err_limit_text));

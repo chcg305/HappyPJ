@@ -33,6 +33,8 @@ public final class Usage {
 
     /** 보안 규칙이 요청 하나마다 확인용으로 읽는 문서 수 (팀 안 읽기 = 멤버 · 팀 문서 2개, firebase/README 비용 절) */
     static final int RULE_READS = 2;
+    /** 세지 못하는 읽기 · 쓰기가 있어 센 값에 25% 를 더해 본다. 센 값이 하루 몫의 80% 면 100% 로 보고 쓰기를 막는다 */
+    private static final int SAFETY_PERCENT = 125;
     private static final int FLUSH_OPS = 40;
     private static final long FLUSH_MS = 3 * 60 * 1000L;
     /** 서버 값을 다시 읽는 간격. 카드를 다시 그릴 때마다 읽으면 그 자체로 사용량이 는다 */
@@ -45,6 +47,30 @@ public final class Usage {
     private static final Map<String, Long> remoteAt = new HashMap<>();
     private static final Map<String, Long> lastFlush = new HashMap<>();
     private static String day = today();
+    /** 아직 안 올린 몫은 휴대폰에도 적어 둔다. 메모리에만 두면 앱을 껐다 켤 때 사라져 제한이 풀린다 (12/02 확인) */
+    private static boolean restored;
+
+    private static android.content.SharedPreferences prefs() {
+        return com.google.firebase.FirebaseApp.getInstance().getApplicationContext()
+                .getSharedPreferences("usage_pending", android.content.Context.MODE_PRIVATE);
+    }
+
+    private static synchronized void restore() {
+        if (restored || !Backend.REAL) return;
+        restored = true;
+        for (Map.Entry<String, ?> e : prefs().getAll().entrySet()) {
+            String[] key = e.getKey().split("\\|", 2);   // 날짜|팀
+            if (key.length == 2 && key[0].equals(day) && e.getValue() instanceof Integer) pending.put(key[1], (Integer) e.getValue());
+        }
+    }
+
+    private static void save(String teamId) {
+        if (!Backend.REAL) return;
+        Integer n = pending.get(teamId);
+        android.content.SharedPreferences.Editor ed = prefs().edit();
+        if (n == null) ed.remove(day + "|" + teamId); else ed.putInt(day + "|" + teamId, n);
+        ed.apply();
+    }
 
     static String today() {
         SimpleDateFormat f = new SimpleDateFormat("yyyyMMdd", Locale.US);
@@ -55,8 +81,10 @@ public final class Usage {
     /** 날짜가 바뀌면(한도 초기화) 쌓인 값을 비운다. 어제 몫은 어제 문서로 이미 올렸거나 버려도 되는 추정치다 */
     private static synchronized void rollDay() {
         String now = today();
-        if (now.equals(day)) return;
+        if (now.equals(day)) { restore(); return; }
         day = now;
+        restored = true;
+        if (Backend.REAL) prefs().edit().clear().apply();
         pending.clear(); sent.clear(); remote.clear(); remoteAt.clear(); lastFlush.clear();
     }
 
@@ -92,6 +120,7 @@ public final class Usage {
         rollDay();
         int now = pending.containsKey(teamId) ? pending.get(teamId) + n : n;
         pending.put(teamId, now);
+        save(teamId);
         long last = lastFlush.containsKey(teamId) ? lastFlush.get(teamId) : 0L;
         if (now >= FLUSH_OPS || System.currentTimeMillis() - last >= FLUSH_MS) flush(teamId);
     }
@@ -99,6 +128,7 @@ public final class Usage {
     /** 쌓인 몫을 increment 한 번으로 올린다. 실패하면 다시 쌓아 두고 다음에 올린다 */
     private static synchronized void flush(String teamId) {
         Integer n = pending.remove(teamId);
+        save(teamId);
         lastFlush.put(teamId, System.currentTimeMillis());
         if (n == null || n <= 0) return;
         if (!Backend.REAL) { sent.put(teamId, sentOf(teamId) + n); return; }   // 데모는 이 기기 안에서만 센다
@@ -108,7 +138,7 @@ public final class Usage {
                 .collection("usage").document(flushDay).set(inc, SetOptions.merge())
                 .addOnSuccessListener(v -> { synchronized (Usage.class) { if (flushDay.equals(day)) sent.put(teamId, sentOf(teamId) + n); } })
                 .addOnFailureListener(e -> { synchronized (Usage.class) {
-                    if (flushDay.equals(day)) pending.put(teamId, (pending.containsKey(teamId) ? pending.get(teamId) : 0) + n);
+                    if (flushDay.equals(day)) { pending.put(teamId, (pending.containsKey(teamId) ? pending.get(teamId) : 0) + n); save(teamId); }
                 } });
     }
 
@@ -122,7 +152,7 @@ public final class Usage {
         long at;
         synchronized (Usage.class) { at = remoteAt.containsKey(teamId) ? remoteAt.get(teamId) : 0L; }
         if (!Backend.REAL || System.currentTimeMillis() - at < REMOTE_TTL_MS) {
-            MAIN.post(() -> cb.onResult(current(teamId)));
+            MAIN.post(() -> cb.onResult(judged(teamId)));
             return;
         }
         String loadDay = day;
@@ -138,9 +168,29 @@ public final class Usage {
                         }
                     }
                     read(teamId, 1);
-                    cb.onResult(current(teamId));
+                    cb.onResult(judged(teamId));
                 })
-                .addOnFailureListener(e -> cb.onResult(current(teamId)));   // 못 읽으면 아는 만큼만 보인다
+                .addOnFailureListener(e -> {
+                    // 못 읽으면(규칙 미게시 · 오프라인) 아는 만큼만 보인다. 실패도 잠시 기억해 판정 때마다 다시 읽지 않게 한다
+                    synchronized (Usage.class) { remoteAt.put(teamId, System.currentTimeMillis()); }
+                    cb.onResult(judged(teamId));
+                });
+    }
+
+    /** 보수적으로 어림한 사용량 (센 값 + 25%). 화면의 퍼센트와 제한 판정이 이 값을 같이 쓴다 */
+    private static int judged(String teamId) { return (int) Math.min(Integer.MAX_VALUE, (long) current(teamId) * SAFETY_PERCENT / 100); }
+
+    /**
+     * 오늘 몫을 다 썼으면 true — 대화 · 업무 · 제출 칸 · 투표 쓰기를 막는다. 보기는 막지 않는다.
+     * 앱 안에서만 막는 것이고 서버 규칙은 막지 않는다. 팀원이 올린 값은 뒤에서 다시 읽어 다음 판정에 반영한다.
+     */
+    static boolean blocked(String teamId) {
+        rollDay();
+        load(teamId, new RepoCallback<Integer>() {
+            @Override public void onResult(Integer v) { }
+            @Override public void onError(Exception e) { }
+        });
+        return judged(teamId) >= Limits.of(null).teamDailyOps;
     }
 
     private static synchronized int current(String teamId) {

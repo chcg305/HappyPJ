@@ -273,7 +273,7 @@ public class MainActivity extends AppCompatActivity {
                 if (isFinishing() || isDestroyed()) return;
                 int percent = (int) Math.round(100.0 * (ops == null ? 0 : ops) / com.kookmin.happyproject.data.Limits.of(null).teamDailyOps);
                 ring.setPercent(percent);
-                pct.setText(getString(R.string.tab_usage_format, percent));
+                pct.setText(percent >= 100 ? getString(R.string.tab_usage_full) : getString(R.string.tab_usage_format, percent));
                 row.setContentDescription(getString(R.string.home_switch_project) + ", "
                         + getString(R.string.home_usage_desc, percent, com.kookmin.happyproject.data.QuotaReset.resetAtText(MainActivity.this)));
                 ring.setVisibility(View.VISIBLE);

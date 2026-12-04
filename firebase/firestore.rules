@@ -269,7 +269,7 @@ service cloud.firestore {
         let after = request.resource.data;
         let owner = before.get('assigneeUid', '');
         return (changedOnly(['status']) && owner == me())
-          || (changedOnly(['dueDate']) && owner == me())
+          || (changedOnly(['dueDate']) && owner == me() && !before.get('confirmed', false))
           || (changedOnly(['assigneeUid','status']) && (
             (owner in ['', null] && after.assigneeUid == me() && after.get('status', '대기') == (before.get('status', '대기') == '대기' ? '진행' : before.status))
             || (owner == me() && after.assigneeUid == '' && (

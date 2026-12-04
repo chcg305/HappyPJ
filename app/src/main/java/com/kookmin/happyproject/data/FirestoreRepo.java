@@ -1182,6 +1182,7 @@ public class FirestoreRepo {
         Task t = task(teamId, req.taskId);
         if (box == null || t == null) { fail(cb, R.string.err_task_missing); return; }
         if (!currentUid().equals(t.assigneeUid)) { fail(cb, R.string.err_not_my_task); return; }
+        if (t.confirmed && !currentUid().equals(box.team.leaderUid)) { fail(cb, R.string.delay_confirmed); return; }
         // 팀장이 없는데 "팀장에게만"으로 보내면 받는 사람이 비어 팀 전체에 알려진다. 화면이 먼저 묻고(기한조정 F-11), 여기서도 막는다
         if ("팀장에게만".equals(req.scope) && box.team.leaderUid.isEmpty()) { fail(cb, R.string.err_no_leader); return; }
         // 팀장이 "팀장에게만"으로 보내면 받는 사람이 자기 자신뿐이다. 화면이 칩을 숨기고(기한조정 E-8) 여기서도 막는다

@@ -1965,6 +1965,8 @@ final class RealBackend {
             team(teamId).get().addOnSuccessListener(team -> {
                 String leader = team.getString("leaderUid");
                 if (leader == null) leader = "";
+                // 화면을 연 뒤에 확정됐을 수 있어 서버에서 읽은 값으로 한 번 더 본다
+                if (Boolean.TRUE.equals(task.getBoolean("confirmed")) && !uid.equals(leader)) { cb.onError(new RepoException(R.string.delay_confirmed)); return; }
                 boolean onlyLeader = "팀장에게만".equals(req.scope);
                 if (onlyLeader && leader.isEmpty()) { cb.onError(new RepoException(R.string.err_no_leader)); return; }
                 if (onlyLeader && leader.equals(uid)) { cb.onError(new RepoException(R.string.err_leader_self)); return; }

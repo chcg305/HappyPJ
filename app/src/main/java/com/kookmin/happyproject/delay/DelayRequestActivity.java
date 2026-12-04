@@ -121,6 +121,8 @@ public class DelayRequestActivity extends AppCompatActivity {
                     @Override public void onResult(Team tm) {
                         if (!alive(gen)) return;
                         team = tm;
+                        // 팀장이 확정한 업무의 마감은 [수정 요청] → 팀장 허가로만 바뀐다. 팀장 본인은 그대로 쓴다
+                        if (task.confirmed && !repo.currentUid().equals(tm.leaderUid)) { showEmpty(R.string.delay_confirmed); return; }
                         repo.loadMembers(teamId, new RepoCallback<List<Member>>() {
                             @Override public void onResult(List<Member> ms) {
                                 if (!alive(gen)) return;
